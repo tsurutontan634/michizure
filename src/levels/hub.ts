@@ -2,7 +2,7 @@
 import { registerStage } from '../plat/level.ts';
 import type { EntDef } from '../plat/level.ts';
 
-const W = 108;
+const W = 114;
 const GROUND = 14; // 地面の行
 const rows = Array.from({ length: GROUND + 3 }, (_, r) => Array<string>(W).fill(r >= GROUND ? '#' : '.'));
 const ents: Record<string, EntDef> = {};
@@ -32,10 +32,11 @@ for (let ch = 1; ch <= 9; ch++) {
   put(x, { t: 'gate', to: 'chapter', ch });
   put(x + 2, { t: 'miyage', ch });
 }
-put(95, { t: 'cannon', fuse: 'partner', ang: -118, pow: 15 });
-put(97, { t: 'sign', text: '点火は相方。撃たれるまで降りられない' });
-put(99, { t: 'oodama' });
-put(104, { t: 'gate', to: 'chapter', ch: 10 });
+put(97, { t: 'gate', to: 'chapter', ch: 10 });
+// 大砲は、入ると撃たれるまで出られない。どの鳥居へ行くにも通らずに済む、いちばん奥に置く
+put(103, { t: 'sign', text: '点火は相方。撃たれるまで降りられない' });
+put(105, { t: 'cannon', fuse: 'partner', ang: -118, pow: 15 });
+put(110, { t: 'oodama' });
 
 registerStage({
   id: 'hub', ch: 0, name: '境内', hub: true, theme: 'keidai', music: 'keidai',

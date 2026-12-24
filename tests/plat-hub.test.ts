@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { makePad } from '../src/core/pad.ts';
 import { BTN } from '../src/core/types.ts';
 import { T } from '../src/plat/consts.ts';
+import { getLevel } from '../src/plat/level.ts';
 import { initPlat, stepPlat } from '../src/plat/step.ts';
 import type { PlatState } from '../src/plat/state.ts';
 import '../src/levels/hub.ts';
@@ -57,7 +58,7 @@ test('大玉は押すと転がり、上に乗ると左右で進む。境内の�
   run(s, 14, BTN.LEFT, 0);
   assert.ok(ball.x < x1 - 4, `乗って左へ ${ball.x - x1}`);
   run(s, 1500, BTN.RIGHT, 0);
-  assert.ok(ball.x + ball.w <= 108 * T + 1);
+  assert.ok(ball.x + ball.w <= getLevel('hub').W * T + 1);
 });
 test('人間大砲は、相方がそばでBを押すまで撃たれない', () => {
   const s = initPlat('hub', 5);
