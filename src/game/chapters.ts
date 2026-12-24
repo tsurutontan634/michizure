@@ -54,6 +54,8 @@ export function chapterOpen(p: Progress, ch: number): boolean {
   if (ch <= 9) return ch <= 3 + done;
   return done >= Math.min(6, CHAPTERS.filter((c) => c.ch >= 1 && c.ch <= 9 && stagesOf(c.ch).length).length);
 }
+/** 開いている章の番号(境内の鳥居の見た目に使う) */
+export const openChapters = (p: Progress): number[] => CHAPTERS.filter((c) => chapterOpen(p, c.ch)).map((c) => c.ch);
 /** ステージが開いているか。前のステージを終えていれば次へ進める */
 export function stageOpen(p: Progress, d: StageDef): boolean {
   if (p.open) return true;

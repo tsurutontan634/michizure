@@ -276,7 +276,8 @@ export class RollbackSession<W> implements Session<W> {
       this.adv += k - 1;
       this.totals.extra += k - 1;
     } else if (this.shouldRest()) k = 0;
-    this.stallAvg += ((stalled ? 1 : 0) - this.stallAvg) * 0.03;
+    // 続けて止まると上がり、動き出すと早めに下がる(「応答なし」の表示を引きずらない)
+    this.stallAvg += stalled ? (1 - this.stallAvg) * 0.03 : -this.stallAvg * 0.08;
 
     this.commit(word, this.frame + k - 1 + this.status.delay);
     this.post(t, this.frame + k); // 重い計算の前に送る

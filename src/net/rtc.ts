@@ -227,6 +227,11 @@ export class RtcLink implements NetLink {
     this.lost(why);
   }
 
+  /** ページが消える直前に呼ぶ。黙って消えると、相手が気づくまで数秒かかる */
+  hangUp(): void {
+    this.wire?.close();
+  }
+
   private open(): void {
     if (this.state !== 'lost') return;
     this.state = 'open';

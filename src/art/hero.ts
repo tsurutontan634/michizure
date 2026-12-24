@@ -475,21 +475,19 @@ function drawFoot(i: 0 | 1): void {
   c.save();
   c.translate(f[0], f[1]);
   c.rotate(f[2]);
-  still(`足${i}${S.belt}${who}`, () => {
-    if (pen.edge > 0) flat(who === 0 ? TABI_ALL : GETA_ALL, '');
-    else if (who === 0) {
-      // 地下足袋。白い底と、指の割れ目
-      flat(TABI, back ? S.beltD : S.belt);
-      flat(TABI_SOLE, back ? mix(S.clothD, S.dark, 0.35) : S.clothD);
-      line('M3.4,-3.9 L3.7,-1.9', back ? PAL.nightX : S.beltD, 0.6);
-    } else {
-      // はだしに下駄
-      flat(BARE, back ? S.dark : S.base);
-      flat(GETA_TEETH, back ? PAL.woodX : PAL.woodD);
-      flat(GETA, back ? PAL.woodD : PAL.wood);
-      line('M0.4,-6.6 Q1.6,-5.8 2.6,-3.7', PAL.red, 1.1);
-    }
-  });
+  if (pen.edge > 0) flat(who === 0 ? TABI_ALL : GETA_ALL, '');
+  else if (who === 0) {
+    // 地下足袋。白い底
+    flat(TABI, back ? S.beltD : S.belt);
+    flat(TABI_SOLE, back ? mix(S.clothD, S.dark, 0.35) : S.clothD);
+    if (fine) line('M3.4,-3.9 L3.7,-1.9', back ? PAL.nightX : S.beltD, 0.6); // 指の割れ目
+  } else {
+    // はだしに下駄
+    flat(BARE, back ? S.dark : S.base);
+    flat(GETA_TEETH, back ? PAL.woodX : PAL.woodD);
+    flat(GETA, back ? PAL.woodD : PAL.wood);
+    line('M0.4,-6.6 Q1.6,-5.8 2.6,-3.7', PAL.red, 1.1);
+  }
   c.restore();
 }
 function drawLeg(i: 0 | 1): void {

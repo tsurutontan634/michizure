@@ -64,6 +64,13 @@ function stepMenu(w: World, s: HubScene, m: Menu, pads: Pads, fx: Fx): void {
     stepCloset(w, s, m, pads, fx);
     return;
   }
+  if (m.kind === 'board') {
+    if (m.k > 6 && (pads[0].pressed | pads[1].pressed) & (BTN.A | BTN.B | BTN.UP)) {
+      s.menu = null;
+      fx('ui_back');
+    }
+    return;
+  }
   const n = m.kind === 'chapter' ? stagesOf(m.ch).length : m.kind === 'fair' ? MINIS.length : 1;
   const cols = m.kind === 'fair' ? 4 : 1;
   for (let i = 0; i < 2; i++) {

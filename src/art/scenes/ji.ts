@@ -11,7 +11,7 @@ const SKY = ['#251a28', '#30202c', '#3e2831', '#4f3237', '#643f40', '#784d48'];
 const HAZE = ['#7d514b', '#6f484a', '#5c3e47'] as const;
 const SHADOW = 'rgba(20,8,18,0.24)';
 /** 溶けた鉄。縁・中・芯 */
-const HOT = ['#bd6a40', '#d9955a', '#efc78c'] as const;
+const HOT = ['#b5653f', '#d18d57', '#e8bf86'] as const;
 
 function sky(c: C2D, w: number, h: number): void {
   strata(c, w, h, SKY, [58, 122, 184, 240, 296], 61, 12, 'rgba(20,8,18,0.16)');
@@ -148,12 +148,6 @@ function gear(c: C2D, g: Gear, m: number, a: number, o: Metal): void {
   const rp = (g.z * m) / 2;
   const rim = rp - m * 1.7;
   c.save();
-  c.translate(g.x + m * 0.6, g.y + m * 0.9);
-  c.rotate(a);
-  c.fillStyle = SHADOW;
-  c.fill(p, 'evenodd');
-  c.restore();
-  c.save();
   c.translate(g.x, g.y);
   c.save();
   c.rotate(a);
@@ -192,6 +186,19 @@ function gear(c: C2D, g: Gear, m: number, a: number, o: Metal): void {
 function gears(c: C2D, list: readonly Gear[], m: number, t: number, o: Metal): void {
   for (const g of list) gear(c, g, m, g.a + g.s * t, o);
 }
+/** 歯車の落ち影。回しても形がほとんど変わらないので、輪だけを焼いておく */
+function gearShadow(c: C2D, g: Gear, m: number): void {
+  const rp = (g.z * m) / 2;
+  const p = new Path2D();
+  const x = g.x + m * 0.7;
+  const y = g.y + m;
+  p.arc(x, y, rp + m * 0.1, 0, TAU);
+  if (g.z >= 14) p.arc(x, y, rp - m * 2.6, 0, TAU, true);
+  p.moveTo(x + rp * 0.34, y);
+  p.arc(x, y, rp * 0.34, 0, TAU);
+  c.fillStyle = SHADOW;
+  c.fill(p);
+}
 
 const FAR: Metal = { base: '#5d3b3e', dark: '#4a2f35', hi: '#7a5049', pin: '#3b2630' };
 const FAR_M = 9;
@@ -204,6 +211,7 @@ const CLOCK: Pt = [794, 590];
 function stands(c: C2D, w: number, h: number): void {
   const wood = { base: '#573739', shade: '#482e34', light: '#6c4542', k: 7, kl: 3, drop: 6, dropCol: SHADOW };
   for (const g of FAR_G) {
+    loopX(c, w, g.x, 200, () => gearShadow(c, { ...g, x: 0 }, FAR_M));
     loopX(c, w, g.x, 60, () => {
       kiri(c, poly([[-9, g.y], [9, g.y], [13, h], [-13, h]]), wood);
       kiri(c, poly([[-22, g.y - 14], [22, g.y - 14], [16, g.y + 16], [-16, g.y + 16]], 3), wood);
@@ -452,13 +460,15 @@ function bellows(c: C2D, x: number, t: number): void {
 }
 
 // ---- 手前の鉄 ----
-const COLD: Metal = { base: '#413d4b', dark: '#322f3b', hi: '#5c5868', pin: '#262430' };
+const COLD: Metal = { base: '#3a323e', dark: '#2c2631', hi: '#524754', pin: '#221d28' };
 const NEAR_M = 13;
-const NEAR_G = [...train(NEAR_M, 210, 26, 22, [[12, 0.42, 0]]), ...train(NEAR_M, 1086, 8, 26, [[10, 2.62, 0]])];
+/** 絵の上の余白。高く登ると手前の絵は少し下がるので、鎖の切れ端が見えないだけ足しておく */
+const TOP = 130;
+const NEAR_G = [...train(NEAR_M, 214, TOP - 34, 24, [[12, 0.5, 0]]), ...train(NEAR_M, 1096, TOP - 52, 28, [[10, 2.5, 0]])];
 /** 鎖。表向きと横向きの輪を交互に */
 function chain(c: C2D, x: number, y0: number, y1: number, s: number): void {
   const step = 17 * s;
-  for (const [dx, dy, col] of [[2.4, 3.6, SHADOW], [0, 0, '#413d4b'], [-0.7 * s, -0.9 * s, '#5f5b6b']] as const) {
+  for (const [dx, dy, col] of [[2.4, 3.6, SHADOW], [0, 0, '#3a323e'], [-0.7 * s, -0.9 * s, '#5a4f5c']] as const) {
     c.strokeStyle = col;
     c.beginPath();
     let i = 0;
@@ -471,39 +481,35 @@ function chain(c: C2D, x: number, y0: number, y1: number, s: number): void {
         c.ellipse(x + dx, y + dy, 5.4 * s, 9.4 * s, 0, 0, TAU);
       }
     }
-    c.lineWidth = (col === '#5f5b6b' ? 1.3 : 4) * s;
+    c.lineWidth = (col === '#5a4f5c' ? 1.3 : 4) * s;
     c.stroke();
   }
 }
 function chains(c: C2D, w: number, h: number): void {
   const hook = (x: number, y: number, s: number): void => {
     chain(c, x, -20, y, s);
-    kiri(c, new Path2D(`M${x - 5 * s} ${y + 6 * s} L${x + 5 * s} ${y + 6 * s} L${x + 5 * s} ${y + 22 * s} C${x + 26 * s} ${y + 28 * s} ${x + 22 * s} ${y + 60 * s} ${x} ${y + 60 * s} C${x - 17 * s} ${y + 60 * s} ${x - 23 * s} ${y + 46 * s} ${x - 20 * s} ${y + 36 * s} L${x - 11 * s} ${y + 40 * s} C${x - 11 * s} ${y + 49 * s} ${x - 6 * s} ${y + 52 * s} ${x} ${y + 51 * s} C${x + 12 * s} ${y + 50 * s} ${x + 13 * s} ${y + 34 * s} ${x - 5 * s} ${y + 30 * s} Z`), { base: '#48444f', shade: '#34313c', light: '#666171', k: 4, kl: 2, drop: 6, dropCol: SHADOW });
+    kiri(c, new Path2D(`M${x - 5 * s} ${y + 6 * s} L${x + 5 * s} ${y + 6 * s} L${x + 5 * s} ${y + 22 * s} C${x + 26 * s} ${y + 28 * s} ${x + 22 * s} ${y + 60 * s} ${x} ${y + 60 * s} C${x - 17 * s} ${y + 60 * s} ${x - 23 * s} ${y + 46 * s} ${x - 20 * s} ${y + 36 * s} L${x - 11 * s} ${y + 40 * s} C${x - 11 * s} ${y + 49 * s} ${x - 6 * s} ${y + 52 * s} ${x} ${y + 51 * s} C${x + 12 * s} ${y + 50 * s} ${x + 13 * s} ${y + 34 * s} ${x - 5 * s} ${y + 30 * s} Z`), { base: '#40374a', shade: '#2e2835', light: '#5d5262', k: 4, kl: 2, drop: 6, dropCol: SHADOW });
   };
   void h;
-  void w;
-  hook(404, 306, 1);
-  hook(452, 226, 0.8);
+  for (const g of NEAR_G) loopX(c, w, g.x, 220, () => gearShadow(c, { ...g, x: 0 }, NEAR_M));
+  hook(400, TOP + 214, 1);
+  hook(450, TOP + 128, 0.8);
   // 湯を汲む鍋(冷えている)
-  const [x, y] = [724, 262];
+  const [x, y] = [724, TOP + 250];
   chain(c, x, -20, y - 54, 0.9);
-  c.strokeStyle = '#413d4b';
+  c.strokeStyle = '#3a323e';
   c.lineWidth = 5;
   c.beginPath();
   c.moveTo(x - 46, y);
   c.quadraticCurveTo(x - 44, y - 52, x, y - 52);
   c.quadraticCurveTo(x + 44, y - 52, x + 46, y);
   c.stroke();
-  kiri(c, new Path2D(`M${x - 48} ${y - 8} L${x + 54} ${y - 8} L${x + 46} ${y} C${x + 44} ${y + 46} ${x + 26} ${y + 58} ${x} ${y + 58} C${x - 26} ${y + 58} ${x - 44} ${y + 46} ${x - 48} ${y - 8} Z`), { base: '#48444f', shade: '#34313c', light: '#666171', k: 15, kl: 4, drop: 9, dropCol: SHADOW });
-  c.fillStyle = '#34313c';
+  kiri(c, new Path2D(`M${x - 48} ${y - 8} L${x + 54} ${y - 8} L${x + 46} ${y} C${x + 44} ${y + 46} ${x + 26} ${y + 58} ${x} ${y + 58} C${x - 26} ${y + 58} ${x - 44} ${y + 46} ${x - 48} ${y - 8} Z`), { base: '#40374a', shade: '#2e2835', light: '#5d5262', k: 15, kl: 4, drop: 9, dropCol: SHADOW });
+  c.fillStyle = '#2e2835';
   c.fillRect(x - 47, y + 9, 92, 5);
-  chain(c, 906, -20, 196, 0.8);
-  chain(c, 1310, -20, 330, 1);
-  chain(c, 1352, -20, 262, 0.8);
-  kiri(c, poly([[1286, 332], [1334, 332], [1344, 392], [1276, 392]], 5), { base: '#48444f', shade: '#34313c', light: '#666171', k: 12, kl: 4, drop: 8, dropCol: SHADOW });
-  // 天井の梁
-  c.fillStyle = '#2b2430';
-  c.fillRect(-10, -10, w + 20, 14);
+  chain(c, 906, -20, TOP + 170, 0.8);
+  hook(1322, TOP + 176, 0.9);
+  chain(c, 1366, -20, TOP + 236, 0.8);
 }
 
 export const scene: Scene = {
@@ -536,7 +542,7 @@ export const scene: Scene = {
       },
     },
     {
-      depth: 0.3, depthY: 0.05, w: 1560, h: 700, bottom: 700, draw: chains,
+      depth: 0.3, depthY: 0.05, w: 1560, h: 560, bottom: 560 - TOP, draw: chains,
       live: (c, t, _th, n) => gears(c, NEAR_G, NEAR_M, -t * 0.13 + n, COLD),
     },
   ],

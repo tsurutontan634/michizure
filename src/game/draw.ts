@@ -1,7 +1,7 @@
 // 場面ごとの描画と、上に重なるもの(せーの!・一時停止・のれん)
 import { VIEW_H, VIEW_W } from '../core/types.ts';
 import type { View } from '../core/types.ts';
-import { clamp, smooth } from '../core/dmath.ts';
+import { clamp, lerp, smooth } from '../core/dmath.ts';
 import { drawFace, drawHero } from '../art/hero.ts';
 import { HATS } from '../art/hats.ts';
 import { drawMusubi } from '../art/musubi.ts';
@@ -11,7 +11,7 @@ import { PlatView } from '../plat/view.ts';
 import { getLevel } from '../plat/level.ts';
 import { MINIS, miniOf } from '../mini/index.ts';
 import { CALL_BEAT, RESULT_ITEMS, WIPE_END, WIPE_MID, pauseItems } from './director.ts';
-import { chapterDone, chapterOf, chapterOpen, guTotal, stageOpen, stagesOf } from './chapters.ts';
+import { CHAPTERS, chapterDone, chapterOf, chapterOpen, guTotal, stageOpen, stagesOf } from './chapters.ts';
 import { gateAt, hatNeed, hatOpen } from './hub.ts';
 import { COUNT_BEAT } from './minirun.ts';
 import { heroName } from './world.ts';
@@ -103,7 +103,7 @@ export class GameView {
         if (g.both) {
           keycap(c, '↑', VIEW_W / 2 - 60, VIEW_H - 51, { align: 'center', hot: true });
           text(c, '入る', VIEW_W / 2 - 34, VIEW_H - 51, { size: 19, base: 'middle', color: PAL.ink });
-        } else text(c, `${wait} を待っている`, VIEW_W / 2, VIEW_H - 51, { size: 18, align: 'center', base: 'middle', color: PAL.ink, max: 310 });
+        } else text(c, `${wait}を待っている`, VIEW_W / 2, VIEW_H - 51, { size: 18, align: 'center', base: 'middle', color: PAL.ink, max: 310 });
       }
       return;
     }
@@ -112,6 +112,7 @@ export class GameView {
     if (s.menu.kind === 'chapter') chapterMenu(v, w, s.menu);
     else if (s.menu.kind === 'fair') fairMenu(v, w, s.menu);
     else if (s.menu.kind === 'closet') closet(v, w, s.menu);
+    else if (s.menu.kind === 'board') board(v, w, s.menu);
     else {
       panel(c, 280, 180, 400, 180, { kind: 'paper', r: 18 });
       text(c, '準備中', VIEW_W / 2, 270, { size: 30, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
@@ -268,6 +269,60 @@ function closet(v: View, w: World, m: Menu): void {
   text(c, next ? `おむすびの具 ${guTotal(w.prog)}個。あと${hatNeed(next.id) - guTotal(w.prog)}個で新しい衣装` : `おむすびの具 ${guTotal(w.prog)}個。衣装は全部そろった`, VIEW_W / 2, 378, { size: 16, align: 'center', base: 'middle', color: fade(PAL.ink, 0.75) });
   hint(c, [[labels.A, 'これにする'], [labels.C, '役を入れ替える']], VIEW_W / 2, 412, { size: 22, align: 'center', color: PAL.ink });
   ready(v, m, VIEW_W / 2 + 20, 450);
+}
+
+/** 記録の掲示板。通算で、どちらが何をどれだけやらかしたか */
+function board(v: View, w: World, m: Menu): void {
+  const c = v.c;
+  const k = smooth(clamp((m.k + v.a) / 10, 0, 1));
+  c.save();
+  c.translate(0, (1 - k) * 40);
+  c.globalAlpha = k;
+  panel(c, 90, 34, 780, 472, { kind: 'paper', r: 22 });
+  text(c, '2人の記録', VIEW_W / 2, 74, { size: 36, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
+  for (const i of [0, 1] as const) {
+    const x = i ? 780 : 180;
+    drawHero(c, { who: i, x, y: 244, face: i ? -1 : 1, scale: 2.5, act: 'idle', t: v.time, vx: 0, vy: 0, mood: 'normal', outfit: v.looks[i] });
+    text(c, v.names[i], x, 266, { size: 18, align: 'center', base: 'middle', color: i ? PAL.zureD : PAL.michiD, max: 150 });
+  }
+  const t = w.prog.tot;
+  const rows: [string, [number, number], string][] = [
+    ['相方を道連れにした', t.blame ?? [0, 0], '回'],
+    ['相方を突き落とした', t.shove ?? [0, 0], '回'],
+    ['相方の頭を踏んだ', t.heads ?? [0, 0], '回'],
+    ['跳んだ', t.jumps ?? [0, 0], '回'],
+    ['具を拾った', t.gu ?? [0, 0], '個'],
+  ];
+  rows.forEach(([name, n, unit], i) => {
+    const y = 124 + i * 48;
+    text(c, name, VIEW_W / 2, y, { size: 15, align: 'center', base: 'middle', color: fade(PAL.ink, 0.72) });
+    const all = n[0] + n[1];
+    const g = lerp(0.5, all ? n[0] / all : 0.5, smooth(clamp((m.k + v.a - 8 - i * 4) / 26, 0, 1)));
+    c.fillStyle = PAL.ink;
+    c.fillRect(286, y + 10, 388, 22);
+    c.fillStyle = PAL.michi;
+    c.fillRect(288, y + 12, 384 * g, 18);
+    c.fillStyle = PAL.zure;
+    c.fillRect(288 + 384 * g, y + 12, 384 * (1 - g), 18);
+    text(c, `${n[0]}${unit}`, 296, y + 21.5, { size: 15, base: 'middle', color: PAL.paperL, stroke: PAL.michiX, strokeW: 3 });
+    text(c, `${n[1]}${unit}`, 664, y + 21.5, { size: 15, align: 'right', base: 'middle', color: PAL.paperL, stroke: PAL.zureX, strokeW: 3 });
+  });
+  // 旅の進み具合
+  const recs = Object.values(w.prog.stages);
+  const total = CHAPTERS.reduce((a, q) => a + stagesOf(q.ch).length, 0);
+  const x0 = 214;
+  text(c, 'ステージ', x0, 392, { size: 14, align: 'center', base: 'middle', color: fade(PAL.ink, 0.7) });
+  text(c, `${recs.filter((r) => r.n > 0).length} / ${total}`, x0, 418, { size: 24, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
+  ([3, 2, 1] as const).forEach((q, i) => {
+    medal(c, 348 + i * 88, 402, 15, q);
+    text(c, String(recs.filter((r) => r.medal === q).length), 372 + i * 88, 408, { size: 23, font: 'head', base: 'middle', color: PAL.ink });
+  });
+  text(c, '集めた具', 640, 392, { size: 14, align: 'center', base: 'middle', color: fade(PAL.ink, 0.7) });
+  text(c, String(guTotal(w.prog)), 640, 418, { size: 24, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
+  text(c, '無限塔', 758, 392, { size: 14, align: 'center', base: 'middle', color: fade(PAL.ink, 0.7) });
+  text(c, w.prog.tower ? `${w.prog.tower}階` : '-', 758, 418, { size: 24, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
+  hint(c, [[labels.B, '戻る']], VIEW_W / 2, 468, { size: 22, align: 'center', color: PAL.ink });
+  c.restore();
 }
 
 function mini(v: View, w: World, s: MiniScene, p: MiniScene): void {

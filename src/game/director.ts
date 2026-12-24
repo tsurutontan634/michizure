@@ -7,7 +7,7 @@ import { getLevel, hasStage } from '../plat/level.ts';
 import { initPlat, stepPlat, skipSection } from '../plat/step.ts';
 import { respawnNow } from '../plat/flow.ts';
 import { platAwards } from './awards.ts';
-import { chapterOpen, nextStage, stageOpen, stagesOf } from './chapters.ts';
+import { chapterOpen, nextStage, openChapters, stageOpen, stagesOf } from './chapters.ts';
 import { stepHub } from './hub.ts';
 import { stepMini } from './minirun.ts';
 import type { Menu, Req, ResultScene, Scene, World } from './world.ts';
@@ -45,6 +45,7 @@ export function makeScene(w: World, r: Req): Scene {
             s.h[i].y = g.y + g.h - s.h[i].h;
           }
       }
+      s.x.open = openChapters(w.prog); // 鳥居の絵が、開いた章だけ封印を外す
       return { t: 'hub', s, menu: null };
     }
   }

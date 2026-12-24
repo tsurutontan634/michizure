@@ -305,6 +305,7 @@ export class Room {
     this.o = o;
     this.link = this.port;
     this.profile = { name: o.name, look: o.look, save: o.save };
+    globalThis.addEventListener?.('pagehide', () => this.rtc?.hangUp());
   }
 
   /** 状態が変わるたびに呼ばれる関数を足す。戻り値を呼ぶと外れる */
@@ -379,7 +380,9 @@ export class Room {
       if (this.state === 'joining' || this.state === 'waiting') this.stop('full');
     };
     meet.onAbsent = () => {
-      // 手紙の受け取り手がいない。申し出の途中で相手が消えていたら、早めに待ちに戻る
+      // 手紙の受け取り手が、しばらく待ち合わせの場にいない
+      if (this.state === 'lost') this.set('lost', 'left');
+      // 申し出の途中で相手が消えていたら、早めに待ちに戻る
       const d = this.dial;
       if (d && !d.manual && !d.answered && Date.now() - d.at > STALE - 500) this.missed(d);
     };

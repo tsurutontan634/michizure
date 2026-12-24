@@ -254,12 +254,21 @@ test('タブを閉じて新しいタブで開き直しても、同じ人とし�
   await playing(a, b);
   const token = (p) => p.evaluate(() => JSON.parse(sessionStorage.getItem('michizure-room')).token);
   const [before, me] = [await token(b), (await look(b)).me];
-  await b.close();
-  await inState(a, 'lost/left');
-  const again = await b.context().newPage();
-  await again.goto(b.url());
-  await playing(a, again);
-  assert.deepEqual([await token(again), (await look(again)).me], [before, me]);
+  const out = [];
+  let tab = b;
+  for (const how of ['閉じた', '突然落ちた']) {
+    const ctx = tab.context();
+    const start = Date.now();
+    if (how === '閉じた') await tab.close({ runBeforeUnload: true });
+    else tab.goto('chrome://crash').catch(() => {}); // 後始末をする間もなく消える
+    await inState(a, 'lost/left');
+    out.push(`${how}のに気づくまで ${Date.now() - start}ms`);
+    tab = await ctx.newPage();
+    await tab.goto(b.url());
+    await playing(a, tab);
+    assert.deepEqual([await token(tab), (await look(tab)).me], [before, me]);
+  }
+  return out.join('、');
 });
 
 test('手動: コードを貼り合うだけでつながる。返事を貼るまで45秒かかってもよい', async () => {
