@@ -49,6 +49,15 @@ export function chapterPassed(p: Progress, ch: number): boolean {
   const s = stagesOf(ch);
   return s.length > 0 && cleared(p, s[Math.min(2, s.length - 1)].id);
 }
+/** 越えた章の番号(境内のみやげと注連縄に使う) */
+export const pastChapters = (p: Progress): number[] => CHAPTERS.filter((c) => c.ch >= 1 && c.ch <= 9 && chapterPassed(p, c.ch)).map((c) => c.ch);
+/** 封じられた鳥居の前で出す、開け方 */
+export function sealedWhy(p: Progress, ch: number): string {
+  if (!stagesOf(ch).length) return 'まだ、つくっている途中';
+  if (!chapterDone(p, 0)) return '序章を終えると開く';
+  if (ch > 9) return `あと${finalLeft(p)}ステージで開く`;
+  return `あと${ch - 3 - pastChapters(p).length}つの章を越えると開く`;
+}
 /** 終章が開くのに要る、1〜9章のクリア済みステージの数(全体の約6割) */
 export const FINAL_NEED = 28;
 const mids = (): StageDef[] => CHAPTERS.filter((c) => c.ch >= 1 && c.ch <= 9).flatMap((c) => stagesOf(c.ch));

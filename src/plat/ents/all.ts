@@ -11,3 +11,4 @@ import './ni.ts';
 import './portal.ts';
 import './robo.ts';
 import './fin.ts';
+import './hub.ts';

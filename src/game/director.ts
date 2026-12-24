@@ -7,7 +7,7 @@ import { getLevel, hasStage } from '../plat/level.ts';
 import { initPlat, stepPlat, skipSection } from '../plat/step.ts';
 import { respawnNow } from '../plat/flow.ts';
 import { platAwards } from './awards.ts';
-import { chapterOpen, nextStage, openChapters, stageOpen, stagesOf } from './chapters.ts';
+import { chapterOpen, nextStage, openChapters, pastChapters, stageOpen, stagesOf } from './chapters.ts';
 import { stepHub } from './hub.ts';
 import { stepMini } from './minirun.ts';
 import { NO_TAP } from './world.ts';
@@ -48,7 +48,10 @@ export function makeScene(w: World, r: Req): Scene {
             s.h[i].y = g.y + g.h - s.h[i].h;
           }
       }
-      s.x.open = openChapters(w.prog); // 鳥居の絵が、開いた章だけ封印を外す
+      // 鳥居の封印、みやげ、注連縄の絵が見る
+      s.x.open = openChapters(w.prog);
+      s.x.past = pastChapters(w.prog);
+      s.x.fin = w.prog.seen.ending ? 1 : 0;
       return { t: 'hub', s, menu: null };
     }
   }

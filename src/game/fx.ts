@@ -29,7 +29,7 @@ export function handleFx(v: View, gv: GameView, w: World, name: string, x = 0, y
     if (far < 1) audio.sfx(n, { vol: vol * (VOL[n] ?? 1) * (1 - far * 0.85), pan: Math.max(-0.8, Math.min(0.8, pan * 0.7)), ...(rate ? { rate } : {}) });
   };
   const own = FX_LOOK[name];
-  if (own && s.t === 'stage') {
+  if (own && (s.t === 'stage' || s.t === 'hub')) {
     own({ v, s: s.s, play, emit: (n, px, py, c, d) => p.emit(n, px, py, c, d), squash: (i, n) => gv.plat.squash(i, n), shake: (n) => v.shake(n * (1 - far)) }, x, y, a, b);
     return;
   }

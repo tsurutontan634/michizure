@@ -838,7 +838,7 @@ registerEnt('cannon', {
     const h = k.s.h[e.who as 0 | 1];
     const o = k.s.h[1 - e.who];
     h.x = e.x + T / 2 - h.w / 2;
-    h.y = e.y + T / 2 - h.h / 2;
+    h.y = e.y + T - h.h; // 足元をそろえる(床に1pxでもめり込むと、横へ撃ち出せない)
     h.vx = h.vy = 0;
     h.lock = 2;
     e.tm++;
