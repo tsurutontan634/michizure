@@ -1,0 +1,79 @@
+// 章の並びと、開く条件
+import { allStages } from '../plat/level.ts';
+import type { StageDef } from '../plat/level.ts';
+import type { Progress } from './world.ts';
+
+export interface Chapter {
+  ch: number;
+  kan: string; // 章の一文字
+  name: string; // 縁の名前
+  sub: string; // 何が起きる章か(短く)
+  ability: [string, string][]; // この章で使うキーと働き
+}
+export const CHAPTERS: Chapter[] = [
+  { ch: 0, kan: '境', name: '序の縁', sub: 'まずは2人で歩く', ability: [['A', 'ジャンプ'], ['B', 'つかむ・投げる']] },
+  { ch: 1, kan: '跳', name: '跳ねの縁', sub: '跳ぶたびに、足場が入れ替わる', ability: [['A', '跳ぶと床が入れ替わる']] },
+  { ch: 2, kan: '縄', name: '縄の縁', sub: '2人は1本の縄でつながっている', ability: [['B', 'ふんばる・壁につかまる'], ['C', '縄を引く']] },
+  { ch: 3, kan: '目', name: '目の縁', sub: '見えているものが、2人で違う', ability: [['C', '指さす']] },
+  { ch: 4, kan: '重', name: '重さの縁', sub: '大きさを2人で分け合う', ability: [['C', '相方から大きさをもらう']] },
+  { ch: 5, kan: '磁', name: '磁の縁', sub: '引き合い、はじき合う', ability: [['C', '極を入れ替える']] },
+  { ch: 6, kan: '天', name: '天地の縁', sub: '片方は天井を歩く', ability: [['C', '天地を入れ替える']] },
+  { ch: 7, kan: '荷', name: '荷の縁', sub: '離せない荷物を、2人で運ぶ', ability: [['B', '持つ・投げる']] },
+  { ch: 8, kan: '穴', name: '穴の縁', sub: '1人が1つずつ、穴を持つ', ability: [['C', '穴を撃つ']] },
+  { ch: 9, kan: '体', name: '体の縁', sub: '1つの体を、2人で動かす', ability: [] },
+  { ch: 10, kan: '結', name: '結びの縁', sub: '全部の縁が、いちどに来る', ability: [] },
+];
+export const chapterOf = (ch: number): Chapter => CHAPTERS.find((c) => c.ch === ch) ?? CHAPTERS[0];
+
+let cache: Map<number, StageDef[]> | null = null;
+/** 章のステージ(登録順) */
+export function stagesOf(ch: number): StageDef[] {
+  if (!cache) {
+    cache = new Map();
+    for (const d of allStages()) {
+      if (d.hub) continue;
+      const a = cache.get(d.ch);
+      if (a) a.push(d);
+      else cache.set(d.ch, [d]);
+    }
+  }
+  return cache.get(ch) ?? [];
+}
+export const cleared = (p: Progress, id: string): boolean => (p.stages[id]?.n ?? 0) > 0;
+export function chapterDone(p: Progress, ch: number): boolean {
+  const s = stagesOf(ch);
+  return s.length > 0 && s.every((d) => cleared(p, d.id));
+}
+/** 章が開いているか。序章の後は、終えた章の数に応じて先が開く */
+export function chapterOpen(p: Progress, ch: number): boolean {
+  if (!stagesOf(ch).length) return false;
+  if (p.open || ch === 0) return true;
+  if (!chapterDone(p, 0)) return false;
+  let done = 0;
+  for (let c = 1; c <= 9; c++) if (chapterDone(p, c)) done++;
+  if (ch <= 9) return ch <= 3 + done;
+  return done >= Math.min(6, CHAPTERS.filter((c) => c.ch >= 1 && c.ch <= 9 && stagesOf(c.ch).length).length);
+}
+/** ステージが開いているか。前のステージを終えていれば次へ進める */
+export function stageOpen(p: Progress, d: StageDef): boolean {
+  if (p.open) return true;
+  if (!chapterOpen(p, d.ch)) return false;
+  const s = stagesOf(d.ch);
+  const i = s.indexOf(d);
+  return i <= 0 || cleared(p, s[i - 1].id) || cleared(p, d.id);
+}
+/** 次のステージ。章の終わりなら null */
+export function nextStage(id: string): StageDef | null {
+  for (const d of allStages())
+    if (d.id === id) {
+      const s = stagesOf(d.ch);
+      return s[s.indexOf(d) + 1] ?? null;
+    }
+  return null;
+}
+const bits = (n: number): number => {
+  let c = 0;
+  for (let v = n; v; v &= v - 1) c++;
+  return c;
+};
+export const guTotal = (p: Progress): number => Object.values(p.stages).reduce((a, s) => a + bits(s.gu), 0);

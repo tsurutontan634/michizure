@@ -1,0 +1,299 @@
+// 進行役。題名の後から終わりまで、ゲーム全体を1フレームずつ進める(ロールバック通信に渡す Sim)。
+import { makePad } from '../core/pad.ts';
+import { BTN } from '../core/types.ts';
+import type { Fx, Pad, Pads, Sim } from '../core/types.ts';
+import { rndInt } from '../core/state.ts';
+import { getLevel, hasStage } from '../plat/level.ts';
+import { initPlat, stepPlat } from '../plat/step.ts';
+import { respawnNow } from '../plat/flow.ts';
+import { platAwards } from './awards.ts';
+import { chapterOpen, nextStage, stageOpen, stagesOf } from './chapters.ts';
+import { stepHub } from './hub.ts';
+import { stepMini } from './minirun.ts';
+import type { Menu, Req, ResultScene, Scene, World } from './world.ts';
+import '../levels/all.ts';
+
+export const WIPE_MID = 22; // のれんが閉まりきるフレーム
+export const WIPE_END = 46;
+export const CALL_BEAT = 34; // せーの!の1拍
+export const CALL_END = CALL_BEAT * 3 + 44;
+
+export const go = (w: World, to: Req): void => {
+  if (!w.wipe) w.wipe = { k: 0, to };
+};
+
+export function makeScene(w: World, r: Req): Scene {
+  switch (r.t) {
+    case 'talk':
+      return { t: 'talk', lines: r.lines, i: 0, k: 0, then: r.then };
+    case 'stage':
+      if (!hasStage(r.id)) return makeScene(w, { t: 'hub' });
+      return { t: 'stage', id: r.id, s: initPlat(r.id, rndInt(w, 1 << 30)), k: 0, end: 0 };
+    case 'mini':
+      return { t: 'mini', id: r.id, phase: 'how', k: 0, ready: [0, 0], m: null, res: null };
+    case 'ending':
+      return { t: 'ending', k: 0 };
+    case 'tower':
+      return makeScene(w, { t: 'hub' });
+    default: {
+      const s = initPlat('hub', rndInt(w, 1 << 30));
+      if (r.at) {
+        const g = s.e.find((e) => e.t === 'gate' && e.key === r.at);
+        if (g)
+          for (let i = 0; i < 2; i++) {
+            s.h[i].x = g.x + g.w / 2 - 13 + (i ? 20 : -20);
+            s.h[i].y = g.y + g.h - s.h[i].h;
+          }
+      }
+      return { t: 'hub', s, menu: null };
+    }
+  }
+}
+
+/** ステージを始める。初めてなら、先にムスビさまの一言をはさむ */
+export function stageReq(w: World, id: string): Req {
+  const d = getLevel(id).def;
+  const to: Req = { t: 'stage', id };
+  if (d.intro?.length && !w.prog.seen['i-' + id]) return { t: 'talk', lines: d.intro, then: to, seen: 'i-' + id };
+  return to;
+}
+
+function setScene(w: World, r: Req): void {
+  if (r.t === 'talk' && r.seen) {
+    w.prog.seen[r.seen] = 1;
+    w.progN++;
+  }
+  w.scene = makeScene(w, r);
+  w.n++;
+  w.pause = null;
+}
+
+const canPause = (w: World): boolean => w.scene.t === 'stage' || w.scene.t === 'mini' || w.scene.t === 'tower';
+
+export const PAUSE_ITEMS = ['つづける', '灯籠からやり直す', '境内へもどる'] as const;
+
+function stepPause(w: World, pads: Pads, fx: Fx): void {
+  const p = w.pause!;
+  const n = PAUSE_ITEMS.length;
+  for (const pad of pads) {
+    if (pad.pressed & BTN.UP) {
+      p.sel = (p.sel + n - 1) % n;
+      fx('ui_move');
+    }
+    if (pad.pressed & BTN.DOWN) {
+      p.sel = (p.sel + 1) % n;
+      fx('ui_move');
+    }
+    if (pad.pressed & (BTN.B | BTN.START)) {
+      w.pause = null;
+      fx('ui_back');
+      return;
+    }
+    if (pad.pressed & BTN.A) {
+      fx('ui_ok');
+      const sel = p.sel;
+      w.pause = null;
+      if (sel === 1) {
+        const sc = w.scene;
+        if (sc.t === 'stage' && !sc.end) respawnNow(sc.s, fx);
+        else if (sc.t === 'mini') go(w, { t: 'mini', id: sc.id });
+      } else if (sel === 2) go(w, { t: 'hub', at: homeGate(w) });
+      return;
+    }
+  }
+}
+/** 境内へ戻ったとき、どの鳥居の前に立つか */
+export function homeGate(w: World): string {
+  const s = w.scene;
+  if (s.t === 'stage') return 'ch' + getLevel(s.id).def.ch;
+  if (s.t === 'mini') return 'fair';
+  if (s.t === 'tower') return 'tower';
+  if (s.t === 'result') return s.kind === 'mini' ? 'fair' : s.kind === 'tower' ? 'tower' : 'ch' + getLevel(s.id).def.ch;
+  return '';
+}
+
+function stepTalk(w: World, pads: Pads, fx: Fx): void {
+  const s = w.scene;
+  if (s.t !== 'talk') return;
+  s.k++;
+  const len = [...(s.lines[s.i] ?? '')].length;
+  const full = len * 2 + 6; // 文字送りが終わるフレーム
+  if (s.k < full && s.k % 5 === 1) fx('voice_musubi', 480, 200, s.k);
+  const press = (pads[0].pressed | pads[1].pressed) & BTN.A;
+  const skip = (pads[0].pressed | pads[1].pressed) & BTN.START;
+  if (skip) {
+    go(w, s.then);
+    return;
+  }
+  if (press) {
+    if (s.k < full) s.k = full;
+    else if (s.i < s.lines.length - 1) {
+      s.i++;
+      s.k = 0;
+      fx('ui_move');
+    } else go(w, s.then);
+  }
+}
+
+function stepStage(w: World, pads: Pads, fx: Fx): void {
+  const sc = w.scene;
+  if (sc.t !== 'stage') return;
+  sc.k++;
+  if (sc.end) {
+    if (++sc.end === 70) toStageResult(w);
+    else stepPlat(sc.s, pads, fx);
+    return;
+  }
+  stepPlat(sc.s, pads, fx);
+  if (sc.s.over) sc.end = 1;
+}
+
+/** メダル: 金=目安の時間と道連れの両方、銀=どちらか、銅=クリア */
+export function stageMedal(id: string, time: number, deaths: number): number {
+  const par = getLevel(id).def.par ?? { time: 180, deaths: 5 };
+  const a = time <= par.time * 60;
+  const b = deaths <= par.deaths;
+  return a && b ? 3 : a || b ? 2 : 1;
+}
+
+function toStageResult(w: World): void {
+  const sc = w.scene;
+  if (sc.t !== 'stage') return;
+  const s = sc.s;
+  const lv = getLevel(sc.id);
+  const medal = stageMedal(sc.id, s.t, s.deaths);
+  const old = w.prog.stages[sc.id];
+  const best = !old || s.t < old.time ? 1 : 0;
+  w.prog.stages[sc.id] = old
+    ? { time: Math.min(old.time, s.t), deaths: Math.min(old.deaths, s.deaths), medal: Math.max(old.medal, medal), gu: old.gu | s.gu, n: old.n + 1 }
+    : { time: s.t, deaths: s.deaths, medal, gu: s.gu, n: 1 };
+  for (const k of ['blame', 'jumps', 'heads', 'shove', 'gu'] as const) {
+    const t = w.prog.tot[k] ?? [0, 0];
+    w.prog.tot[k] = [t[0] + s.st[k][0], t[1] + s.st[k][1]];
+  }
+  w.progN++;
+  const res: ResultScene = {
+    t: 'result', kind: 'stage', id: sc.id, k: 0, medal, best: best as 0 | 1, time: s.t, deaths: s.deaths, score: 0, winner: -1,
+    gu: s.gu, guMax: lv.guCount, blame: [s.st.blame[0], s.st.blame[1]], awards: platAwards(s.st, s.t), sel: 0, ready: [0, 0],
+  };
+  w.scene = res;
+  w.n++;
+}
+
+export const RESULT_ITEMS = { stage: ['つぎへ', 'もう一回', '境内へ'], mini: ['もう一回', 'ほかの屋台', '境内へ'], tower: ['もう一回', '境内へ', '境内へ'] } as const;
+
+function stepResult(w: World, pads: Pads, fx: Fx): void {
+  const s = w.scene;
+  if (s.t !== 'result') return;
+  s.k++;
+  if (s.k === 20) fx('drum_roll');
+  if (s.k === 70) fx('medal', 0, 0, s.medal);
+  const reveal = 100;
+  s.awards.forEach((_, i) => {
+    if (s.k === reveal + i * 46) fx('award', 0, 0, i);
+  });
+  const open = reveal + s.awards.length * 46 + 10;
+  if (s.k < open) {
+    // 待ちきれなければ飛ばせる
+    if ((pads[0].pressed | pads[1].pressed) & BTN.A && s.k > 30) s.k = open;
+    return;
+  }
+  const items = RESULT_ITEMS[s.kind];
+  const n = s.kind === 'tower' ? 2 : items.length;
+  pads.forEach((p, i) => {
+    const d = (p.pressed & (BTN.DOWN | BTN.RIGHT) ? 1 : 0) - (p.pressed & (BTN.UP | BTN.LEFT) ? 1 : 0);
+    if (d) {
+      s.sel = (s.sel + d + n) % n;
+      s.ready = [0, 0];
+      fx('ui_move');
+    }
+    if (p.pressed & BTN.A && !s.ready[i]) {
+      s.ready[i] = 1;
+      fx('ui_ok');
+    }
+    if (p.pressed & BTN.B && s.ready[i]) {
+      s.ready[i] = 0;
+      fx('ui_back');
+    }
+  });
+  if (!(s.ready[0] && s.ready[1]) || w.wipe) return;
+  if (s.kind === 'stage') {
+    if (s.sel === 1) go(w, { t: 'stage', id: s.id });
+    else if (s.sel === 2) go(w, { t: 'hub', at: homeGate(w) });
+    else {
+      const d = getLevel(s.id).def;
+      const nx = nextStage(s.id);
+      let to: Req = nx ? stageReq(w, nx.id) : d.ch === 10 ? { t: 'ending' } : { t: 'hub', at: homeGate(w) };
+      if (d.outro?.length && !w.prog.seen['o-' + s.id]) to = { t: 'talk', lines: d.outro, then: to, seen: 'o-' + s.id };
+      go(w, to);
+    }
+  } else if (s.kind === 'mini') {
+    if (s.sel === 0) go(w, { t: 'mini', id: s.id });
+    else go(w, { t: 'hub', at: 'fair' });
+  } else if (s.sel === 0) go(w, { t: 'tower' });
+  else go(w, { t: 'hub', at: 'tower' });
+}
+
+function stepCall(w: World, pads: Pads, fx: Fx): void {
+  if (!w.call) {
+    for (let i = 0; i < 2; i++)
+      if (pads[i].pressed & BTN.CALL) {
+        w.call = { t: 0, by: i as 0 | 1 };
+        fx('count', 0, 0, 3);
+        return;
+      }
+    return;
+  }
+  const t = ++w.call.t;
+  if (t === CALL_BEAT) fx('count', 0, 0, 2);
+  else if (t === CALL_BEAT * 2) fx('count', 0, 0, 1);
+  else if (t === CALL_BEAT * 3) fx('count_go');
+  else if (t >= CALL_END) w.call = null;
+}
+
+const FROZEN: Pads = [0, 1].map(() => ({ held: 0, pressed: 0, released: 0, x: 0, y: 0, emote: 0, aim: null }) as Pad) as unknown as Pads;
+
+export const director: Sim<World> = {
+  step(w, in0, in1, fx) {
+    w.f++;
+    const a = w.swap ? in1 : in0;
+    const b = w.swap ? in0 : in1;
+    let pads: Pads = [makePad(a, w.p[0]), makePad(b, w.p[1])];
+    w.p = [a, b];
+    stepCall(w, pads, fx);
+    if (w.wipe) {
+      const k = ++w.wipe.k;
+      if (k === WIPE_MID) setScene(w, w.wipe.to);
+      if (k >= WIPE_END) w.wipe = null;
+      if (k < WIPE_MID + 8) return;
+      if (k < WIPE_MID + 14) pads = FROZEN;
+    }
+    if (w.pause) {
+      stepPause(w, pads, fx);
+      return;
+    }
+    if (canPause(w) && !w.wipe && (pads[0].pressed | pads[1].pressed) & BTN.START) {
+      w.pause = { by: pads[0].pressed & BTN.START ? 0 : 1, sel: 0 };
+      fx('ui_ok');
+      return;
+    }
+    switch (w.scene.t) {
+      case 'talk': stepTalk(w, pads, fx); break;
+      case 'hub': stepHub(w, pads, fx); break;
+      case 'stage': stepStage(w, pads, fx); break;
+      case 'mini': stepMini(w, pads, fx); break;
+      case 'result': stepResult(w, pads, fx); break;
+      case 'ending':
+        w.scene.k++;
+        if (w.scene.k > 240 && (pads[0].pressed | pads[1].pressed) & BTN.A) go(w, { t: 'hub' });
+        break;
+      default: break;
+    }
+  },
+};
+
+/** 章の一覧で選んだステージを始める */
+export function startFromMenu(w: World, m: Menu): void {
+  const d = stagesOf(m.ch)[m.sel];
+  if (d && chapterOpen(w.prog, m.ch) && stageOpen(w.prog, d)) go(w, stageReq(w, d.id));
+}

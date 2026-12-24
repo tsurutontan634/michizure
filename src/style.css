@@ -1,0 +1,5 @@
+html, body { margin: 0; height: 100%; background: #14121f; overflow: hidden; }
+body { font-family: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Yu Gothic UI", "Meiryo", sans-serif; font-weight: 700; color: #fdf8ec; -webkit-user-select: none; user-select: none; }
+canvas { position: fixed; inset: 0; margin: auto; display: block; outline: none; touch-action: none; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+#ui input, #ui textarea, #ui button { pointer-events: auto; font: inherit; }

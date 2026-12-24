@@ -1,0 +1,20 @@
+{
+  "name": "michizure",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "つながり方が章ごとに変わる、2人専用の協力アクション",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "dev": "node tools/build.mjs --serve",
+    "check": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "aedes": "^2.2.0",
+    "esbuild": "^0.25.0",
+    "peer": "^1.0.2",
+    "typescript": "^5.8.0"
+  }
+}
