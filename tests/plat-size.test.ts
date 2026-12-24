@@ -291,6 +291,24 @@ test('胃の中: なみ・なみ で左右同時の B を3回', () => {
   assert.equal(e().st, 1);
 });
 
+test('三番の入口: 大口が2人とも飲み、胃の中へ落とす。壁は2人が落ちてから動く', async () => {
+  await import('../src/levels/ch04/5.ts');
+  const m = new Sim('4-5');
+  const s = m.s;
+  m.run(2);
+  s.sec = 3;
+  const q = s.e.find((e) => e.t === 'sz_kuchi')!;
+  const w = s.e.find((e) => e.t === 'sz_ibuk')!;
+  s.h.forEach((h, i) => { h.x = q.x - 130 - i * 40; h.y = q.y + q.h - h.h; });
+  m.run(60);
+  assert.equal(w.in, 0);
+  m.run(240);
+  assert.equal(q.st, 1);
+  assert.equal(w.go, 1);
+  assert.ok(w.in > 0);
+  for (const h of s.h) assert.ok(!h.gone && h.x > w.x && h.x + h.w < w.x + w.w);
+});
+
 test('4章の地図: 信号の名前が、別の区画と重なっていない(重なると、前の区画の仕掛けで戸が開いてしまう)', async () => {
   for (const n of ['1', '2', '3', '4', '5']) {
     await import(`../src/levels/ch04/${n}.ts`);
