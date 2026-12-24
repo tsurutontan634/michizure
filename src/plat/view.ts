@@ -16,7 +16,7 @@ import { bubble, panel, text, textWidth } from '../art/ui.ts';
 import { newCam, updateCam } from './cam.ts';
 import type { Cam } from './cam.ts';
 import { DEAD_LINK, HERO_H, HERO_W, T } from './consts.ts';
-import { SIZE_K, fullH } from './hero.ts';
+import { fullH } from './hero.ts';
 import { getLevel } from './level.ts';
 import type { EntDef, Level } from './level.ts';
 import { ENT_LOOK, HIDDEN_LOOK, RULE_LOOK } from './look.ts';
@@ -246,7 +246,6 @@ export class PlatView {
     this.sqv[i] += -this.sq[i] * 420 * v.dt - this.sqv[i] * 17 * v.dt;
     this.sq[i] += this.sqv[i] * v.dt;
     const stretch = !h.on && !h.grab ? clamp(Math.abs(h.vy) / 26, 0, 0.28) : 0;
-    const k0 = SIZE_K[h.size + 2];
     const mx = k.at[1 - i].x + m.w / 2;
     const my = k.at[1 - i].y + m.h / 2;
     const cx = p.x + h.w / 2;
@@ -259,7 +258,7 @@ export class PlatView {
       y: h.g === 1 ? p.y + h.h : p.y,
       face: h.face,
       flipY: h.g === -1,
-      scale: k0 * (h.w / HERO_W / k0 || 1),
+      scale: fullH(h) / HERO_H,
       act,
       t: v.time - st.since,
       vx: h.vx,
@@ -271,7 +270,6 @@ export class PlatView {
     if (near) o.look = [clamp((mx - cx) / dl, -1, 1), clamp((my - cy) / dl, -1, 1)];
     for (const key in s.rules) if (s.rules[key]) RULE_LOOK[key]?.pose?.(o, i, k);
     void lv;
-    void HERO_H;
     return o;
   }
 

@@ -1,10 +1,10 @@
 // 8章 穴: 白い蔵の並ぶ墨絵の世界。にじんだ山に霞がたなびき、円相(筆で描いた丸)が月のように浮かぶ。
 // 白・灰・墨だけで組み、色は薄い朱(日と落款)と、松に差した青緑だけ。
 // 漆喰の白壁(穴を撃てる所)と取り違えないよう、背景の壁は紙の白より暗い灰にする。
-import { fade, hash, mix } from '../ink.ts';
-import { TAU, clamp, curve, dice, lerp, loopX, stamp, swell, wrap } from './kit.ts';
+import { bake, fade, hash, mix } from '../ink.ts';
+import { TAU, curve, dice, lerp, loopX, stamp, swell, wrap } from './kit.ts';
 import type { Pt } from './kit.ts';
-import { card, eaves, gable, haze, path, shape } from './matsuri.ts';
+import { card, eaves, gable, haze, kumo, path, shape } from './matsuri.ts';
 import type { C2, Roof } from './matsuri.ts';
 import type { Scene, SceneLayer } from './types.ts';
 
@@ -14,34 +14,53 @@ const MIST = '#eeece6';
 const SHU = '#c9705a'; // 朱。主役より必ずくすませる
 const ROKU = '#6f9a94'; // 青緑
 
-// ---- 筆 ----
-/** 筆のひと刷け。毛の1本ずつを細い線で引き、終わりほどかすれさせる。at(t, o) は t=0〜1 の位置で、o は筆の幅の中の位置 -1〜1 */
-function fude(c: C2, at: (t: number, o: number) => Pt, hairs: number, w: number, alpha: number, seed: number, dry = 0.5): void {
-  c.save();
-  c.lineCap = 'butt';
-  c.strokeStyle = SUMI;
-  const step = 0.025;
-  for (let i = 0; i < hairs; i++) {
-    const o = ((i + hash(i, seed) * 0.8) / hairs) * 2 - 1;
-    const a = alpha * (0.45 + hash(i, seed + 1) * 0.8) * (1 - Math.abs(o) ** 6 * 0.4);
-    const t0 = hash(i, seed + 2) * 0.03;
-    const t1 = 1 - hash(i, seed + 3) ** 2 * 0.16;
-    const load = 1 - hash(i, seed + 4) * dry; // 毛に残った墨。尽きるとかすれる
-    c.lineWidth = (w / hairs) * (1.1 + hash(i, seed + 5) * 1.3);
-    c.globalAlpha = clamp(a, 0, 1);
-    c.beginPath();
-    let on = false;
-    for (let t = t0, j = 0; t <= t1; t += step, j++) {
-      const skip = t > load && hash(i * 31 + (j >> 1), seed + 6) < (t - load) * 1.5;
-      const [x, y] = at(t, o);
-      if (skip) on = false;
-      else if (on) c.lineTo(x, y);
-      else {
-        c.moveTo(x, y);
-        on = true;
-      }
+/** 円相。濃い帯を描いてから、毛筋のかすれを抜く。終わりほど墨が切れる */
+function enso(c: C2, X: number, Y: number, R: number, w: number, alpha: number, seed: number): void {
+  const m = c.getTransform();
+  const S = (R + w) * 2 + 20;
+  const a0 = TAU * 0.3;
+  const len = TAU * 0.965;
+  const at = (t: number, o: number): Pt => {
+    const r = R + Math.sin(t * 6.4 + 0.6) * 2.6 - t * 10 + o;
+    return [Math.cos(a0 + t * len) * r * 1.03, Math.sin(a0 + t * len) * r];
+  };
+  const fat = (t: number): number => (w / 2) * Math.min(1, 0.35 + t * 16) * (1 - t * 0.42) * (0.93 + 0.07 * Math.sin(t * 23));
+  const cv = bake(S, S, Math.sqrt(m.a * m.a + m.b * m.b), (k) => {
+    k.translate(S / 2, S / 2);
+    k.fillStyle = SUMI;
+    k.beginPath();
+    for (let i = 0; i <= 240; i++) k.lineTo(...at(i / 240, fat(i / 240) + (hash(i, seed) - 0.5) * 1.1));
+    for (let i = 240; i >= 0; i--) k.lineTo(...at(i / 240, -fat(i / 240) + (hash(i, seed + 1) - 0.5) * 1.1));
+    k.fill();
+    k.globalCompositeOperation = 'destination-out';
+    k.lineCap = 'round';
+    const hair = (o: number, t0: number, t1: number, lw: number, al: number): void => {
+      k.globalAlpha = al;
+      k.lineWidth = lw;
+      k.beginPath();
+      for (let t = t0; t <= t1; t += 0.01) k.lineTo(...at(t, o * fat(t)));
+      k.stroke();
+    };
+    // 毛の間の薄い筋は初めから、かすれは半分を過ぎてから
+    for (let i = 0; i < 46; i++) hair(hash(i, seed + 2) * 2 - 1, hash(i, seed + 3) * 0.7, 0.35 + hash(i, seed + 4) * 0.65, 0.5 + hash(i, seed + 5) * 0.9, 0.16 + hash(i, seed + 6) * 0.2);
+    for (let i = 0; i < 84; i++) {
+      const o = (hash(i, seed + 7) * 2 - 1) * 1.02;
+      const t0 = 0.46 + hash(i, seed + 8) * 0.5 - Math.abs(o) ** 3 * 0.16;
+      const l = 0.05 + hash(i, seed + 9) * 0.3;
+      hair(o, t0, Math.min(1.02, t0 + l), 0.8 + (t0 - 0.4) * 3.4 * hash(i, seed + 10), 0.9);
     }
-    c.stroke();
+    for (let i = 0; i < 26; i++) hair((i / 25) * 2 - 1, 0.9 + hash(i, seed + 12) * 0.085, 1.02, 2.4, 1);
+  });
+  c.save();
+  c.globalAlpha = alpha;
+  c.drawImage(cv, X - S / 2, Y - S / 2, S, S);
+  // 筆を下ろした所の飛沫
+  c.fillStyle = SUMI;
+  for (const [t, o, r] of [[-0.012, 30, 2.6], [-0.03, 38, 1.5], [0.03, 34, 1.2], [-0.05, 20, 1.9], [0.075, 31, 0.9]] as const) {
+    const [x, y] = at(t, o);
+    c.beginPath();
+    c.arc(X + x, Y + y, r, 0, TAU);
+    c.fill();
   }
   c.restore();
 }
@@ -55,7 +74,7 @@ const sky: SceneLayer = {
   bottom: 540,
   draw(c, w, h, th) {
     // 和紙を上から順に重ねる。上ほど薄墨を含む
-    const cols = [PAPER, mix(PAPER, th.sky[1], 0.6), mix(th.sky[1], th.sky[0], 0.32), mix(th.sky[1], th.sky[0], 0.72), mix(th.sky[0], '#b9b9bf', 0.34)];
+    const cols = [PAPER, mix(PAPER, th.sky[1], 0.5), mix(PAPER, th.sky[1], 0.95), mix(th.sky[1], th.sky[0], 0.4), mix(th.sky[1], th.sky[0], 0.86)];
     c.fillStyle = cols[0];
     c.fillRect(0, 0, w, h);
     [262, 184, 112, 46].forEach((y, i) => {
@@ -70,13 +89,13 @@ const sky: SceneLayer = {
     });
     // 紙の繊維
     c.lineCap = 'round';
-    for (let i = 0; i < 260; i++) {
+    for (let i = 0; i < 150; i++) {
       const x = hash(i, 1) * w;
       const y = hash(i, 2) * h;
       const a = hash(i, 3) * TAU;
-      const l = 6 + hash(i, 4) * 22;
-      c.strokeStyle = i % 4 ? fade('#ffffff', 0.5) : fade('#8a8478', 0.13);
-      c.lineWidth = 0.5 + hash(i, 6) * 0.6;
+      const l = 5 + hash(i, 4) * 12;
+      c.strokeStyle = i % 4 ? fade('#ffffff', 0.26) : fade('#8a8478', 0.1);
+      c.lineWidth = 0.5 + hash(i, 6) * 0.4;
       c.beginPath();
       c.moveTo(x, y);
       c.quadraticCurveTo(x + Math.cos(a) * l * 0.5 + 4, y + Math.sin(a) * l * 0.5 - 4, x + Math.cos(a) * l, y + Math.sin(a) * l);
@@ -95,21 +114,11 @@ const sky: SceneLayer = {
     c.arc(X - 28, Y + 34, 50, 0, TAU);
     c.arc(X - 33, Y + 27, 49, 0, TAU, true);
     c.fill();
-    const a0 = TAU * 0.29;
-    fude(
-      c,
-      (t, o) => {
-        const a = a0 + t * TAU * 0.955;
-        const fat = 20 * (0.62 + 0.5 * Math.sin(Math.min(1, t * 1.5) * Math.PI) ** 0.7) * (1 - t * 0.35);
-        const r = R + Math.sin(t * 7) * 2.4 - t * 9 + o * fat;
-        return [X + Math.cos(a) * r * 1.02, Y + Math.sin(a) * r];
-      },
-      88, 40, 0.3, 7, 0.75,
-    );
+    enso(c, X, Y, R, 33, 0.4, 7);
     // 落款
     const s = 21;
     c.save();
-    c.translate(X + 122, Y + 94);
+    c.translate(X - 178, Y - 34);
     c.rotate(-0.04);
     c.fillStyle = mix(PAPER, SHU, 0.62);
     c.beginPath();
@@ -322,19 +331,13 @@ const kasumi: SceneLayer = {
   bottom: 392,
   drift: 5,
   draw(c, w) {
-    // 端の丸い帯を、薄い紙で何枚も
-    const r = dice(91);
-    for (let i = 0; i < 15; i++) {
-      const y = 12 + (i / 15) * 132;
-      const hh = r.in(5, 13);
-      const len = r.in(170, 460);
-      loopX(c, w, r() * w, len, () => {
-        c.fillStyle = fade('#faf8f3', r.in(0.34, 0.62));
-        c.beginPath();
-        c.roundRect(-len / 2, y, len, hh, hh / 2);
-        c.fill();
-      });
-    }
+    // 絵巻物の霞。段をずらした帯を1枚の紙に切る
+    const band = (x: number, y: number, hh: number, rows: readonly (readonly [number, number])[], a: number): void =>
+      loopX(c, w, x, 360, () => card(c, path((p) => kumo(p, y, hh, hh * 0.36, rows, 34)), fade('#f7f5ef', a), {}));
+    band(330, 30, 12, [[-150, 60], [-290, 170], [-210, 290], [-90, 200]], 0.86);
+    band(980, 8, 10, [[-40, 210], [-190, 300], [-250, 90]], 0.78);
+    band(1330, 70, 13, [[-190, 70], [-310, 180], [-120, 240]], 0.86);
+    band(700, 104, 11, [[-210, 120], [-90, 250]], 0.72);
   },
 };
 
@@ -471,21 +474,21 @@ const TOWN_W = 1840;
 const town: SceneLayer = {
   depth: 0.25,
   w: TOWN_W,
-  h: 320,
+  h: 372,
   bottom: 540,
   draw(c, w, h, th) {
     const k: Kura = {
       wall: '#dedcd8', wallL: '#ebe9e5', wallD: '#c5c4c5', line: '#a4a4ab', hole: '#8b8b93',
       roof: { base: '#96969d', hi: '#bdbdc2', lo: '#7e7e87', rib: '#83838b' },
     };
-    const base = 246;
+    const base = 296;
     const far: Kura = { ...k, wall: '#e0dfdb', wallD: '#d0cfce', line: '#bcbcc0', hole: '#adadb3', roof: { base: '#b1b1b6', hi: '#cdcdd0', lo: '#9f9fa6', rib: '#a5a5ab' } };
     // 奥の並び。薄く
-    ([[70, 118, 176], [480, 126, 190], [900, 110, 168], [1290, 122, 186], [1660, 114, 172]] as const).forEach(([x, ww, hh], i) => loopX(c, w, x, ww, () => kura(c, base, ww, hh, far, i + 60)));
-    ([[270, 210, 118], [1088, 232, 124], [1490, 200, 114]] as const).forEach(([x, ww, hh], i) => loopX(c, w, x, ww * 0.6, () => naga(c, base, ww, hh, far, i + 1)));
-    haze(c, w, h, 60, 250, MIST, 0.06, 0.62);
+    ([[62, 116, 246], [488, 124, 262], [890, 112, 238], [1300, 122, 258], [1668, 114, 240]] as const).forEach(([x, ww, hh], i) => loopX(c, w, x, ww, () => kura(c, base, ww, hh, far, i + 60)));
+    ([[270, 210, 196], [1096, 232, 204], [1498, 200, 190]] as const).forEach(([x, ww, hh], i) => loopX(c, w, x, ww * 0.6, () => naga(c, base, ww, hh, far, i + 1)));
+    haze(c, w, h, 60, 250, MIST, 0.04, 0.6);
     // 手前の並び
-    ([[152, 138, 196, 0], [366, 214, 138, 1], [604, 146, 206, 0], [764, 128, 178, 0], [1004, 226, 142, 1], [1196, 140, 200, 0], [1410, 132, 182, 0], [1580, 196, 134, 1], [1760, 142, 204, 0]] as const).forEach(([x, ww, hh, t], i) =>
+    ([[150, 142, 262, 0], [374, 222, 186, 1], [612, 152, 276, 0], [772, 130, 226, 0], [1012, 232, 190, 1], [1208, 146, 268, 0], [1420, 136, 232, 0], [1592, 200, 180, 1], [1768, 146, 272, 0]] as const).forEach(([x, ww, hh, t], i) =>
       loopX(c, w, x, ww * 0.62, () => (t ? naga(c, base, ww, hh, k, i) : kura(c, base, ww, hh, k, i + 11))),
     );
     // 屋根の間からのぞく松
@@ -496,10 +499,10 @@ const town: SceneLayer = {
         matsu(c, s, seed, '#7d7d86', mix('#84888e', ROKU, 0.16), mix('#a5a9ab', ROKU, 0.3), d);
         c.restore();
       });
-    tree(872, 176, 21, 1);
-    tree(1300, 150, 22, -1);
-    tree(500, 140, 23, 1);
-    haze(c, w, h, 130, 262, MIST, 0, 0.72);
+    tree(880, 232, 21, 1);
+    tree(1312, 206, 22, -1);
+    tree(498, 214, 23, 1);
+    haze(c, w, h, 190, 312, MIST, 0, 0.7);
     c.fillStyle = mix(th.mid, MIST, 0.55);
     c.fillRect(0, base, w, h);
   },
@@ -507,13 +510,13 @@ const town: SceneLayer = {
 
 // ======== 近景: 丸い穴のあいた塀 ========
 const WALL_W = 1960;
-const HOLES: readonly (readonly [number, number])[] = [[196, 44], [398, 30], [574, 44], [968, 46], [1186, 32], [1590, 44], [1764, 30]];
-const RUNS: readonly (readonly [number, number])[] = [[84, 690], [856, 1300], [1480, 1884]]; // 塀の切れ目からは竹がのぞく
+const HOLES: readonly (readonly [number, number])[] = [[206, 37], [352, 25], [498, 37], [946, 38], [1096, 26], [1560, 37], [1708, 25]];
+const RUNS: readonly (readonly [number, number])[] = [[112, 590], [856, 1184], [1468, 1796]]; // 塀の切れ目からは竹がのぞく
 const wall: SceneLayer = {
   depth: 0.44,
   depthY: 0.3,
   w: WALL_W,
-  h: 300,
+  h: 356,
   bottom: 540,
   draw(c, w, h, th) {
     const N = mix(th.mid, th.near, 0.12);
@@ -521,8 +524,9 @@ const wall: SceneLayer = {
     const hi = '#dadada';
     const sh = '#abacb2';
     const roof: Roof = { base: mix(N, '#74747d', 0.62), hi: '#b9b9bf', lo: '#64646e', rib: '#6d6d77' };
-    const base = 206;
-    const top = 40;
+    const base = 262;
+    const top = 118;
+    const HY = 182; // 穴の中心の高さ
     // 竹。節のある幹を墨の濃淡で
     const bamboo = (x: number, hh: number, r: number, lean: number, ink: number, seed: number): void => {
       const col = mix('#e3e2df', '#565c62', ink);
@@ -562,8 +566,8 @@ const wall: SceneLayer = {
       });
     };
     for (const [x, hh, r, lean, ink, s] of [
-      [754, 176, 3.2, 10, 0.3, 1], [806, 190, 3.6, -14, 0.34, 2], [776, 204, 4.6, -20, 0.52, 3], [736, 168, 4, 22, 0.46, 4], [826, 182, 4.2, 16, 0.5, 5],
-      [1344, 172, 3.4, -10, 0.3, 6], [1436, 196, 3.6, 12, 0.34, 7], [1372, 206, 4.8, 18, 0.54, 8], [1410, 186, 4.2, -20, 0.48, 9], [1928, 184, 4.2, 12, 0.48, 10], [12, 202, 4.6, -14, 0.52, 11], [50, 170, 3.4, 16, 0.34, 12],
+      [668, 196, 3.2, 10, 0.3, 1], [764, 214, 3.6, -14, 0.34, 2], [700, 236, 4.8, -22, 0.52, 3], [636, 188, 4, 20, 0.46, 4], [792, 206, 4.2, 16, 0.5, 5],
+      [1238, 196, 3.4, -10, 0.3, 6], [1396, 222, 3.6, 12, 0.34, 7], [1268, 238, 4.9, 18, 0.54, 8], [1418, 204, 4.2, -20, 0.48, 9], [1900, 214, 4.4, 14, 0.5, 10], [12, 232, 4.8, -14, 0.52, 11], [60, 192, 3.4, 16, 0.34, 12],
     ] as const) bamboo(x, hh, r, lean, ink, s);
     // 塀。穴は本当に切り抜くので、奥の景色が動いて見える
     for (const [x0, x1] of RUNS) {
@@ -571,8 +575,8 @@ const wall: SceneLayer = {
       const p = path((q) => {
         q.rect(x0, top + 14, x1 - x0, base - top);
         for (const [x, r] of inHole) {
-          q.moveTo(x + r, top + 92);
-          q.arc(x, top + 92, r, 0, TAU, true);
+          q.moveTo(x + r, HY);
+          q.arc(x, HY, r, 0, TAU, true);
         }
       });
       c.fillStyle = face;
@@ -585,22 +589,17 @@ const wall: SceneLayer = {
       c.fillRect(x1 - 13, top, 13, h);
       c.fillRect(x0, top + 14, x1 - x0, 13);
       // 雨だれの薄墨
-      for (let i = 0; i < (x1 - x0) / 22; i++) {
-        const X = x0 + 10 + i * 22 + hash(i, x0) * 14;
-        const l = 18 + hash(i, x0 + 1) ** 2 * 80;
-        c.fillStyle = fade('#8f9098', 0.16 + hash(i, 3) * 0.14);
-        c.beginPath();
-        c.moveTo(X - 2.4, top + 26);
-        c.quadraticCurveTo(X - 1.4, top + 26 + l * 0.7, X + 0.4, top + 26 + l);
-        c.quadraticCurveTo(X + 1.4, top + 26 + l * 0.6, X + 4 + hash(i, 5) * 5, top + 26);
-        c.fill();
+      for (let i = 0; i < (x1 - x0) / 17; i++) {
+        const X = x0 + 10 + i * 17 + hash(i, x0) * 14;
+        c.fillStyle = fade('#8f9098', 0.1 + hash(i, 3) * 0.12);
+        c.fillRect(X, top + 26, 1 + hash(i, 5) * 1.6, 8 + hash(i, x0 + 1) ** 2 * 70);
       }
       c.restore();
       const k: Kura = { wall: face, wallL: hi, wallD: sh, roof, line: '#8d8d96', hole: '#777780' };
       namako(c, x0, base - 26, x1 - x0, 30, k, 14);
       // 穴の縁。瓦を丸く並べ、内側の厚みに光を当てる
       for (const [x, r] of inHole) {
-        const y = top + 92;
+        const y = HY;
         c.strokeStyle = sh;
         c.lineWidth = 6.4;
         c.beginPath();

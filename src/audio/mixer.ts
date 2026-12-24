@@ -57,7 +57,7 @@ export class Mixer {
 
     // 効果音は重なりやすいので、先に軽くならしておく
     const comp = ctx.createDynamicsCompressor();
-    const even = this.limit(comp, -12, 5, 0.003, 0.14);
+    const even = this.limit(comp, -7, 3, 0.005, 0.12);
     this.sfx.connect(comp);
     even.connect(this.sfxVol);
     this.sfxVol.connect(this.master);

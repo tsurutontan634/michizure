@@ -9,8 +9,13 @@ export interface Ctx {
   lv: Level;
   pads: Pads;
   fx: Fx;
-  /** 主役 i がやられる(相方も道連れ)。why は 'fall' 'spike' 'crush' など */
-  kill(i: 0 | 1, why: string): void;
+  /**
+   * 主役 i がやられる(相方も道連れ)。why は 'fall' 'spike' 'crush' など。
+   * by は、だれのせいか。省くと本人(直前に相方に押されていたら相方)。2 ならどちらのせいにも数えない
+   */
+  kill(i: 0 | 1, why: string, by?: 0 | 1 | 2): void;
+  /** 命中した手ごたえのために、盤面を n フレーム止める(4〜8 くらい)。止まっている間に押したボタンは、動き出した瞬間に効く */
+  stop(n: number): void;
   /** 信号 ch を出している部品の数 */
   sig(ch: string | number | undefined): number;
   /** 部品を新しく作る。x,y,w,h などを渡す */

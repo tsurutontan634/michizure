@@ -27,7 +27,10 @@ function makeCtx(s: PlatState, pads: Pads, fx: Fx): Ctx {
     lv,
     pads,
     fx,
-    kill: (i, why) => killHero(k, i, why),
+    kill: (i, why, by) => killHero(k, i, why, by),
+    stop: (n) => {
+      if (n > s.stop) s.stop = n;
+    },
     sig: (ch) => (ch === undefined ? 0 : s.sig[ch] ?? 0),
     spawn: (t, props) => {
       const e: Ent = { t, id: s.nid++, x: 0, y: 0, w: T, h: T, solid: 0, d: -1, sec: s.sec, ...props };
@@ -45,7 +48,7 @@ export function initPlat(id: string, seed: number): PlatState {
   const s: PlatState = {
     id, f: 0, rng: seed >>> 0, t: 0, h: [null as any, null as any], e: [], nid: 1, sig: {},
     rules: { ...lv.secs[0].rules }, flip: 0, pat: lv.secs.map((q) => (q.pats > 1 ? -1 : 0)), swap: 0, rope: null, sec: 0, $cp: null, dead: null, clearT: 0, over: 0,
-    deaths: 0, gu: 0, guCp: 0, shakeT: 0, st: newStats(), x: {},
+    deaths: 0, gu: 0, guCp: 0, shakeT: 0, stop: 0, stopP: [0, 0], st: newStats(), x: {},
   };
   const k = makeCtx(s, [] as any, NO_FX);
   lv.ents.forEach((d, di) => {
@@ -86,6 +89,16 @@ export function stepPlat(s: PlatState, pads: Pads, fx: Fx): void {
   s.f++;
   if (s.over) return;
   s.t++;
+  if (s.stop > 0 && !s.dead) {
+    s.stop--;
+    for (let i = 0; i < 2; i++) s.stopP[i] |= pads[i].pressed;
+    return;
+  }
+  if (s.stopP[0] || s.stopP[1]) {
+    const late = (i: 0 | 1) => ({ ...pads[i], pressed: pads[i].pressed | s.stopP[i] });
+    k.pads = [late(0), late(1)];
+    s.stopP = [0, 0];
+  }
   setSolids(s);
   if (s.dead) {
     stepDead(k);

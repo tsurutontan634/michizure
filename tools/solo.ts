@@ -4,13 +4,15 @@
 //   node tools/solo.ts 1-2 --sec 3 --both 2人とも動かして、そもそも通れるかを探す(自動操作を書く前の下調べ)
 //   --nodes 600   調べる場面の数(多いほど時間がかかる)   --view  見つけた道すじの最後の盤面を出す
 // 見つからない = 抜け道なし、と言い切れるものではないが、簡単な抜け道はほぼ見つかる。
-import '../src/levels/all.ts';
-import { makePad, word } from '../src/core/pad.ts';
-import { clone } from '../src/core/state.ts';
-import { asciiView } from '../src/plat/ascii.ts';
-import { getLevel } from '../src/plat/level.ts';
-import { initPlat, jumpToSection, stepPlat } from '../src/plat/step.ts';
+import './only.mjs';
 import type { PlatState } from '../src/plat/state.ts';
+
+await import('../src/levels/all.ts');
+const { makePad, word } = await import('../src/core/pad.ts');
+const { clone } = await import('../src/core/state.ts');
+const { asciiView } = await import('../src/plat/ascii.ts');
+const { getLevel } = await import('../src/plat/level.ts');
+const { initPlat, jumpToSection, stepPlat } = await import('../src/plat/step.ts');
 
 const arg = process.argv.slice(2);
 const has = (n: string) => arg.includes(n);

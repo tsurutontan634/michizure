@@ -22,10 +22,10 @@ export function newHero(x: number, footY: number, g: 1 | -1, who: 0 | 1): Hero {
   };
 }
 
-/** 体の今の大きさ(重さの縁で変わる) */
-export const SIZE_K = [0.56, 0.76, 1, 1.32, 1.7];
-export const fullH = (h: Hero): number => HERO_H * SIZE_K[h.size + 2];
-export const fullW = (h: Hero): number => HERO_W * SIZE_K[h.size + 2];
+/** 体格ごとの当たりの大きさ [幅, 高さ]。h.size は -1=ちび 0=なみ 1=でか(重さの縁で変わる) */
+export const SIZE_BOX: [number, number][] = [[18, 22], [HERO_W, HERO_H], [56, 72]];
+export const fullW = (h: Hero): number => SIZE_BOX[h.size + 1][0];
+export const fullH = (h: Hero): number => SIZE_BOX[h.size + 1][1];
 
 /** 体が固いものに埋まっていないか */
 export function isFree(s: PlatState, lv: Level, b: { x: number; y: number; w: number; h: number }, self?: Hero): boolean {

@@ -6,14 +6,16 @@
 //   node tools/stage.ts 1-2 --human 10      反応の遅れ(最大10フレーム)を混ぜて20回試し、成功率を出す
 //   node tools/stage.ts 1-2 --roll          通信の巻き戻しをまねて、計算がズレないかを確かめる
 //   node tools/stage.ts --all [--ch 2]      全部。区画ごとの秒数も出す。巻き戻しの確認も行う
-import '../src/levels/all.ts';
-import { SOLVES } from '../src/levels/solve/all.ts';
-import { makePad } from '../src/core/pad.ts';
-import { clone, hashState } from '../src/core/state.ts';
-import { asciiView } from '../src/plat/ascii.ts';
-import { allStages, getLevel } from '../src/plat/level.ts';
-import { runSolve } from '../src/plat/run.ts';
-import { initPlat, stepPlat } from '../src/plat/step.ts';
+import './only.mjs';
+
+await import('../src/levels/all.ts');
+const { SOLVES } = await import('../src/levels/solve/all.ts');
+const { makePad } = await import('../src/core/pad.ts');
+const { clone, hashState } = await import('../src/core/state.ts');
+const { asciiView } = await import('../src/plat/ascii.ts');
+const { allStages, getLevel } = await import('../src/plat/level.ts');
+const { runSolve } = await import('../src/plat/run.ts');
+const { initPlat, stepPlat } = await import('../src/plat/step.ts');
 
 const arg = process.argv.slice(2);
 const has = (n: string) => arg.includes(n);

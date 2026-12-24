@@ -303,16 +303,24 @@ export const DRUMS: Record<Exclude<TaikoKind, 'ka'>, DrumSpec> = {
 };
 
 type Maker = (sr: number) => Float32Array;
+/** 短い打音のとがりを軽くつぶす。同じピークでも、しっかり大きく聞こえるようになる */
+const dense = (x: Float32Array, drive: number): Float32Array => {
+  let p = 1e-6;
+  for (let i = 0; i < x.length; i++) p = Math.max(p, Math.abs(x[i]));
+  const k = p / Math.tanh(drive);
+  for (let i = 0; i < x.length; i++) x[i] = k * Math.tanh((x[i] / p) * drive);
+  return x;
+};
 const WOODS: Record<'ka' | WoodKind, Maker> = {
   // 太鼓のふち「カッ」
   ka: (sr) => {
-    const x = modalWave(sr, 0.16, [
-      [610, 0.8, 0.06],
-      [1290, 1, 0.07],
-      [2240, 0.6, 0.05],
-      [3650, 0.35, 0.03],
+    const x = modalWave(sr, 0.2, [
+      [610, 0.8, 0.1],
+      [1290, 1, 0.12],
+      [2240, 0.6, 0.08],
+      [3650, 0.35, 0.05],
     ]);
-    return fadeTail(addBurst(x, sr, { dur: 0.01, amp: 1, lo: 900, hi: 7000, seed: 11 }), sr, 0.05);
+    return fadeTail(dense(addBurst(x, sr, { dur: 0.01, amp: 1, lo: 900, hi: 7000, seed: 11 }), 2), sr, 0.05);
   },
   // 拍子木「チョン」: 硬くて響く
   hyoshi: (sr) => {
@@ -323,7 +331,7 @@ const WOODS: Record<'ka' | WoodKind, Maker> = {
       [4480, 0.35, 0.07],
       [6300, 0.2, 0.05],
     ]);
-    return fadeTail(addBurst(x, sr, { dur: 0.006, amp: 1.2, lo: 1500, seed: 12 }), sr, 0.1);
+    return fadeTail(dense(addBurst(x, sr, { dur: 0.006, amp: 1.2, lo: 1500, seed: 12 }), 1.6), sr, 0.1);
   },
   // 木魚「ポク」: うつろな丸い音
   moku: (sr) => {
@@ -342,16 +350,16 @@ const WOODS: Record<'ka' | WoodKind, Maker> = {
       hitHi: 2600,
       sat: 0.6,
     });
-    return x;
+    return dense(x, 1.4);
   },
   // 板を叩く「コツ」
   knock: (sr) => {
-    const x = modalWave(sr, 0.14, [
-      [330, 0.7, 0.07],
-      [760, 1, 0.055],
-      [1720, 0.45, 0.035],
+    const x = modalWave(sr, 0.17, [
+      [330, 0.7, 0.1],
+      [760, 1, 0.08],
+      [1720, 0.45, 0.05],
     ]);
-    return fadeTail(addBurst(x, sr, { dur: 0.008, amp: 0.7, lo: 400, hi: 4200, seed: 13 }), sr, 0.04);
+    return fadeTail(dense(addBurst(x, sr, { dur: 0.008, amp: 0.7, lo: 400, hi: 4200, seed: 13 }), 2), sr, 0.04);
   },
   // 手拍子: 何人かの手が少しずつずれて当たる
   clap: (sr) => {
@@ -361,7 +369,7 @@ const WOODS: Record<'ka' | WoodKind, Maker> = {
     filt(x, biquad('hp', 700, 0.8, sr));
     filt(x, biquad('peak', 1350, 1.6, sr, 9));
     filt(x, biquad('lp', 5200, 0.7, sr));
-    return fadeTail(x, sr, 0.06);
+    return fadeTail(dense(x, 1.6), sr, 0.06);
   },
 };
 
@@ -460,15 +468,18 @@ const BELLS: Record<BellKind, Maker> = {
     ),
   chiki: (sr) =>
     fadeTail(
-      addBurst(
-        modalWave(sr, 0.11, [
-          [1620, 0.6, 0.05],
-          [2480, 1, 0.055],
-          [3620, 0.8, 0.045],
-          [5050, 0.6, 0.035],
-        ]),
-        sr,
-        { dur: 0.005, amp: 0.9, lo: 2500, seed: 34 },
+      dense(
+        addBurst(
+          modalWave(sr, 0.13, [
+            [1620, 0.6, 0.07],
+            [2480, 1, 0.075],
+            [3620, 0.8, 0.06],
+            [5050, 0.6, 0.045],
+          ]),
+          sr,
+          { dur: 0.005, amp: 0.9, lo: 2500, seed: 34 },
+        ),
+        1.8,
       ),
       sr,
       0.04,
@@ -1165,7 +1176,8 @@ export class SynthKit {
       }
       return fit(fadeTail(x, sr, 0.04), sr);
     });
-    this.play(b, o);
+    // from と to は「きしむ速さ」。play に渡すと音程のすべりと取り違えるので、外して渡す
+    this.play(b, { at: o.at, vol: o.vol, rev: o.rev });
   }
 
   /** ぱらぱら。木くず、小石、きらきら、花火の残り */

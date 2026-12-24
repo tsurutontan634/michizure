@@ -230,21 +230,25 @@ const NO_TAIL = '([{([{〔〈《「『【〘〖〝‘“¥¥$$##';
 const isLatin = (ch: string): boolean => /[0-9A-Za-z'._\-+]/.test(ch);
 // 1=ひらがな 2=カタカナ 3=漢字 4=数字 5=その他
 const kindOf = (ch: string): number => (/[ぁ-ん]/.test(ch) ? 1 : /[ァ-ヶー]/.test(ch) ? 2 : /[一-龠々]/.test(ch) ? 3 : /[0-9]/.test(ch) ? 4 : 5);
-/** a と b の間で行を変えることの「読みにくさ」。0 なら気持ちよく切れる */
-function breakCost(a: string, b: string, wordEnd: boolean): number {
+/** s の i 文字目の前で行を変えることの「読みにくさ」。0 なら気持ちよく切れる。wordEnd はそこが語の切れ目か */
+function breakCost(s: string, i: number, wordEnd: boolean): number {
+  const a = s[i - 1];
+  const b = s[i];
   if (/[、。!?!?…」』)) ]/.test(a) || b === ' ' || b === ' ') return 0;
   const p = kindOf(a);
   const q = kindOf(b);
-  if (p === 4) return 2.4; // 「12回」「2人」を割らない
+  if (p === 4) return 3; // 「12回」「2人」を割らない
   if (q === 1) {
-    if (p !== 1) return 1.8; // 行の頭が「の」「を」「れる」になる
+    if (p !== 1) return wordEnd ? 1.8 : 3.4; // 行の頭が「の」「を」になる。「跳|べる」はもっと悪い
     // 機械の語分けはひらがなの連なりに弱いので、助詞の後だけ信じる
-    return wordEnd && 'はがをにでともへのや'.includes(a) ? 0.5 : 2.6;
+    return wordEnd && PARTICLE.test(s.slice(Math.max(0, i - 2), i)) ? 0.5 : 3.4;
   }
-  if (p === 1) return wordEnd ? 0.05 : 1.2; // 「〜を|頭」は文節の切れ目。「やり|直し」は1語
-  if (p === q) return p === 3 && wordEnd ? 0.9 : 2.6;
+  // 「〜を|頭」は文節の切れ目。「やり|直し」「踏み|台」のように「い」の段で終わるものは、続けて1語のことが多い
+  if (p === 1) return !wordEnd ? 1.6 : 'いきぎしちびみり'.includes(a) ? 1.1 : 0.05;
+  if (p === q) return p === 3 && wordEnd ? 0.9 : 3.4;
   return 0.4;
 }
+const PARTICLE = /(?:[はがをにでともへのやて]|から|まで|より|けど|なら|たら|だけ|ほど|など|しか|こそ)$/;
 
 let segmenter: Intl.Segmenter | null | undefined;
 /** 語の切れ目(次の字の位置)を集める。機能が無い環境では null(どこでも切れ目とみなす) */
@@ -304,9 +308,7 @@ function wrapPara(s: string, out: string[], maxW: number, width: (t: string) => 
   let pos = 0;
   for (let i = 0; i < atoms.length; i++) {
     pos += atoms[i].length;
-    const a = atoms[i][atoms[i].length - 1];
-    const b = atoms[i + 1]?.[0] ?? '';
-    cost.push(b ? breakCost(a, b, !ends || ends.has(pos)) : 0);
+    cost.push(pos < s.length ? breakCost(s, pos, !ends || ends.has(pos)) : 0);
   }
   // 3) 行の余りと切りにくさの合計がいちばん小さい分け方を選ぶ。行は少ないほどよいが、語を割るくらいなら1行増やす
   const n = atoms.length;
@@ -323,7 +325,7 @@ function wrapPara(s: string, out: string[], maxW: number, width: (t: string) => 
       const slack = Math.max(0, 1 - w / maxW);
       const last = j === n - 1;
       let v = best[i] + 1.1 + (last ? 0 : slack * slack * 2 + cost[j]);
-      if (last && i > 0 && [...line].length <= 2) v += 1.5; // 最後の行に1〜2文字だけ残さない
+      if (last && i > 0 && fewLetters(line)) v += 1.5; // 最後の行に「う!!」のように1〜2文字だけ残さない
       if (v < best[j + 1]) {
         best[j + 1] = v;
         from[j + 1] = i;
@@ -335,12 +337,35 @@ function wrapPara(s: string, out: string[], maxW: number, width: (t: string) => 
   for (let i = lines.length - 1; i >= 0; i--) out.push(lines[i]);
 }
 
-/** 行分けした文をまとめて描き、使った高さを返す。y は1行目の上端 */
-export function paragraph(c: Ctx, s: string, x: number, y: number, maxW: number, o: TextOpt & { lead?: number } = NO_TEXT): number {
+/** 約物を除いて2文字以下か */
+function fewLetters(line: string): boolean {
+  let n = 0;
+  for (const ch of line) if (!NO_HEAD.includes(ch)) n++;
+  return n <= 2;
+}
+
+/**
+ * 行分けした文をまとめて描き、(全文が出たときの)高さを返す。y は1行目の上端。
+ * show は頭から何文字まで見せるか。1文字ずつ出す会話では、文を切って渡さずにこれを使う
+ * (切って渡すと、打っている途中で行が組み変わり、もう読んだ字が飛ぶ)。
+ */
+export function paragraph(c: Ctx, s: string, x: number, y: number, maxW: number, o: TextOpt & { lead?: number; show?: number } = NO_TEXT): number {
   const size = o.size ?? 16;
   const lead = size * (o.lead ?? 1.5);
   const lines = wrapText(c, s, maxW, size, o);
-  for (let i = 0; i < lines.length; i++) text(c, lines[i], x, y + lead * i + lead / 2, { ...o, size, base: 'middle' });
+  let left = o.show ?? Infinity;
+  for (let i = 0; i < lines.length && left > 0; i++) {
+    const cy = y + lead * i + lead / 2;
+    const chars = left < lines[i].length ? [...lines[i]] : null;
+    if (chars && left < chars.length) {
+      // 出しかけの行。中央寄せでも、書き出しの位置は全部出たときと同じにする
+      const w = o.align === 'center' ? 0.5 : o.align === 'right' ? 1 : 0;
+      text(c, chars.slice(0, left).join(''), x - (w ? textWidth(c, lines[i], { ...o, size }) * w : 0), cy, { ...o, size, align: 'left', base: 'middle' });
+      break;
+    }
+    text(c, lines[i], x, cy, { ...o, size, base: 'middle' });
+    left -= chars ? chars.length : lines[i].length;
+  }
   return lead * lines.length;
 }
 
@@ -652,6 +677,7 @@ function norenPanel(c: Ctx, x: number, y: number, w: number, h: number, color: s
   const top = y + 6;
   const bot = y + h;
   const slit = top + h * 0.56;
+  c.save();
   const hem = (i: number): number => (t === undefined ? Math.sin(i * 2.1) * 2.2 : Math.sin(t * 1.7 + i * 0.9) * 3.2 + Math.sin(t * 2.9 + i * 2.1) * 1.1);
   const cloth = (dx: number, dy: number, fill: string): void => {
     c.fillStyle = fill;
@@ -724,6 +750,7 @@ function norenPanel(c: Ctx, x: number, y: number, w: number, h: number, color: s
     c.fillStyle = color;
     c.fillRect(lx - 6, y - 1.6, 11, 11);
   }
+  c.restore();
 }
 function addPole(c: Ctx, x: number, y: number, w: number): void {
   roundRect(c, x, y, w, 7, 3.5);
@@ -753,8 +780,8 @@ export function keycap(c: Ctx, label: string, x: number, y: number, o: KeyOpt = 
   const fs = h * (label.length > 1 ? 0.44 : 0.54);
   const w = pad || arrow || label.length === 1 ? h : Math.max(h, unitWidth(c, label, false, 800) * fs + h * 0.62);
   const left = o.align === 'center' ? x - w / 2 : o.align === 'right' ? x - w : x;
-  const a = c.globalAlpha;
-  if (o.alpha !== undefined) c.globalAlpha = a * o.alpha;
+  c.save();
+  if (o.alpha !== undefined) c.globalAlpha *= o.alpha;
   const side = h * 0.15; // キーの厚み
   const down = side * 0.8 * (o.press ?? 0);
   const top = y - h / 2 - side * 0.4;
@@ -786,7 +813,6 @@ export function keycap(c: Ctx, label: string, x: number, y: number, o: KeyOpt = 
   const cx = left + w / 2;
   const cy = top + down + fh / 2 + h * 0.03;
   if (arrow) {
-    c.save();
     c.translate(cx, cy);
     c.rotate({ '→': 0, '↓': 1, '←': 2, '↑': 3 }[label]! * (Math.PI / 2));
     c.fillStyle = c.strokeStyle = PAL.ink;
@@ -803,9 +829,8 @@ export function keycap(c: Ctx, label: string, x: number, y: number, o: KeyOpt = 
     c.closePath();
     c.fill();
     c.stroke();
-    c.restore();
   } else text(c, pad ? PAD_CHAR[label] : label, cx, cy, { size: fs, align: 'center', base: 'middle', weight: 800, color: pad ? PAL.white : PAL.ink });
-  c.globalAlpha = a;
+  c.restore();
   return w;
 }
 
@@ -1039,6 +1064,7 @@ export function progress(c: Ctx, x: number, y: number, w: number, h: number, k: 
   k = clamp01(k);
   const r = h / 2;
   const b = Math.max(1.5, h * 0.14); // 外枠
+  c.save();
   roundRect(c, x + 1.5, y + 2.5, w, h, r);
   c.fillStyle = PAL.shadow;
   c.fill();
@@ -1049,7 +1075,6 @@ export function progress(c: Ctx, x: number, y: number, w: number, h: number, k: 
   const iy = y + b;
   const iw = w - b * 2;
   const ih = h - b * 2;
-  c.save();
   roundRect(c, ix, iy, iw, ih, ih / 2);
   c.fillStyle = PAL.inkL;
   c.fill();
@@ -1240,7 +1265,8 @@ export function wipe(c: Ctx, k: number, o: { color?: string } = {}): void {
     const q = Math.min(1, k / HIT);
     e = q * q * (3 - 2 * q) * 0.35 + (1 - (1 - q) ** 2.4) * 0.65;
     const s = Math.max(0, k - HIT);
-    lag = Math.sin(Math.PI * Math.min(1, q ** 0.8)) * 120 - Math.exp(-s * 13) * Math.sin(s * 24) * 70 * clamp01((1 - k) / 0.06);
+    // ぶつかった後の裾は、行き過ぎて重なる側にだけ揺らす(開き戻ると、すき間から前の場面がのぞく)
+    lag = Math.sin(Math.PI * Math.min(1, q ** 0.8)) * 120 - Math.exp(-s * 13) * Math.abs(Math.sin(s * 24)) * 70 * clamp01((1 - k) / 0.06);
     rod = easeOut(k / 0.2);
   } else {
     const q = k - 1;
@@ -1250,6 +1276,7 @@ export function wipe(c: Ctx, k: number, o: { color?: string } = {}): void {
     rod = 1 - easeOut((q - 0.86) / 0.14);
   }
   const top = lerp(-34, 27, rod); // 布の上端
+  c.save();
   // u: 0=画面の端 1=布の先。y の高さでの布の先までの長さ
   const reach = (y: number): number => Math.max(0, (W / 2) * e - lag * clamp01(y / H) ** 1.6);
   const slope = (y: number): number => (-lag * 1.6 * (y / H) ** 0.6) / H;
@@ -1259,46 +1286,48 @@ export function wipe(c: Ctx, k: number, o: { color?: string } = {}): void {
     const base = o.color ?? (side < 0 ? PAL.michi : PAL.zure);
     const dark = o.color ? mix(o.color, PAL.ink, 0.4) : side < 0 ? PAL.michiD : PAL.zureD;
     const light = o.color ? mix(o.color, PAL.white, 0.3) : side < 0 ? PAL.michiL : PAL.zureL;
-    // 上下に走る帯。u0〜u1 が下端での幅、t0〜t1 が上端での幅、wave は布のうねり
-    const band = (t0: number, t1: number, u0: number, u1: number, grow = 0, wave = 0): void => {
-      const n = 9;
+    // 上下に走る帯。u0〜u1 が下端での幅、t0〜t1 が上端での幅、wave は布のうねり。
+    // 何を塗るときも布の形の多角形で塗り、clip は使わない(全画面の clip は塗りが何倍も重い)
+    const band = (t0: number, t1: number, u0: number, u1: number, grow = 0, wave = 0, y0 = top, y1 = H + 4): void => {
+      const n = y1 - y0 < 150 ? 3 : 9;
       c.beginPath();
       for (let i = 0; i <= n; i++) {
         const v = i / n;
-        const y = lerp(top, H + 4, v);
+        const y = lerp(y0, y1, v);
         c.lineTo(X(lerp(t0, u0, v) + Math.sin(v * 5 + u0 * 40) * wave, y), y);
       }
       for (let i = n; i >= 0; i--) {
         const v = i / n;
-        const y = lerp(top, H + 4, v);
+        const y = lerp(y0, y1, v);
         c.lineTo(X(lerp(t1, u1, v) + Math.sin(v * 5 + u0 * 40 + 0.7) * wave, y) + grow, y);
       }
       c.closePath();
     };
-    // 舞台に落ちる影
+    // 舞台に落ちる影(布の先のまわりだけ)
     if (e < 0.985) {
-      band(0, 1, 0, 1, side < 0 ? 16 : -16);
+      band(0.8, 1, 0.8, 1, side < 0 ? 16 : -16);
       c.fillStyle = PAL.shadow;
       c.fill();
     }
     band(0, 1, 0, 1, side < 0 && e > 0.98 ? 1 : 0);
     c.fillStyle = base;
     c.fill();
-    c.save();
-    c.clip();
     // 裾の波模様と、染め抜きの線
     const put = (u: number, y: number): void => {
       const sx = reach(y) / (W / 2);
       c.transform(sx, 0, (side < 0 ? 1 : -1) * u * slope(y), 1, X(u, y), y);
     };
+    band(0, 1, 0, 1, 0, 0, 422);
     c.save();
     put(0.5, 470);
     c.fillStyle = pattern(c, 'seigaiha', fade(dark, 0.55), 3);
-    c.fillRect(-300, -48, 600, 130);
-    c.fillStyle = PAL.paperL;
-    c.fillRect(-300, -60, 600, 7);
-    c.fillRect(-300, -48, 600, 2.5);
+    c.fill();
     c.restore();
+    c.fillStyle = PAL.paperL;
+    band(0, 1, 0, 1, 0, 0, 410, 417);
+    c.fill();
+    band(0, 1, 0, 1, 0, 0, 422, 424.5);
+    c.fill();
     // ひだ。太さも曲がり方もまちまちにして、布が寄っているほど深くする
     const depth = 0.1 + 0.24 * (1 - e);
     for (let i = 0; i < 7; i++) {
@@ -1339,7 +1368,6 @@ export function wipe(c: Ctx, k: number, o: { color?: string } = {}): void {
     band(0.985, 1, 0.985, 1);
     c.fillStyle = dark;
     c.fill();
-    c.restore();
   }
   // 鴨居と竿。布の輪は竿にかぶさる
   c.fillStyle = PAL.woodX;
@@ -1368,6 +1396,7 @@ export function wipe(c: Ctx, k: number, o: { color?: string } = {}): void {
   // 真ん中の結び目。閉まった勢いで結ばれ、開くときにほどける
   const tie = k <= 1 ? outBack((k - HIT) / (1 - HIT), 2.6) : 1 - smooth((k - 1) / 0.12);
   if (tie > 0.01) bow(c, W / 2, 404, 124 * tie, { color: PAL.paperL, dark: PAL.paperX, angle: k <= 1 ? (1 - tie) * 0.5 : 0 });
+  c.restore();
 }
 
 // ======== せーの! ========
@@ -1403,6 +1432,7 @@ export function callout(c: Ctx, n: number, k: number): void {
   const lift = go ? smooth((k - 0.42) / 0.2) : smooth((k - 0.26) / 0.18);
   const gone = go ? smooth((k - 0.8) / 0.18) : smooth((k - 0.88) / 0.12);
   const cy = lerp(go ? 238 : 226, 98, lift);
+  c.save();
   // 画面の縁から飛び出す紙の三角(集中線)
   const spikes = outBack(k / 0.16, 2.4) * (1 - smooth((k - 0.34) / 0.36));
   if (spikes > 0.01) {
@@ -1445,10 +1475,11 @@ export function callout(c: Ctx, n: number, k: number): void {
     }
   }
   const s = lerp(go ? 2.1 : 2.5, 1, outBack(inn, 1.4)) * lerp(1, 0.52, lift) * (1 - gone);
-  if (s <= 0.01) return;
+  if (s <= 0.01) {
+    c.restore();
+    return;
+  }
   const thump = 1 + Math.sin(clamp01((k - 0.13) / 0.16) * Math.PI) * 0.06;
-  c.save();
-  c.globalAlpha *= clamp01(inn * 2.5);
   c.translate(cx, cy);
   c.rotate((go ? 0 : (n % 2 ? -1 : 1) * 0.09) * (1 - inn) * 4);
   c.scale(s * thump, s * (2 - thump));
@@ -1487,7 +1518,11 @@ export function callout(c: Ctx, n: number, k: number): void {
     }
     c.restore();
   }
-  const face: GlyphOpt = { color: q.base, cut: q.dark, stroke: PAL.paperL, strokeW: 9, edge: PAL.ink, edgeW: 8, shadow: fade(PAL.ink, 0.55), shadowD: 9 };
+  // 打ち付ける瞬間だけ、白い影絵で見せる(半透明で出すと、重ねた縁が透けて濁る)
+  const slam = inn < 0.42;
+  const face: GlyphOpt = slam
+    ? { color: PAL.paperL, stroke: PAL.paperL, strokeW: 9, edge: q.burst, edgeW: 5 }
+    : { color: q.base, cut: q.dark, stroke: PAL.paperL, strokeW: 9, edge: PAL.ink, edgeW: 8, shadow: fade(PAL.ink, 0.55), shadowD: 9 };
   if (!go) {
     drawGlyph(c, String(n), 0, -6, 262, { ...face, rot: -0.05 });
     // 何の合図かを示す札
@@ -1516,7 +1551,7 @@ export function callout(c: Ctx, n: number, k: number): void {
       const hop = Math.abs(Math.sin(clamp01((k - 0.18 - wait) / 0.26) * Math.PI)) * 24;
       drawGlyph(c, 'ハイ!'[i], i === 0 ? -138 : i === 1 ? 72 : 212, (i === 0 ? 6 : i === 1 ? -6 : 0) - hop, 232 * pop, { ...face, rot: (i === 0 ? -0.1 : i === 1 ? 0.05 : 0.12) + (1 - pop) * 0.5 }, layer);
     };
-    for (let i = 0; i < 3; i++) put(i, 'shadow');
+    if (!slam) for (let i = 0; i < 3; i++) put(i, 'shadow');
     for (let i = 0; i < 3; i++) put(i, 'edge');
     for (let i = 0; i < 3; i++) {
       put(i, 'stroke');
@@ -1722,6 +1757,7 @@ export function stamp(c: Ctx, s: string, x: number, y: number, size: number, o: 
 
 /** 吊り下げの縄。(x,y0) から (x,y1) まで。看板の上に2本描くと、木の枠が吊り看板になる */
 export function cord(c: Ctx, x: number, y0: number, y1: number, w = 6): void {
+  c.save();
   c.fillStyle = PAL.strawD;
   c.fillRect(x - w / 2, y0, w, y1 - y0);
   c.fillStyle = PAL.straw;
@@ -1737,4 +1773,5 @@ export function cord(c: Ctx, x: number, y0: number, y1: number, w = 6): void {
   c.fill();
   c.fillStyle = fade(PAL.white, 0.25);
   c.fillRect(x - w / 2, y0, w * 0.25, y1 - y0);
+  c.restore();
 }

@@ -1,10 +1,10 @@
 // 灯籠(チェックポイント)、道連れ、復活、クリア
 import { clone, rndInt } from '../core/state.ts';
 import type { Fx } from '../core/types.ts';
-import { DEAD_LINK, DEAD_TIME, T } from './consts.ts';
+import { DEAD_LINK, DEAD_TIME, HERO_H, HERO_W, T } from './consts.ts';
 import { getLevel } from './level.ts';
 import type { Rules } from './level.ts';
-import { newHero } from './hero.ts';
+import { newHero, setBody } from './hero.ts';
 import { ENTS, RULES } from './reg.ts';
 import type { Ctx } from './reg.ts';
 import type { Ent, PlatState } from './state.ts';
@@ -68,7 +68,10 @@ export function applyRules(k: Ctx, next: Rules): void {
   for (let i = 0; i < 2; i++) {
     const g = next.sky && i === 1 ? -1 : 1;
     if (!next.sky && prev.sky) s.h[i].g = g as 1 | -1;
-    if (!next.size) s.h[i].size = 0;
+    if (!next.size && s.h[i].size !== 0) {
+      s.h[i].size = 0;
+      setBody(s, k.lv, i as 0 | 1, HERO_W, HERO_H);
+    }
   }
   for (const key in next) if (next[key] && !prev[key]) RULES[key]?.start?.(k);
   k.fx('swap', s.h[0].x, s.h[0].y);
@@ -92,7 +95,7 @@ export function startRules(k: Ctx): void {
 }
 
 /** 主役がやられた。相方も道連れになる */
-export function killHero(k: Ctx, i: 0 | 1, why: string): void {
+export function killHero(k: Ctx, i: 0 | 1, why: string, by?: 0 | 1 | 2): void {
   const { s, fx } = k;
   if (s.over || s.clearT > 0) return;
   const h = s.h[i];
@@ -104,8 +107,10 @@ export function killHero(k: Ctx, i: 0 | 1, why: string): void {
   }
   for (const key in s.rules) if (s.rules[key] && RULES[key]?.save?.(i, why, k)) return;
   s.dead = { t: 0, who: i, why, x: cx, y: cy };
-  // 押し出された直後の落下は、押した側のせい
-  if (h.pushT > 0) {
+  if (by !== undefined) {
+    if (by !== 2) s.st.blame[by]++;
+  } else if (h.pushT > 0) {
+    // 押し出された直後の落下は、押した側のせい
     s.st.shove[1 - i]++;
     s.st.blame[1 - i]++;
   } else s.st.blame[i]++;
@@ -142,6 +147,8 @@ export function respawn(k: Ctx): void {
   s.gu = s.guCp;
   s.dead = null;
   s.clearT = 0;
+  s.stop = 0;
+  s.stopP = [0, 0];
   s.deaths++;
   rollPattern(k, s.sec);
   placeHeroes(s);
@@ -154,6 +161,6 @@ export function respawn(k: Ctx): void {
 export function respawnNow(s: PlatState, fx: Fx): void {
   if (s.over) return;
   const lv = getLevel(s.id);
-  const k = { s, lv, pads: [], fx, kill: () => {}, sig: () => 0, spawn: () => ({}), def: () => ({ t: '' }) } as unknown as Ctx;
+  const k = { s, lv, pads: [], fx, kill: () => {}, stop: () => {}, sig: () => 0, spawn: () => ({}), def: () => ({ t: '' }) } as unknown as Ctx;
   respawn(k);
 }

@@ -12,9 +12,13 @@
 | `src/plat/rules/<鍵>.ts` | 縁の力。`registerRule('<鍵>', {...})` |
 | `src/plat/ents/<鍵>.ts` | その章だけの部品。`registerEnt('名前', {...})`。長くなったら分けてよい |
 | `src/plat/look/<鍵>.ts` | 部品と縁の絵、粒、音。`registerEntLook` `registerRuleLook` `registerPart` `registerSfx` |
-| `src/levels/ch<NN>.ts` | ステージ。`registerStage({...})` を順番に |
-| `src/levels/solve/ch<NN>.ts` | クリアする自動操作 `export const SOLVE` |
+| `src/levels/ch<NN>/<n>.ts` | ステージ。1ステージ1ファイルで `registerStage({...})` |
+| `src/levels/solve/ch<NN>/<n>.ts` | そのステージをクリアする自動操作 `export const SOLVE: SecSolve[]`(区画の順) |
 | `tests/plat-<鍵>.test.ts` | 縁の力の試験 |
+
+**ほかの章は別の人が同時に書いている。** 書きかけに巻き込まれないよう、道具は必ず `MZ_CH=<自分の章2桁>` を付けて動かす(例 `MZ_CH=03 node tools/stage.ts 3-1`)。
+ほかの章のファイルは空として扱われる。試験は `MZ_CH=03 node --import ./tools/only.mjs --test tests/plat-*.test.ts`。ほかの章の部品を借りるなら `MZ_CH=06,07`。
+ほかの章のファイルから `import` しない(部品は名前で呼ぶ。計算を共有したいときは共有のファイルへ移す)。
 
 共有のファイル(エンジン本体、`ents/base.ts`、`view.ts`、`src/art/*`、`src/game/*`)は他の章の担当と同時に使っている。
 - 仕組みが足りないときは、まず下の差し込み口で書けないかを考える。ほとんどは書ける。
@@ -73,7 +77,10 @@ registerStage({
 - **2人の操作のズレを15フレーム未満で要求しない。** 「片方が押してから45フレーム以内にもう片方」の形にする。
 - 相方の合図や状態は、必ず両方の画面に見える形で出す(音だけ、片方の画面だけ、にしない。3章の「見え分け」を除く)。
 - 音と粒は `k.fx('名前', x, y, a, b)`。盤面の計算で乱数が要るときは `rnd(s)`。`Math.sin` などは禁止(`dmath.ts` を使う)。
-- 誰のせいかを正しく数える: 原因を作った人が落ちた人と違うときは、`h.pushT = 40` を付けておくと相方のせいになる。
+- 誰のせいかを正しく数える: `k.kill(i, 'boom', by)` の `by` で、原因を作った人を渡す(2 ならどちらにも数えない)。あとで落ちる原因を作ったときは `h.pushT = 40` を付けておくと相方のせいになる。
+- 手ごたえ: `k.stop(6)` で盤面を6フレーム止める(爆発、ボスへの命中、大きな着地)。揺れと粒は fx で同時に出す。乱発しない。
+- 体で触れる以外の拾い方で具を取らせるときは `takeGu(e, i, k)`(`ents/base.ts`)。盤面から外れた人(`h.gone`)には `touch` が呼ばれないので、乗り物の側で具・灯籠・鳥居の判定を行う(灯籠と鳥居は `h.x h.y` を見ているので、位置を合わせておけば反応する)。
+- 体格は `h.size`(-1 0 1)と `SIZE_BOX`、`setBody`。
 - 結果画面の「賞」に使える統計は、章ごとに `s.st.<名前> = [0,0]` を足してよい(`start` で無ければ作る)。`src/game/awards.ts` に出したい賞は報告に書く。
 
 ## 5. 絵・粒・音

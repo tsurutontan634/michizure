@@ -4,9 +4,10 @@
 //   node tools/build.mjs --serve    http://localhost:8123 で配り、変更を見て作り直す
 import { build } from 'esbuild';
 import { createServer } from 'node:http';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { onlyPlugin } from './only.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (n) => process.argv.includes(n);
@@ -32,18 +33,7 @@ export async function bundle({ minify }) {
     legalComments: 'none',
     define: { __DEV__: minify ? 'false' : 'true' },
     logLevel: 'warning',
-    // 音の本体ができるまでの仮の差し替え
-    plugins: existsSync(join(root, 'src/audio/index.ts'))
-      ? []
-      : [
-          {
-            name: 'no-audio-yet',
-            setup(b) {
-              b.onResolve({ filter: /audio\/index\.ts$/ }, () => ({ path: 'stub', namespace: 'stub' }));
-              b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const audio={unlock(){},sfx(){},music(){},tension(){},setVolume(){},duck(){}};export function registerSfx(){}' }));
-            },
-          },
-        ],
+    plugins: [onlyPlugin],
   });
   let js = r.outputFiles[0].text;
   const ver = versionOf(js);

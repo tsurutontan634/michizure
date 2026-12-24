@@ -1,6 +1,6 @@
 // 縁結びの神様「ムスビさま」(巨大なおむすび)と、具の見える小さなおむすび。
 // 形は 100 四方の設計図の上で描き、最後に size に合わせて拡大する。
-import { PAL, deco, edging, fade, hash, inlay, limb, line, oval, paint, pen, shape, solid, stamp } from './ink.ts';
+import { PAL, deco, fade, hash, inlay, limb, line, oval, paint, pen, shape, solid, stamp } from './ink.ts';
 
 type C2 = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -249,8 +249,10 @@ export function musubiPass(ctx: C2, p: MusubiPose, pass: 'edge' | 'fill' | 'both
     const h = Math.exp(-(t % 3) * 5);
     sy = 1.045 + 0.05 * h;
     ox = sin(t * 44) * 0.5;
-  } else if (mood === 'sleep') sy = 0.985 + 0.028 * sin(t * 1.5);
-  else if (mood === 'sad') sy = 0.965 + 0.01 * sin(t * 2.4);
+  } else if (mood === 'sleep') {
+    sy = 0.985 + 0.028 * sin(t * 1.5);
+    rot += 0.035 + 0.04 * sin(t * 0.75); // 舟をこぐ
+  } else if (mood === 'sad') sy = 0.965 + 0.01 * sin(t * 2.4);
   else if (mood === 'smug') rot += 0.03 * sin(t * 1.6);
   sx = 1 / Math.sqrt(sy);
 
@@ -271,13 +273,13 @@ export function musubiPass(ctx: C2, p: MusubiPose, pass: 'edge' | 'fill' | 'both
   setFace(mood);
   const q: Pass = { px: px / 100, lod, small, bit, talk, edge: 0 };
   if (pass === 'edge') {
-    // 主役の縁の道に足すだけ。なぞるのは呼んだ側
-    pen.edge = old.edge / S;
+    pen.edge = old.edge / S; // 主役の縁と同じ太さ・同じ色
     body(c, p, q);
   } else {
     if (pass === 'both') {
-      q.edge = clamp(2.4 / S + 2.2, 3, 9); // 台紙の縁。小さく描いても消えない太さ
-      edging(q.edge, PAL.paperL, () => body(c, p, q));
+      pen.edge = q.edge = clamp(2.4 / S + 2.2, 3, 9); // 台紙の縁。小さく描いても消えない太さ
+      pen.edgeCol = PAL.paperL;
+      body(c, p, q);
     }
     pen.edge = 0;
     body(c, p, q);
@@ -349,16 +351,18 @@ function body(c: C2, p: MusubiPose, q: Pass): void {
   if (pen.edge === 0) signs(c, p);
 }
 
+const LIGHT = Math.atan2(-0.83, -0.55);
 /** ご飯・海苔・水引・かじり跡。粒が多くて重いので、見た目が変わったときだけ焼く */
 function torso(c: C2, mood: MusubiMood, q: Pass): void {
   const { lx, ly } = pen;
   const tint = mood === 'angry' ? 1 : mood === 'shock' ? 2 : mood === 'laugh' || mood === 'smug' ? 3 : 0;
-  const dir = Math.round((Math.atan2(ly, lx) / TAU) * 24); // 光の向き。転がるときも光は左上から
+  // 光の向き。まっすぐ立つ向きを 0 として15度刻みに丸める(体の小さな揺れでは焼き直さない)
+  const dir = (Math.round(((Math.atan2(ly, lx) - LIGHT) / TAU) * 24) + 24) % 24;
   const bit = Math.round(q.bit * 90) / 90;
   stamp(c, `ムスビ${tint},${bit},${dir},${q.lod},${q.small},${Math.round(q.edge * 2)}`, -64, -60, 128, 120, q.px, (k) => {
     const r = rice(q.lod);
-    pen.lx = cos((dir / 24) * TAU);
-    pen.ly = sin((dir / 24) * TAU);
+    pen.lx = cos(LIGHT + (dir / 24) * TAU);
+    pen.ly = sin(LIGHT + (dir / 24) * TAU);
     if (q.edge > 0) {
       pen.edge = q.edge;
       pen.edgeCol = PAL.paperL;
@@ -740,7 +744,7 @@ const REST: Record<MusubiMood, { l: number[]; r: number[]; paddle: number | null
   shock: { l: [-36, 15, -62, 32], r: [37, 15, 62, 32], paddle: null },
   sad: { l: [-55, 37, -60, 24], r: [56, 38, 60, 25], paddle: 2.7 },
   smug: { l: [-41, 27, -65, 25], r: [63, 2, 64, 27], paddle: 0.3 },
-  sleep: { l: [-14, 31, -62, 34], r: [15, 31, 62, 34], paddle: null },
+  sleep: { l: [-38, 30, -64, 28], r: [38, 12, 63, 32], paddle: null }, // 片手をほおに当てる。仏像の居眠り
 };
 const HAND_D = '#dccbc6';
 function arms(c: C2, p: MusubiPose, front: boolean): void {
@@ -1191,7 +1195,10 @@ export function drawOnigiri(ctx: C2, x: number, y: number, r: number, filling: n
       k.stroke(shape(RICE).p);
       return;
     }
-    edging(edge, PAL.paperL, () => onigiri(k, n));
+    pen.edge = edge;
+    pen.edgeCol = PAL.paperL;
+    onigiri(k, n);
+    pen.edge = 0;
     onigiri(k, n);
   });
   c.restore();

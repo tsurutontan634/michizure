@@ -234,7 +234,7 @@ export function heroX(s: PlatState, lv: Level, i: 0 | 1, d: number, flags = 0): 
 
 /** 重さの差による押しやすさ */
 function massRatio(a: Hero, b: Hero): number {
-  const m = (h: Hero) => [0.35, 0.65, 1, 1.7, 2.8][h.size + 2];
+  const m = (h: Hero) => [0.35, 1, 2.8][h.size + 1];
   const r = m(a) / m(b);
   return r > 1.5 ? 1.5 : r < 0.25 ? 0.25 : r;
 }

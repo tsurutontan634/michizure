@@ -92,7 +92,6 @@ export function cut(c: C2D, draw: (c: C2D) => void, o: SprOpt = NO_OPT): void {
   if (a) c.rotate(a);
   if (o.fx || o.fy) c.scale(o.fx ? -1 : 1, o.fy ? -1 : 1);
   pen.c = c;
-  pen.batch = false;
   pen.lx = (gx * cos(a) + gy * sin(a)) * (o.fx ? -1 : 1);
   pen.ly = (-gx * sin(a) + gy * cos(a)) * (o.fy ? -1 : 1);
   if (o.edge) {

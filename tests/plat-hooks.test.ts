@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makePad, word } from '../src/core/pad.ts';
 import { hashState } from '../src/core/state.ts';
+import { BTN } from '../src/core/types.ts';
 import { isFree, setBody } from '../src/plat/hero.ts';
 import { getLevel, registerStage } from '../src/plat/level.ts';
 import type { StageDef } from '../src/plat/level.ts';
@@ -129,4 +130,43 @@ test('入力の差し替え、移動の引き受け、身代わり', () => {
   assert.ok(s.h[0].x < 4 * 32, '右を押すと左へ行く');
   assert.ok(Math.abs(s.h[1].y - (4 * 32 - 34 - 30)) < 0.01, String(s.h[1].y));
   assert.equal(typeof hashState(s), 'number');
+});
+
+registerRule('hstop', {
+  control(i, h, pad, k) {
+    if (i === 0 && pad.pressed & BTN.C) k.stop(6);
+    if (i === 1 && pad.pressed & BTN.C) k.kill(1, 'boom', 0);
+    void h;
+  },
+});
+registerStage({
+  ...base, id: 'h-stop',
+  sections: [{
+    rules: { hstop: true },
+    map: `
+....................
+....................
+....................
+..1.......2.........
+####################`,
+  }],
+} as StageDef);
+test('命中の一瞬停止: 盤面は止まり、その間に押したジャンプは動き出した瞬間に効く', () => {
+  const s = initPlat('h-stop', 1);
+  run(s, () => [word('R'), 0], 20);
+  const x = s.h[0].x;
+  run(s, () => [word('R') | word('C'), 0], 1);
+  const x1 = s.h[0].x;
+  assert.ok(x1 > x);
+  run(s, (n) => [word('R') | (n >= 2 ? word('A') : 0), 0], 6);
+  assert.equal(s.h[0].x, x1, '止まっている');
+  assert.equal(s.h[0].on, 1);
+  run(s, () => [word('R') | word('A'), 0], 1);
+  assert.ok(s.h[0].vy < -5, '動き出した瞬間に跳ぶ');
+});
+test('だれのせいかを指定できる', () => {
+  const s = initPlat('h-stop', 1);
+  run(s, () => [0, word('C')], 1);
+  assert.equal(s.dead?.who, 1);
+  assert.deepEqual(s.st.blame, [1, 0], '相方のせいに数える');
 });

@@ -286,47 +286,34 @@ export const pen = {
   /** 光の来る向き(描く座標で)。画面の左上 */
   lx: -0.55,
   ly: -0.83,
-  /** edging の最中。形をなぞらず、道に足すだけにする */
-  batch: false,
 };
+/** いまの道が、台紙の縁の分だけ先に太らせてあるか。太らせて塗る方が、太い線でなぞるより軽い */
+let grown = false;
 
-/** 台紙の縁を描く。draw の中の形を1本の道にまとめて最後に1回だけなぞる(1つずつなぞるより軽い) */
-export function edging(w: number, col: string, draw: () => void): void {
-  const c = pen.c;
-  pen.edge = w;
-  pen.edgeCol = col;
-  pen.batch = true;
-  c.beginPath();
-  draw();
-  pen.batch = false;
-  c.lineWidth = w;
-  c.strokeStyle = col;
-  c.stroke();
-  pen.edge = 0;
-}
-/** 新しい形を始める。beginPath の代わりに使う(まとめている最中は道を消さない) */
+/** 新しい形を始める。このあと道を作って paint で塗る */
 export function begin(): void {
-  if (!pen.batch) pen.c.beginPath();
+  grown = false;
+  pen.c.beginPath();
 }
 /** いまの形を塗る(台紙のときは縁をなぞる) */
 export function paint(col: string): void {
-  if (pen.batch) return;
   const c = pen.c;
-  if (pen.edge > 0) {
+  if (pen.edge > 0 && !grown) {
     c.lineWidth = pen.edge;
     c.strokeStyle = pen.edgeCol;
     c.stroke();
   } else {
-    c.fillStyle = col;
+    c.fillStyle = pen.edge > 0 ? pen.edgeCol : col;
     c.fill();
   }
+  grown = false;
 }
 export function oval(x: number, y: number, rx: number, ry: number, rot = 0): void {
   const c = pen.c;
-  if (pen.batch) c.moveTo(x + rx * Math.cos(rot), y + rx * Math.sin(rot));
-  else c.beginPath();
-  c.ellipse(x, y, rx, ry, rot, 0, 6.283185307);
-  c.closePath();
+  const g = pen.edge / 2;
+  grown = true;
+  c.beginPath();
+  c.ellipse(x, y, rx + g, ry + g, rot, 0, 6.283185307);
 }
 /** 曲がった管の輪郭を道に足す。太い線でなぞるより、形にして塗る方が軽い */
 export function tube(x0: number, y0: number, cx: number, cy: number, x1: number, y1: number, r: number): void {
@@ -373,15 +360,18 @@ export function tube(x0: number, y0: number, cx: number, cy: number, x1: number,
 }
 /** 手足。影の色の管の上に、光の側へ寄せた細い管を重ねる */
 export function limb(x0: number, y0: number, cx: number, cy: number, x1: number, y1: number, w: number, col: string, dark: string): void {
-  begin();
-  tube(x0, y0, cx, cy, x1, y1, w / 2);
-  paint(dark);
+  const c = pen.c;
+  c.beginPath();
+  tube(x0, y0, cx, cy, x1, y1, (w + pen.edge) / 2);
+  c.fillStyle = pen.edge > 0 ? pen.edgeCol : dark;
+  c.fill();
   if (pen.edge > 0) return;
   const x = pen.lx * w * 0.16;
   const y = pen.ly * w * 0.16;
-  pen.c.beginPath();
+  c.beginPath();
   tube(x0 + x, y0 + y, cx + x, cy + y, x1 + x, y1 + y, w * 0.35);
-  paint(col);
+  c.fillStyle = col;
+  c.fill();
 }
 
 interface Shape {
@@ -429,6 +419,18 @@ export function solid(d: string, base: string, dark: string, light = '', k = 2.2
   c.fill(v.inv, 'evenodd');
   c.restore();
 }
+/** 1色だけの形 */
+export function flat(d: string, col: string): void {
+  const c = pen.c;
+  if (pen.edge > 0) {
+    c.lineWidth = pen.edge;
+    c.strokeStyle = pen.edgeCol;
+    c.stroke(shape(d).p);
+  } else {
+    c.fillStyle = col;
+    c.fill(shape(d).p);
+  }
+}
 /** 内側の模様。台紙の縁には出ない */
 export function deco(d: string, col: string): void {
   if (pen.edge > 0) return;
@@ -471,7 +473,6 @@ export function stamp(c: CanvasRenderingContext2D, key: string, x0: number, y0: 
       const old = { ...pen };
       pen.c = k;
       pen.edge = 0;
-      pen.batch = false;
       k.lineCap = k.lineJoin = 'round';
       k.translate(-x0, -y0);
       draw(k);

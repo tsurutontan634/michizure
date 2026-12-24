@@ -8,11 +8,10 @@ import { ENTS, registerEnt } from '../reg.ts';
 import type { Ctx } from '../reg.ts';
 import type { Ent, Hero } from '../state.ts';
 import { reachLantern } from '../flow.ts';
-import { SIZE_K } from '../hero.ts';
 
 type D = EntDef & { x: number; y: number };
-const WEIGHT = [0.35, 0.65, 1, 1.7, 2.8];
-export const heroWeight = (h: Hero): number => WEIGHT[h.size + 2];
+/** 体の重さ。なみ=1。ちび・でかは重さの縁の 1:3:5 */
+export const heroWeight = (h: Hero): number => (h.size < 0 ? 1 / 3 : h.size > 0 ? 5 / 3 : 1);
 
 /** 折れ線の道(タイル単位)を、px の点の列と長さにする。定義ごとに1回だけ計算する */
 interface PathInfo { pts: [number, number][]; seg: number[]; total: number }
@@ -165,14 +164,16 @@ registerEnt('goal', {
 });
 registerEnt('gu', {
   make: (d) => ({ x: d.x + 4, y: d.y + 4, w: 24, h: 24, solid: 0, n: d.n }),
-  touch(e, _h, i, k) {
-    if (e.gone) return;
-    e.gone = 1;
-    k.s.gu |= 1 << e.n;
-    k.s.st.gu[i]++;
-    k.fx('gu', e.x + 12, e.y + 12, i, e.n);
-  },
+  touch: (e, _h, i, k) => takeGu(e, i, k),
 });
+/** 具を i が拾う。体で触れる以外の拾い方(投げた爆弾、ロボの拳など)でも使う */
+export function takeGu(e: Ent, i: 0 | 1, k: Ctx): void {
+  if (e.gone || e.off) return;
+  e.gone = 1;
+  k.s.gu |= 1 << e.n;
+  k.s.st.gu[i]++;
+  k.fx('gu', e.x + 12, e.y + 12, i, e.n);
+}
 
 // ── 足場 ──
 registerEnt('spring', {
@@ -941,4 +942,3 @@ registerEnt('flyer', {
     }
   },
 });
-void SIZE_K;

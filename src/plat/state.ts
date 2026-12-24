@@ -32,7 +32,7 @@ export interface Hero extends Body {
   lock: number; // 操作を受け付けない残り
   noAir: number; // 空中制御が弱い残り(吹き飛ばされた直後)
   cd: number; // 縁の力の再使用待ち
-  size: number; // 重さの縁 -2..2
+  size: number; // 重さの縁 -1=ちび 0=なみ 1=でか
   pol: 1 | -1; // 磁の縁 1=N(朱) -1=S(青緑)
   emo: number; // 出しているエモート
   emoT: number; // その残り
@@ -115,6 +115,9 @@ export interface PlatState {
   gu: number; // 拾った具(ビット)
   guCp: number; // 灯籠の時点で確定した具
   shakeT: number;
+  /** 命中などで一瞬だけ時を止めている残りフレームと、その間に押されたボタン */
+  stop: number;
+  stopP: [number, number];
   st: PlatStats;
   /** 章の仕組みが自由に使う置き場 */
   x: Record<string, any>;

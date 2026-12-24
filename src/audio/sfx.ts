@@ -125,11 +125,12 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
     },
   },
   bonk: {
+    lv: -2,
     gap: 0.06,
     play(k) {
       k.wood({ kind: 'moku', rate: 1.12, vol: 1 });
       k.bell({ kind: 'chiki', rate: 0.74, vol: 0.35 });
-      k.tone({ f: [[0, 980], [0.075, 430]], dur: 0.1, vol: 0.6 });
+      k.tone({ f: [[0, 980], [0.075, 430]], dur: 0.13, vol: 1 });
     },
   },
   headstep: {
@@ -152,7 +153,7 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
     },
   },
   grab: {
-    lv: -2,
+    lv: -4,
     play(k) {
       k.wood({ kind: 'knock', rate: 1.2, vol: 0.9 });
       k.wood({ kind: 'knock', rate: 1.7, at: 0.045, vol: 0.7 });
@@ -341,7 +342,7 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
     },
   },
   tick: {
-    lv: -6,
+    lv: -8,
     vary: 0,
     play(k) {
       // チッ・タッ・チッ・タッ
@@ -352,16 +353,16 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
   door_open: {
     lv: -1,
     play(k) {
-      k.creak({ f: 470, dur: 0.26, from: 24, to: 78, vol: 0.75 });
-      k.noise({ f: [[0, 420], [0.3, 640]], q: 1.2, am: [24, 0.9], dur: 0.32, env: 'hold', a: 0.03, r: 0.06, vol: 0.7 });
-      k.wood({ kind: 'knock', rate: 0.68, at: 0.31, vol: 1 });
+      k.creak({ f: 470, dur: 0.26, from: 24, to: 78, vol: 1 });
+      k.noise({ f: [[0, 420], [0.3, 640]], q: 1.2, am: [24, 0.9], dur: 0.32, env: 'hold', a: 0.03, r: 0.06, vol: 0.9 });
+      k.wood({ kind: 'knock', rate: 0.68, at: 0.31, vol: 0.75 });
     },
   },
   door_close: {
     play(k) {
       k.noise({ f: [[0, 700], [0.12, 420]], q: 1.2, am: [36, 0.8], dur: 0.13, env: 'hold', a: 0.01, r: 0.02, vol: 0.7 });
-      k.wood({ kind: 'hyoshi', rate: 0.6, at: 0.125, vol: 0.9 });
-      k.taiko({ kind: 'oo_soft', rate: 1.6, at: 0.125, vol: 0.7 });
+      k.wood({ kind: 'hyoshi', rate: 0.6, at: 0.125, vol: 0.7 });
+      k.taiko({ kind: 'oo_soft', rate: 1.6, at: 0.125, vol: 0.8 });
     },
   },
   platform: {
@@ -397,10 +398,10 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
     lv: 1,
     gap: 0.05,
     play(k) {
-      k.taiko({ kind: 'oo_soft', rate: 1.2, vol: 0.8 });
-      k.wood({ kind: 'knock', rate: 0.72, vol: 0.9 });
-      k.noise({ f: [[0, 3000], [0.18, 520]], q: 0.7, dur: 0.2, vol: 0.9 });
-      k.grains({ kind: 'wood', dur: 0.36, n: 18, seed: 1 + (k.turn % 2), at: 0.02, vol: 0.9 });
+      k.taiko({ kind: 'oo_soft', rate: 1.2, vol: 0.7 });
+      k.wood({ kind: 'knock', rate: 0.72, vol: 0.55 });
+      k.noise({ f: [[0, 3000], [0.2, 520]], q: 0.7, dur: 0.24, vol: 1 });
+      k.grains({ kind: 'wood', dur: 0.36, n: 18, seed: 1 + (k.turn % 2), at: 0.02, vol: 1.1 });
     },
   },
   box: {
@@ -421,11 +422,11 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
     },
   },
   arrow_hit: {
-    lv: -3,
+    lv: -6,
     play(k) {
-      k.wood({ kind: 'knock', rate: 1.8, vol: 1 });
+      k.wood({ kind: 'knock', rate: 1.6, vol: 0.9 });
       // 刺さった矢の尾が、ぶるんと震える
-      k.boing({ f: 236, dur: 0.2, depth: 0.1, wob: [46, 40], bright: 1.2, at: 0.01, vol: 0.45 });
+      k.boing({ f: 236, dur: 0.24, depth: 0.1, wob: [46, 40], bright: 1.4, at: 0.01, vol: 0.9 });
     },
   },
   laser: {
@@ -512,9 +513,9 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
   },
   enemy_hit: {
     play(k) {
-      k.wood({ kind: 'moku', rate: 0.86, vol: 1 });
-      k.taiko({ kind: 'shime', vol: 0.6 });
-      k.tone({ type: 'triangle', f: [[0, 1300], [0.2, 230]], dur: 0.22, at: 0.015, vol: 0.7 });
+      k.wood({ kind: 'moku', rate: 0.86, vol: 0.8 });
+      k.taiko({ kind: 'shime', vol: 0.5 });
+      k.tone({ type: 'triangle', f: [[0, 1300], [0.24, 230]], dur: 0.27, at: 0.015, vol: 1.3 });
     },
   },
   enemy_alert: {
@@ -690,13 +691,13 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
     },
   },
   bomb_tick: {
-    lv: -3,
+    lv: -6,
     vary: 0,
     play(k) {
       k.bell({ kind: 'chiki', rate: 0.92, vol: 0.8 });
-      k.tone({ type: 'pulse', f: 1480, dur: 0.045, vol: 0.6 });
+      k.tone({ type: 'pulse', f: 1480, dur: 0.06, vol: 0.9 });
       // 導火線
-      k.noise({ kind: 'hp', f: 4200, dur: 0.14, at: 0.02, am: [47, 0.8], vol: 0.35 });
+      k.noise({ kind: 'hp', f: 4200, dur: 0.18, at: 0.02, am: [47, 0.8], vol: 0.5 });
     },
   },
   boom: {
@@ -769,10 +770,10 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
   robo_guard: {
     pri: 2,
     play(k) {
-      k.bell({ kind: 'clank', rate: 1.38, vol: 1 });
-      k.bell({ kind: 'clank', rate: 1.03, at: 0.012, vol: 0.7 });
-      k.bell({ kind: 'chan', rate: 0.72, vol: 0.5 });
-      k.taiko({ kind: 'shime', rate: 0.8, vol: 0.5 });
+      k.bell({ kind: 'clank', rate: 1.38, vol: 0.8 });
+      k.bell({ kind: 'clank', rate: 1.03, at: 0.014, vol: 0.7 });
+      k.bell({ kind: 'chan', rate: 0.72, vol: 0.7 });
+      k.taiko({ kind: 'oo_soft', rate: 1.8, vol: 0.5 });
     },
   },
   mikoshi: {
@@ -1046,7 +1047,7 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
     },
   },
   drum_don: { pri: 2, vary: 0.01, play: (k) => k.taiko({ kind: 'oo', vol: 1 }) },
-  drum_ka: { lv: -2, pri: 2, vary: 0.01, play: (k) => k.taiko({ kind: 'ka', vol: 1 }) },
+  drum_ka: { lv: -4, pri: 2, vary: 0.01, play: (k) => k.taiko({ kind: 'ka', vol: 1 }) },
   drum_roll: {
     pri: 3,
     gap: 0.3,
