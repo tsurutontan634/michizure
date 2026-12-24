@@ -5,6 +5,8 @@
 // ダブルクリックで全体を選べるようにするため。
 export interface ManualCode {
   kind: 'invite' | 'reply';
+  /** 返事のとき: どの招待への返事か(markOf の値) */
+  re: number;
   sdp: string;
   /** sdp に入っている候補だけを取り出したもの */
   candidates: RTCIceCandidateInit[];
@@ -15,6 +17,7 @@ const TROUBLE = {
   version: 'コードの形式が違います。両方ともページを再読み込みしてください',
   invite: 'これは招待コードです。相方から返ってきた「返事のコード」を貼ってください',
   reply: 'これは返事のコードです。招待した側の画面に貼ってください',
+  other: '前の招待コードへの返事のようです。いま出ている招待コードを送り直してください',
   late: 'この招待は終わっています。もう一度、招待コードを作り直してください',
 };
 /** message はそのまま画面に出せる */
@@ -64,15 +67,24 @@ function checksum(b: readonly number[]): number[] {
   return [(h >>> 8) & 255, (h >>> 20) & 255];
 }
 
-export function packCode(kind: ManualCode['kind'], sdp: string): string {
-  const pick = (re: RegExp): string => {
-    const m = re.exec(sdp);
-    if (!m) throw new CodeError('broken');
-    return m[1];
-  };
-  const ufrag = pick(/^a=ice-ufrag:(\S+)/m);
-  const pwd = pick(/^a=ice-pwd:(\S+)/m);
-  const out = [(VERSION << 4) | (kind === 'reply' ? 1 : 0), ufrag.length, pwd.length];
+function pick(sdp: string, re: RegExp): string {
+  const m = re.exec(sdp);
+  if (!m) throw new CodeError('broken');
+  return m[1];
+}
+const ufragOf = (sdp: string): string => pick(sdp, /^a=ice-ufrag:(\S+)/m);
+const pwdOf = (sdp: string): string => pick(sdp, /^a=ice-pwd:(\S+)/m);
+/** 招待を見分ける印(16bit) */
+export function markOf(sdp: string): number {
+  const [a, b] = checksum(Array.from(ufragOf(sdp) + pwdOf(sdp), (c) => c.charCodeAt(0)));
+  return a * 256 + b;
+}
+
+/** re は、返事のときだけ。元の招待の markOf */
+export function packCode(kind: ManualCode['kind'], sdp: string, re = 0): string {
+  const ufrag = ufragOf(sdp);
+  const pwd = pwdOf(sdp);
+  const out = [(VERSION << 4) | (kind === 'reply' ? 1 : 0), re >> 8, re & 255, ufrag.length, pwd.length];
   let bits = 0;
   let n = 0;
   for (const c of ufrag + pwd) {
@@ -81,7 +93,7 @@ export function packCode(kind: ManualCode['kind'], sdp: string): string {
     if (n >= 8) out.push((bits >> (n -= 8)) & 255);
   }
   if (n > 0) out.push((bits << (8 - n)) & 255);
-  out.push(...hexBytes(pick(/^a=fingerprint:sha-256 (\S+)/im).replace(/:/g, '')));
+  out.push(...hexBytes(pick(sdp, /^a=fingerprint:sha-256 (\S+)/im).replace(/:/g, '')));
 
   const count = { host: 0, srflx: 0, relay: 0 };
   const list: number[][] = [];
@@ -130,11 +142,11 @@ function decode(s: string): ManualCode {
   if (b[0] >> 4 !== VERSION) throw new CodeError('version');
   const kind = b[0] & 1 ? 'reply' : 'invite';
 
-  let at = 3;
+  let at = 5;
   let bits = 0;
   let n = 0;
   let ice = '';
-  while (ice.length < b[1] + b[2]) {
+  while (ice.length < b[3] + b[4]) {
     if (n < 6) {
       bits = (bits << 8) | b[at++];
       n += 8;
@@ -163,8 +175,8 @@ function decode(s: string): ManualCode {
     'm=application 9 UDP/DTLS/SCTP webrtc-datachannel',
     'c=IN IP4 0.0.0.0',
     ...lines.map((l) => 'a=' + l),
-    `a=ice-ufrag:${ice.slice(0, b[1])}`,
-    `a=ice-pwd:${ice.slice(b[1])}`,
+    `a=ice-ufrag:${ice.slice(0, b[3])}`,
+    `a=ice-pwd:${ice.slice(b[3])}`,
     'a=ice-options:trickle',
     `a=fingerprint:sha-256 ${finger.join(':')}`,
     `a=setup:${kind === 'invite' ? 'actpass' : 'active'}`,
@@ -173,5 +185,5 @@ function decode(s: string): ManualCode {
     'a=max-message-size:262144',
     '',
   ].join('\r\n');
-  return { kind, sdp, candidates: lines.map((candidate) => ({ candidate, sdpMid: '0', sdpMLineIndex: 0 })) };
+  return { kind, re: b[1] * 256 + b[2], sdp, candidates: lines.map((candidate) => ({ candidate, sdpMid: '0', sdpMLineIndex: 0 })) };
 }

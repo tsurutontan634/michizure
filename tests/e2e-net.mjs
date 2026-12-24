@@ -275,11 +275,16 @@ test('手動: コードを貼り合うだけでつながる。返事を貼るま
   const [a, b] = [await person(fine, 'a', '', { signal: DEAD }), await person(fine, 'b', '', { signal: DEAD })];
   const invite = await a.evaluate(() => t.room.invite());
   const reply = await b.evaluate((s) => t.room.reply(`これ貼って → ${s}\nよろしく`), invite);
-  const wrong = await a.evaluate((s) => t.room.finish(s).then(() => '', (e) => e.message), invite);
-  assert.match(wrong, /招待コード/);
+  const trouble = (p, s) => p.evaluate((s) => t.room.finish(s).then(() => '', (e) => e.message), s);
+  assert.match(await trouble(a, invite), /これは招待コードです/);
+  assert.match(await trouble(a, reply.slice(0, -3)), /読めません/);
+  const older = await a.evaluate(() => t.room.invite()); // 作り直すと、前の招待への返事は使えない
+  assert.match(await trouble(a, reply), /前の招待コード/);
+  assert.notEqual(older, invite);
+  const reply2 = await b.evaluate((s) => t.room.reply(s), older);
   await sleep(45000);
   const start = Date.now();
-  await a.evaluate((s) => t.room.finish(s), reply);
+  await a.evaluate((s) => t.room.finish(s), reply2);
   await playing(a, b);
   const ms = Date.now() - start;
   assert.deepEqual([(await look(a)).me, (await look(b)).me], [0, 1]);

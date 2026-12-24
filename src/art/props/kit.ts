@@ -244,6 +244,29 @@ export function face(p: Path2D, base: string, dark: string, light = '', k = 2.2,
   }
   c.restore();
 }
+/** face の、重なり合う丸をまとめた形(雲・茂み・こぶ)用。重なりに変な影が出ない */
+export function lump(p: Path2D, base: string, dark: string, light: string, k = 2.4, kl = 1.2): void {
+  const c = pen.c;
+  if (pen.edge > 0) {
+    c.lineWidth = pen.edge;
+    c.strokeStyle = pen.edgeCol;
+    c.stroke(p);
+    return;
+  }
+  const { lx, ly } = pen;
+  c.save();
+  c.clip(p);
+  c.fillStyle = dark;
+  c.fill(p);
+  c.translate(lx * k, ly * k);
+  c.clip(p);
+  c.fillStyle = light;
+  c.fill(p);
+  c.translate(-lx * (k + kl), -ly * (k + kl));
+  c.fillStyle = base;
+  c.fill(p);
+  c.restore();
+}
 /** 角丸の板 */
 export const slab = (x: number, y: number, w: number, h: number, r: number, base: string, dark: string, light = '', k = 2.2, kl = 1): void => face(rr(x, y, w, h, r), base, dark, light, k, kl);
 /** 平らに塗る(台紙のふちにも出る) */

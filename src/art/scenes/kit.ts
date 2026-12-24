@@ -134,11 +134,19 @@ export interface Kiri {
   pat?: readonly [PatternKind, string, number];
 }
 const BIG = 9000;
+/** 画面で見て右下へ k だけずれる向きを、いまの座標で表す。裏返しや傾けて描いても、光はいつも左上から来る */
+function slant(c: C2D, k: number): Pt {
+  const m = c.getTransform();
+  const det = m.a * m.d - m.b * m.c;
+  const s = Math.sqrt(Math.abs(det)) * k;
+  if (!det) return [0, 0];
+  return [((m.d * 0.55 - m.c * 0.83) * s) / det, ((m.a * 0.83 - m.b * 0.55) * s) / det];
+}
 /** 切った紙を1枚重ねる。落ち影 → 面 → 和柄 → 光の面 → 影の面 */
 export function kiri(c: C2D, p: Path2D, o: Kiri): void {
   if (o.drop) {
     c.save();
-    c.translate(o.drop * 0.55, o.drop * 0.83);
+    c.translate(...slant(c, o.drop));
     c.fillStyle = o.dropCol ?? 'rgba(40,40,70,0.12)';
     c.fill(p);
     c.restore();
@@ -155,7 +163,7 @@ export function kiri(c: C2D, p: Path2D, o: Kiri): void {
   inv.addPath(p);
   const side = (col: string, k: number): void => {
     c.save();
-    c.translate(-0.55 * k, -0.83 * k);
+    c.translate(...slant(c, -k));
     c.fillStyle = col;
     c.fill(inv, 'evenodd');
     c.restore();
@@ -193,6 +201,46 @@ export function strata(c: C2D, w: number, h: number, cols: readonly string[], ed
     p.closePath();
     kiri(c, p, { base: cols[i], drop: 5, dropCol: drop });
   }
+}
+
+/** 幅いっぱいの霞。上の縁が、すやり霞の段々になる。左右はつながる。段は y から上へ最大 lv 段 */
+export function kasumi(w: number, y: number, h: number, seed: number, lv = 2, long = 150): Path2D {
+  const r = dice(seed);
+  const n = Math.max(2, Math.round(w / long / 2)) * 2;
+  // 高さを1段ずつ上げ下げして、ひと回りで元の高さに戻す
+  const at: number[] = [];
+  let v = 0;
+  for (let i = 0; i < n; i++) {
+    at.push(v);
+    const left = n - 1 - i;
+    v += v >= lv ? -1 : v <= 0 ? 1 : v >= left ? -1 : r() < 0.5 ? 1 : -1;
+  }
+  const xs = at.map((_, i) => ((i + r.in(0.1, 0.72)) / n) * w);
+  const p = new Path2D();
+  p.moveTo(-w, 9000);
+  p.lineTo(-w, y - at[0] * h);
+  for (const d of [-w, 0, w]) {
+    for (let i = 0; i < n; i++) {
+      const a = y - at[i] * h;
+      const x = xs[i] + d;
+      p.lineTo(x, a);
+      if (at[(i + 1) % n] < at[i]) p.arc(x, a + h / 2, h / 2, -Math.PI / 2, Math.PI / 2);
+      else p.arc(x, a - h / 2, h / 2, Math.PI / 2, (Math.PI * 3) / 2);
+    }
+  }
+  p.lineTo(w * 2, 9000);
+  p.closePath();
+  return p;
+}
+/** 足もとの霞。薄い紙から濃い紙へ重ねて、奥の物の足を消す。y から下は隙間なく塗る */
+export function fog(c: C2D, w: number, y: number, col: string, seed: number, h = 13): void {
+  const g = c.globalAlpha;
+  c.fillStyle = col;
+  for (const [i, a] of [[0, 0.34], [1, 0.5], [2, 1]] as const) {
+    c.globalAlpha = g * a;
+    c.fill(kasumi(w, y - (2 - i) * h * 1.5, h, seed * 5 + i, i === 2 ? 1 : 2, 130 + i * 30));
+  }
+  c.globalAlpha = g;
 }
 
 // ---- 毎フレーム使う物の作り置き ----

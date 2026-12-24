@@ -6,5 +6,6 @@ import { scene as keidai } from './keidai.ts';
 import { scene as me } from './me.ts';
 import { scene as nawa } from './nawa.ts';
 import { scene as omosa } from './omosa.ts';
+import { scene as tenchi } from './tenchi.ts';
 
-export const SCENES: Record<string, Scene> = { keidai, hane, nawa, me, omosa, ji };
+export const SCENES: Record<string, Scene> = { keidai, hane, nawa, me, omosa, ji, tenchi };

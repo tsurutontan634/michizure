@@ -15,7 +15,7 @@ import { ICE_SERVERS, RtcLink, Wire } from './rtc.ts';
 import type { Cause } from './rtc.ts';
 import { Meet } from './signal.ts';
 import type { Letter, MeetOptions, Slot } from './signal.ts';
-import { CodeError, packCode, readCode } from './manual.ts';
+import { CodeError, markOf, packCode, readCode } from './manual.ts';
 
 export type RoomState =
   | 'idle' // まだ入っていない
@@ -36,14 +36,14 @@ export type RoomReason =
   | 'left' // 相方がページを閉じた、または読み込み直している
   | 'net'; // 回線が切れた
 
-/** そのまま画面に出せる説明 */
+/** そのまま画面に出せる説明。1行に収まる長さにしておく */
 const TEXT: Record<RoomReason, string> = {
   '': '',
-  build: 'ゲームが新しくなっています。両方ともページを再読み込みしてください',
-  signal: '待ち合わせの場所につながりません。ネットの接続を確かめるか、招待コードを直接送ってください',
-  ice: '相方は見つかりましたが、2人の回線をつなげません。どちらかがスマホのテザリングなど、別の回線で試してください',
-  webrtc: 'このブラウザでは通信できません。新しい Chrome か Edge で開いてください',
-  left: '相方がいなくなりました。戻ってくるのを待っています',
+  build: '版が違います。両方ともページを再読み込みしてください',
+  signal: '待ち合わせの場所につながりません。接続を確かめてください',
+  ice: '相方との回線がつながりません。別の回線(テザリングなど)で試してください',
+  webrtc: 'このブラウザでは通信できません。Chrome か Edge で開いてください',
+  left: '相方がいなくなりました。戻るのを待っています',
   net: '通信が途切れました。つなぎ直しています',
 };
 
@@ -285,7 +285,9 @@ export class Room {
   /** 今の線で見せた名札と、相方の挨拶が済んだか */
   private card: Card | null = null;
   private greeted = false;
+  /** 自動のつなぎかけと、手動のつなぎかけ。並行して進め、先に開いた方を使う */
   private dial: Dial | null = null;
+  private hand: Dial | null = null;
   private dials = 0;
   /** 最後に読んだ申し出。別の路から遅れて届いた古い申し出を捨てるため */
   private heard = { from: '', n: 0 };
@@ -315,9 +317,7 @@ export class Room {
   }
   /** 今の状態の、画面に出せる説明。なければ空 */
   get message(): string {
-    if (this.state === 'full') return '満員です。この合言葉では、もう2人が遊んでいます(切れた直後なら、1〜2分待つと入れます)';
-    if (this.reason === 'net' && !this.meet) return '通信が途切れました。戻らなければ、もう一度招待コードを送り合ってください';
-    return TEXT[this.reason];
+    return this.state === 'full' ? '満員です。切れた直後なら、1〜2分待つと入れます' : TEXT[this.reason];
   }
 
   /** 合言葉の部屋に入る。もう入っていれば入り直す */
@@ -384,7 +384,7 @@ export class Room {
       if (this.state === 'lost') this.set('lost', 'left');
       // 申し出の途中で相手が消えていたら、早めに待ちに戻る
       const d = this.dial;
-      if (d && !d.manual && !d.answered && Date.now() - d.at > STALE - 500) this.missed(d);
+      if (d && !d.answered && Date.now() - d.at > STALE - 500) this.missed(d);
     };
     this.timer = setInterval(() => this.pulse(), 500);
   }
@@ -401,7 +401,8 @@ export class Room {
   }
   private shut(): void {
     clearInterval(this.timer);
-    this.dropDial();
+    this.forget(this.dial);
+    this.forget(this.hand);
     const { rtc, meet } = this;
     this.rtc = this.meet = null;
     if (rtc) rtc.onState = null;
@@ -448,7 +449,7 @@ export class Room {
   private pulse(): void {
     const t = Date.now();
     const d = this.dial;
-    if (d && !d.manual && t - d.at > DIAL_LIMIT) this.missed(d);
+    if (d && t - d.at > DIAL_LIMIT) this.missed(d);
     if (this.open || !this.meet) return;
     if (t - this.since > ALONE) this.meet.widen();
     if (this.meet.up) {
@@ -461,7 +462,6 @@ export class Room {
     if (l.k === 'busy') this.onBusy();
     else if (l.k === 'answer') this.onAnswer(l);
     else if (l.k === 'ice') this.onIce(l);
-    else if (this.dial?.manual) return; // 手動でつないでいる最中に、自動の手順で壊さない
     else if (this.open && l.from !== this.peer && Date.now() - this.rtc!.heard < QUIET) this.meet?.send('busy', { to: l.from });
     else if (l.k === 'hi') this.onHi(l);
     else if (l.k === 'offer') void this.onOffer(l);
@@ -495,37 +495,37 @@ export class Room {
 
   // ---- つなぐ ----
 
-  private dropDial(): void {
-    const d = this.dial;
-    this.dial = null;
-    d?.wire.close();
-  }
-  private makeDial(id: string, to: string, manual = false): Dial {
-    this.dropDial();
+  private newDial(id: string, to: string, manual: boolean): Dial {
     const ice = this.o.ice ?? ICE_SERVERS;
     const wire = this.o.makeWire ? this.o.makeWire(ice, manual) : new Wire(ice, manual);
     const d: Dial = { id, to, wire, at: Date.now(), said: null, answered: false, manual };
-    this.dial = d;
     wire.onDead = () => this.missed(d);
     wire.onOpen = () => this.arrive(d);
     if (!manual) wire.onIce = (list) => this.meet?.send('ice', { to, dial: id, list });
     return d;
   }
+  /** つなぎかけをやめる。すでにやめたものなら false */
+  private forget(d: Dial | null): boolean {
+    if (!d || (d !== this.dial && d !== this.hand)) return false;
+    if (d.manual) this.hand = null;
+    else this.dial = null;
+    d.wire.close();
+    return true;
+  }
 
   /** つなぎかけが、うまくいかなかった */
   private missed(d: Dial): void {
-    if (this.dial !== d) return;
-    this.dropDial();
-    if (this.partner) {
-      if (d.manual) return;
-    } else if (d.manual) this.set('failed', 'ice');
-    else if (d.answered && ++this.tries >= TRIES) this.set('failed', 'ice');
-    else if (!d.answered && this.state === 'connecting') this.set('waiting'); // 返事がないのは、相手がいなくなったから
+    if (!this.forget(d)) return;
+    if (!this.partner) {
+      if (d.manual || (d.answered && ++this.tries >= TRIES)) this.set('failed', 'ice');
+      else if (!d.answered && this.state === 'connecting') this.set('waiting'); // 返事がないのは、相手がいなくなったから
+    }
     this.call(); // 相手がいれば返事が来て、もう一度つなぎに行く
   }
 
   private async offer(to: string): Promise<void> {
-    const d = this.makeDial(randomId(8), to);
+    this.forget(this.dial);
+    const d = (this.dial = this.newDial(randomId(8), to, false));
     this.dials++;
     try {
       await d.wire.offer();
@@ -543,7 +543,8 @@ export class Room {
     if (l.from === this.heard.from && l.n <= this.heard.n) return;
     this.heard = { from: l.from, n: l.n };
     this.found(l.from);
-    const d = this.makeDial(l.dial, l.from);
+    this.forget(this.dial);
+    const d = (this.dial = this.newDial(l.dial, l.from, false));
     d.answered = true;
     for (const s of this.stray) if (s.dial === d.id) d.wire.addIce(s.list);
     this.stray = [];
@@ -576,8 +577,9 @@ export class Room {
 
   /** WebRTC の線が開いた。前の線が残っていれば乗り換える */
   private arrive(d: Dial): void {
-    if (this.dial !== d) return;
-    this.dial = null;
+    const other = d.manual ? this.dial : this.hand;
+    this.dial = this.hand = null;
+    other?.wire.close();
     this.openAt = Date.now();
     this.greeted = false;
     this.card = { inst: this.inst, who: this.me, sure: this.sure, age: Date.now() - this.since };
@@ -665,6 +667,8 @@ export class Room {
   }
 
   // ---- 手動の手順(サーバーなし) ----
+  // 部屋に入ったまま使ってもよい。自動の待ち合わせも続け、先につながった方を使う。
+  // 投げるエラーの message は、そのまま画面に出せる。
 
   /** 招待コードを作る。相方に送って、返ってきたコードを finish() に渡す */
   async invite(): Promise<string> {
@@ -679,27 +683,28 @@ export class Room {
     const d = this.startManual();
     await d.wire.answer(c.sdp);
     await d.wire.gathered();
-    if (this.state !== 'lost') this.set('connecting');
+    this.found(c.sdp);
     // 相方がコードを貼るまで何分もかかると、こちらの呼びかけは止まってしまう。候補を入れ直して続けさせる
-    const again = setInterval(() => (this.dial === d ? d.wire.addIce(c.candidates) : clearInterval(again)), 4000);
-    return packCode('reply', d.wire.sdp);
+    const again = setInterval(() => (this.hand === d ? d.wire.addIce(c.candidates) : clearInterval(again)), 4000);
+    return packCode('reply', d.wire.sdp, markOf(c.sdp));
   }
   /** 招待した側。返事のコードを渡すとつながる */
   async finish(pasted: string): Promise<void> {
     const c = readCode(pasted, 'reply');
-    const d = this.dial;
-    if (!d?.manual) throw new CodeError('late');
-    if (this.state !== 'lost') this.set('connecting');
+    const d = this.hand;
+    if (this.open || d?.answered) return; // 待っている間に自動でつながった、または2度貼った
+    if (!d) throw new CodeError('late');
+    if (c.re !== markOf(d.wire.sdp)) throw new CodeError('other');
+    d.answered = true;
+    this.found(c.sdp);
     await d.wire.accept(c.sdp);
+    setTimeout(() => this.missed(d), DIAL_LIMIT * 2);
   }
   private startManual(): Dial {
-    // 切れた後のやり直しなら、相方と盤面はそのまま残す
-    if (this.state !== 'lost') {
-      this.reset();
-      if (!this.usable()) throw new Error(this.message);
-      this.since = Date.now();
-      this.set('waiting');
-    }
-    return this.makeDial('', '', true);
+    if (!this.usable()) throw new Error(this.message);
+    if (!this.meet && !this.partner) this.since = Date.now(); // 部屋に入らずに始めた
+    this.forget(this.hand);
+    if (!this.partner) this.set('waiting');
+    return (this.hand = this.newDial('', '', true));
   }
 }

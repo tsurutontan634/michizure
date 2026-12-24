@@ -435,6 +435,8 @@ interface Skin {
   beltD: string;
   beltP: string;
 }
+// ほお。透かすと体の色と混ざって濁るので、影の上から塗り切る
+const CHEEK = ['#ff9470', '#f39a88'];
 const SKINS: [Skin, Skin] = [
   { base: PAL.michi, dark: PAL.michiD, light: PAL.michiL, deep: PAL.michiX, cloth: PAL.paperL, clothD: '#e6c9bd', belt: PAL.indigo, beltD: PAL.indigoD, beltP: PAL.paper },
   { base: PAL.zure, dark: PAL.zureD, light: PAL.zureL, deep: PAL.zureX, cloth: PAL.gold, clothD: PAL.goldD, belt: PAL.gold, beltD: PAL.goldD, beltP: PAL.paperL },
@@ -708,12 +710,6 @@ function drawTorso(rot: number): void {
   c.fillStyle = S.base;
   c.fill();
   c.clip();
-  // ほお
-  c.fillStyle = who === 0 ? fade('#ffb08a', 0.75) : fade('#ffb6a0', 0.6);
-  oval(X(-0.44, 0.43), Y(0.43), 2.4, 1.5);
-  c.fill();
-  oval(X(1, 0.44), Y(0.44), 1.9, 1.5);
-  c.fill();
   const shade = fade(S.deep, 0.34);
   shadeTorso(shade, fade(S.light, 0.85));
   c.save();
@@ -749,6 +745,13 @@ function drawTorso(rot: number): void {
     oval(4.7 - pen.lx * 1.2, -pen.ly * 1.1, 4.05, 5.5 * sy);
     c.fill();
     c.restore();
+  }
+  if (!F.gloom) {
+    c.fillStyle = CHEEK[who];
+    oval(X(-0.33, 0.375), Y(0.375), 2.2, 1.36);
+    c.fill();
+    oval(X(0.92, 0.39), Y(0.39), 1.7, 1.2);
+    c.fill();
   }
   if (R.handFront[0]) armShadow(0, shade);
   if (R.handFront[1]) armShadow(1, shade);
@@ -2222,11 +2225,13 @@ function faceIcon(m: boolean): void {
     for (let i = 0; i < 5; i++) c.rect(-11 + i * 5, -7, 2.4, 2 + (i % 2) * 2);
     c.fill();
   }
-  c.fillStyle = fade('#ffb08a', 0.75);
-  oval(-9.4, 6.4, 2.8, 1.9);
-  c.fill();
-  oval(12, 6.2, 2.4, 1.9);
-  c.fill();
+  else {
+    c.fillStyle = CHEEK[who];
+    oval(-9.2, 6.3, 2.8, 1.8);
+    c.fill();
+    oval(12, 6.1, 2.4, 1.8);
+    c.fill();
+  }
   if (m) {
     c.fillStyle = S.clothD;
     c.fill(shape('M-14,-6.4 Q1,-2.4 14,-7.2 L14,-5.4 Q1,-0.4 -14,-4.4Z').p);

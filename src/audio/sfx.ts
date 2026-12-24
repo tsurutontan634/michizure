@@ -675,7 +675,7 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
       // 吸い寄せられて「ガチン」
       k.tone({ type: 'pulse', f: [[0, 260], [0.055, 880]], dur: 0.06, env: 'swell', vol: 0.7 });
       k.bell({ kind: 'clank', rate: 1.24, at: 0.055, vol: 1 });
-      k.taiko({ kind: 'oo_soft', rate: 1.7, at: 0.055, vol: 0.6 });
+      k.taiko({ kind: 'oo_soft', rate: 1.7, at: 0.062, vol: 0.45 });
     },
   },
   gravity: {
