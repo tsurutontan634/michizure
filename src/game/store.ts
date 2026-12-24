@@ -15,6 +15,8 @@ export interface Saved {
   set: Settings;
   /** 最後に使った合言葉 */
   pass: number[];
+  /** もう覚えた操作(coach.ts)。覚えたものは案内しない */
+  known: string[];
 }
 export const defaultSettings = (): Settings => ({ music: 0.7, sfx: 0.8, shake: 1, keys: {} });
 
@@ -33,6 +35,7 @@ export function load(): Saved {
     prog: x ? cleanProgress(x.prog) : newProgress(),
     set: { music: f(v.music, s.music), sfx: f(v.sfx, s.sfx), shake: f(v.shake, s.shake), keys: v.keys && typeof v.keys === 'object' ? v.keys : {} },
     pass: Array.isArray(x?.pass) ? x.pass.filter((n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 16).slice(0, 4) : [],
+    known: Array.isArray(x?.known) ? x.known.filter((s: unknown) => typeof s === 'string' && s.length < 12).slice(0, 60) : [],
   };
 }
 export function save(d: Saved): void {

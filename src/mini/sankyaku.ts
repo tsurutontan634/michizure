@@ -120,7 +120,7 @@ function tags(v: View, s: S3): void {
         c.fillRect(x - w / 2, y - h / 2, w * clamp((p.hold + v.a) / K.maxHold, 0, 1), h);
         c.restore();
       }
-      keycap(c, keyOf(n ? 'B' : 'A'), x - w / 2 + 12, y, { size: on ? 32 : 24, press: held ? 1 : 0, hot: on && !held });
+      keycap(c, keyOf(n ? 'B' : 'A', i), x - w / 2 + 12, y, { size: on ? 32 : 24, press: held ? 1 : 0, hot: on && !held });
       text(c, held && p.hold > 13 ? (n ? 'にーー' : 'いーーち') : n ? 'に' : 'いち', x + w / 2 - (on ? 46 : 36), y, { size: on ? 31 : 20, font: 'head', align: 'center', base: 'middle', color: PAL.paperL, max: 84 });
     }
   });

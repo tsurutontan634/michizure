@@ -792,7 +792,7 @@ function portrait(v: View, s: Kawa, i: 0 | 1, t: number): void {
     const key = held ? '' : other ? 'C' : 'A';
     const hot = other || (!held && s.f < 300);
     panel(c, x + 14, ky - 8, PW - 28, 44, { kind: 'dark', r: 14 });
-    const kw = key ? keycap(c, keyOf(key), x + 26, ky + 14, { size: 27, hot, press: cool > 22 ? 1 : 0 }) : 0;
+    const kw = key ? keycap(c, keyOf(key, i), x + 26, ky + 14, { size: 27, hot, press: cool > 22 ? 1 : 0 }) : 0;
     text(c, say, key ? x + 34 + kw : x + PW / 2, ky + 14, { size: other ? 19 : 22, font: 'head', align: key ? 'left' : 'center', base: 'middle', color: other || held ? PAL.goldL : PAL.paperL, max: key ? PW - 56 - kw : PW - 50 });
   }
 }

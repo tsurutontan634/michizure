@@ -12,7 +12,8 @@ import { createTerrain } from '../art/terrain.ts';
 import type { Terrain } from '../art/terrain.ts';
 import { getTheme } from '../art/theme.ts';
 import type { Theme } from '../art/theme.ts';
-import { bubble, panel, text, textWidth } from '../art/ui.ts';
+import { bubble, keyLine, panel, text } from '../art/ui.ts';
+import { withKeys } from '../game/labels.ts';
 import { newCam, updateCam } from './cam.ts';
 import type { Cam } from './cam.ts';
 import { DEAD_LINK, HERO_H, HERO_W, T } from './consts.ts';
@@ -54,6 +55,8 @@ export class PlatView {
   private lastF = -1;
   private mir = false;
   hud = true;
+  /** 最後に描いたときの様子。上に重ねる案内が、主役の位置を知るために使う */
+  ctx: LookCtx | null = null;
 
   private load(s: PlatState, v: View): void {
     const lv = getLevel(s.id);
@@ -205,6 +208,11 @@ export class PlatView {
       }
     for (const i of order) this.overHead(c, k, i);
     if (this.hud) this.drawHud(c, k);
+    this.ctx = k;
+  }
+  /** 画面の下に、灯籠の一言が出ているか */
+  hinting(time: number): boolean {
+    return !!this.hint.s && time - this.hint.at < 7;
   }
 
   private pose(k: LookCtx, i: 0 | 1): HeroPose {
@@ -358,10 +366,11 @@ export class PlatView {
     const ht = v.time - this.hint.at;
     if (this.hint.s && ht < 7) {
       const a = clamp(ht * 4, 0, 1) * clamp((7 - ht) * 2, 0, 1);
-      const w = textWidth(c, this.hint.s, { size: 18 }) + 44;
+      const line = withKeys(this.hint.s);
+      const w = keyLine(c, line, 0, 0, { size: 18, draw: false }) + 44;
       c.globalAlpha = a;
       panel(c, VIEW_W / 2 - w / 2, VIEW_H - 62, w, 38, { kind: 'paper', r: 12 });
-      text(c, this.hint.s, VIEW_W / 2, VIEW_H - 43, { size: 18, align: 'center', base: 'middle', color: PAL.ink });
+      keyLine(c, line, VIEW_W / 2, VIEW_H - 43, { size: 18, align: 'center', color: PAL.ink });
       c.globalAlpha = 1;
     }
     for (const e of s.e) if (e.hud && !e.off) ENT_LOOK[e.t]?.(c, e, e.d >= 0 ? lv.ents[e.d] : NO_DEF, k, 'hud');

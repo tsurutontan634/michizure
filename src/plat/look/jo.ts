@@ -4,8 +4,9 @@ import { drawOnigiri, drawMusubi } from '../../art/musubi.ts';
 import { registerPart } from '../../art/parts.ts';
 import { ON, abs, circle, clamp, cos, cut, face, flame, FIRE, glowAt, halo, inner, lerp, lump, outBack, plank, poly, put, putAt, rope, rr, sagPts, shide, sin, slab, smooth, spr, stud, tassel, wire } from '../../art/props/kit.ts';
 import { sigIndex, sigTint } from '../../art/props/signal.ts';
-import { text } from '../../art/ui.ts';
+import { keycap, text } from '../../art/ui.ts';
 import { registerSfx } from '../../audio/index.ts';
+import { keyOf } from '../../game/labels.ts';
 import { registerEntLook, registerFxLook, registerRuleLook } from '../look.ts';
 import type { LookCtx } from '../look.ts';
 import type { Ent } from '../state.ts';
@@ -758,15 +759,8 @@ registerEntLook('tug', (c, e, d, k, layer) => {
     if (free) glowAt(c, PAL.goldL, tx, ty + 8, 30 + sin(k.time * 4) * 4, 0.55);
     putAt(c, tasselSpr(), tx + jit * 0.5, ty - 6, free ? sin(k.time * 2.4 + j * 2) * 0.12 : (j ? -1 : 1) * 0.5, 1);
     if (free) {
-      // B の札
-      const y = ty - 34 + sin(k.time * 4) * 3;
-      c.fillStyle = PAL.paperL;
-      c.strokeStyle = PAL.ink;
-      c.lineWidth = 2.4;
-      const p = rr(tx - 11, y - 11, 22, 21, 6);
-      c.stroke(p);
-      c.fill(p);
-      inkText(c, 'B', tx, y, 14, PAL.ink);
+      // つかむキーの札
+      keycap(c, keyOf('B'), tx, ty - 34 + sin(k.time * 4) * 3, { size: 23, align: 'center' });
     }
   }
 });

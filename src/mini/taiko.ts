@@ -139,7 +139,7 @@ function makimono(v: View, s: S, T: number): void {
       const x = CX + 20 + (k - 1) * 104;
       const fresh = k === n && (s.rd === 2 || s.rd === 3 || s.rd >= 6);
       const z = fresh ? 1 + 0.08 * Math.sin(v.time * 12) : 1;
-      keycap(c, keyOf('ABC'[k - 1]), x, cy, { size: 27, align: 'right' });
+      keycap(c, keyOf('ABC'[k - 1], s.s), x, cy, { size: 27, align: 'right' });
       mark(c, x + 28, cy, 21 * z, k);
     }
   } else grid(v, s, T, song);

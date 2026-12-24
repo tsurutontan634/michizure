@@ -450,7 +450,7 @@ function belt(v: View, s: Sensha): void {
     for (const [q, say, off] of ks) {
       c.globalAlpha = off > 0 ? 0.4 : 1;
       const hot = dr ? q === 'B' && s.ammo === 0 : q === 'A' && s.ammo > 0 && s.t < 240;
-      for (const one of [...q]) cx += keycap(c, keyOf(one), cx, 515, { size: wide ? 26 : 19, hot }) + 3;
+      for (const one of [...q]) cx += keycap(c, keyOf(one, who), cx, 515, { size: wide ? 26 : 19, hot }) + 3;
       cx += text(c, say, cx + 3, 515, { size: wide ? 17 : 12, base: 'middle', color: PAL.paperL }) + (wide ? 17 : 8);
       c.globalAlpha = 1;
     }

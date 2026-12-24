@@ -4,6 +4,7 @@ import { PAL, fade } from '../../art/ink.ts';
 import { ON, ON_EDGE, circle, evilEye, face, flat, glowAt, inner, lump, plank, poly, put, putAt, rr, slab, spr, tassel, twinkle, wire } from '../../art/props/kit.ts';
 import { keycap, text, textWidth } from '../../art/ui.ts';
 import { clamp } from '../../core/dmath.ts';
+import { keyOf } from '../../game/labels.ts';
 import { T } from '../consts.ts';
 import { registerEntLook } from '../look.ts';
 import type { LookCtx } from '../look.ts';
@@ -869,7 +870,7 @@ registerEntLook('tsukkae', (c, e, d, k, layer) => {
   for (const i of [0, 1] as const) {
     const done = e.st === 2 ? e['a' + i] > 0 : !!(e.ok & (1 << i));
     const y = k.s.h[i].g === 1 ? bot - 22 : top + 22;
-    keycap(c, e.st === 2 ? 'A' : 'B', x + (i ? 56 : -56), y, { size: 26, align: 'center', hot: !done, press: done ? 1 : 0 });
+    keycap(c, keyOf(e.st === 2 ? 'A' : 'B', i), x + (i ? 56 : -56), y, { size: 26, align: 'center', hot: !done, press: done ? 1 : 0 });
   }
   if (e.st === 2) {
     c.strokeStyle = PAL.goldL;

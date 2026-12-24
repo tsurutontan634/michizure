@@ -99,7 +99,7 @@ export function cue(v: View, who: 0 | 1, s: string, x: number, y: number, key = 
   c.globalAlpha *= mine ? 1 : 0.7;
   const edge = who ? PAL.zureX : PAL.michiX;
   if (key && mine) {
-    keycap(c, keyOf(key), x, y + bob, { size: 30, align: 'right', hot });
+    keycap(c, keyOf(key, who), x, y + bob, { size: 30, align: 'right', hot });
     text(c, s, x + 8, y + bob, { size, font: 'head', base: 'middle', color: PAL.paperL, stroke: edge, strokeW: 5 });
   } else text(c, s, x, y + bob, { size, font: 'head', align: 'center', base: 'middle', color: PAL.paperL, stroke: edge, strokeW: mine ? 5 : 3.5 });
   c.restore();

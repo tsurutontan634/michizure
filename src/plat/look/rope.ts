@@ -112,7 +112,7 @@ function teach(c: C2D, k: LookCtx): void {
     const below = q.y > h.y + 52;
     const cap = (n: 'A' | 'B' | 'C', dx: number, down: boolean): void => {
       const beat = Math.sin(k.time * 7) > 0 ? 1 : 0;
-      keycap(c, keyOf(n), x + dx, y, { size: 21, align: 'center', hot: true, press: down ? 1 : beat * 0.6 });
+      keycap(c, keyOf(n, i), x + dx, y, { size: 21, align: 'center', hot: true, press: down ? 1 : beat * 0.6 });
     };
     const ring = s.e.find((e) => e.t === 'ring' && Math.abs(e.x + 6 - x) < 110 && Math.abs(e.y - h.y) < 130);
     if (h.grab && (below || !q.on) && h.grab !== 3) {

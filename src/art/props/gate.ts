@@ -4,6 +4,7 @@ import type { Ent } from '../../plat/state.ts';
 import { PAL, fade, hash, mix, pattern, pen } from '../ink.ts';
 import { getTheme } from '../theme.ts';
 import type { Theme } from '../theme.ts';
+import { keyText } from '../../game/labels.ts';
 import { bubble, text } from '../ui.ts';
 import {
   TAU, circle, clamp, cos, face, fitting, flat, glowAt, grain, inner, lampion, lerp, plank, poly, put, putAt, rope, rr, sagPts, shide, sin, slab, spr, stud,
@@ -731,7 +732,7 @@ export const sign: PropDraw = (c, e, d, k, layer) => {
     c.scale(-1, 1);
     c.translate(-x, 0);
   }
-  bubble(c, x, y - 48 - (1 - near) * 4, String(d.text), { size: 15, max: 232, k: near });
+  bubble(c, x, y - 48 - (1 - near) * 4, keyText(String(d.text)), { size: 15, max: 232, k: near });
   if (m) c.restore();
 };
 void fitting;

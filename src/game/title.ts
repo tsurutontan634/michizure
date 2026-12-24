@@ -12,7 +12,9 @@ import { hint, keycap, logo, panel, text } from '../art/ui.ts';
 import { randomCode } from '../net/room.ts';
 import type { Room } from '../net/room.ts';
 import type { Client } from './client.ts';
-import { labels } from './labels.ts';
+import { keyBar } from './coach.ts';
+import { labels, pairNames } from './labels.ts';
+import type { KeyId } from './labels.ts';
 import { Page, ask, copyText } from './front.ts';
 import { ACTIONS, KEYS_ONE, keyName } from './input.ts';
 import type { Action } from './input.ts';
@@ -223,6 +225,7 @@ export class RoomPage extends Page {
         y += 48;
       }
       this.button(v, 'quit', 'やめる', VIEW_W / 2 - 110, y, 220, 38, () => this.back(), { size: 17 });
+      keyBar(v, null, VIEW_H - 24, 1, true); // 待っている間に、操作を見ておける
     } else {
       const k = clamp((this.t - this.joined) / 0.18, 0, 1);
       c.save();
@@ -275,19 +278,15 @@ export class LocalPage extends Page {
     stage(v, { dim: 0.2, rope: false, left: -300, right: 1300 });
     panel(c, 100, 50, 760, 440, { kind: 'paper', r: 22 });
     text(c, '1台で2人', VIEW_W / 2, 92, { size: 32, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
-    const rows: [string, string[], string[]][] = [
-      ['動く', ['W', 'A', 'S', 'D'], ['↑', '←', '↓', '→']], ['ジャンプ', ['Space'], ['Enter']], ['つかむ・ふんばる', ['G'], ['/']], ['縁の力', ['H'], ['_']], ['せーの!', ['Q'], ['BS']],
-    ];
+    const rows: [string, KeyId[]][] = [['動く', ['UP', 'LEFT', 'DOWN', 'RIGHT']], ['ジャンプ', ['A']], ['つかむ・ふんばる', ['B']], ['縁の力', ['C']], ['せーの!', ['CALL']], ['ひとこと', ['E1', 'E2', 'E3', 'E4']]];
+    const name = pairNames();
     for (const i of [0, 1] as const) {
       const x = i ? 660 : 300;
       drawHero(c, { who: i, x: i ? 806 : 156, y: 200, face: i ? -1 : 1, scale: 2.2, act: 'idle', t: v.time, vx: 0, vy: 0, outfit: v.looks[i] });
-      rows.forEach(([, a, b], k) => {
-        const ks = i ? b : a;
-        ks.forEach((q, n) => keycap(c, q, x + (n - (ks.length - 1) / 2) * 36, 160 + k * 46, { align: 'center', size: 30 }));
-      });
+      rows.forEach(([, ks], k) => ks.forEach((q, n) => keycap(c, name[i][q], x + (n - (ks.length - 1) / 2) * 36, 154 + k * 41, { align: 'center', size: 29 })));
     }
-    rows.forEach(([n], k) => text(c, n, VIEW_W / 2, 160 + k * 46, { size: 18, align: 'center', base: 'middle', color: PAL.ink }));
-    text(c, 'ゲームパッドをつなぐと、1つ目はヅレ、2つならそれぞれが使えます', VIEW_W / 2, 394, { size: 15, align: 'center', base: 'middle', color: fade(PAL.ink, 0.65) });
+    rows.forEach(([n], k) => text(c, n, VIEW_W / 2, 154 + k * 41, { size: 18, align: 'center', base: 'middle', color: PAL.ink }));
+    text(c, 'ゲームパッドをつなぐと、1つ目はヅレ、2つならそれぞれが使えます', VIEW_W / 2, 400, { size: 15, align: 'center', base: 'middle', color: fade(PAL.ink, 0.65) });
     this.button(v, 'go', 'はじめる', VIEW_W / 2 - 200, 422, 190, 44, () => this.cl.startLocal());
     this.button(v, 'back', '戻る', VIEW_W / 2 + 10, 422, 190, 44, () => this.back());
   }

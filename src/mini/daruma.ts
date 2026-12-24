@@ -117,10 +117,10 @@ function cues(v: View, s: SD): void {
     const mine = v.me < 0 || v.me === i;
     if (i === w) {
       const x = mine ? 640 : 800;
-      if (o.ph === 'chant') cue(v, i, o.n ? (o.sur && mine ? `唱えろ  ${keyOf('C')}で不意打ち` : '唱えろ') : 'だるまさんが…と連打', x, y, 'A');
+      if (o.ph === 'chant') cue(v, i, o.n ? (o.sur && mine ? `唱えろ  ${keyOf('C', i)}で不意打ち` : '唱えろ') : 'だるまさんが…と連打', x, y, 'A');
       else if (o.ph === 'turn') cue(v, i, 'くるっ…', x, y);
       else if (o.ph === 'bite') cue(v, i, '舌をかんだ!', x, y);
-      else if (o.ph === 'glare') cue(v, i, o.fea && mine ? `にらめ  ${keyOf('C')}で羽根` : 'にらめ', x, y, 'B');
+      else if (o.ph === 'glare') cue(v, i, o.fea && mine ? `にらめ  ${keyOf('C', i)}で羽根` : 'にらめ', x, y, 'B');
       continue;
     }
     const r = s.r[i];
@@ -137,7 +137,7 @@ function cues(v: View, s: SD): void {
       if (w < 0 && mine && other.ph === 'ok' && Math.abs(other.x - r.x) <= D.reach) cue(v, i, '相方を…どんっ?', x, y, 'B');
       else cue(v, i, '動くな!!', x, y, '', false);
     } else if (o.ph === 'turn') cue(v, i, '止まれ!!', x, y, '', false);
-    else cue(v, i, o.n > 6 ? `そろそろ…  ${keyOf('B')}で忍び足` : '走れ!', x, y, '→');
+    else cue(v, i, o.n > 6 ? `そろそろ…  ${keyOf('B', i)}で忍び足` : '走れ!', x, y, '→');
   }
 }
 

@@ -608,7 +608,7 @@ function commands(v: View, i: 0 | 1, p: Side, two: boolean): void {
   let at = x + 14;
   for (const [k, s, act] of list) {
     const on = p.act === act;
-    at += keycap(c, keyOf(k), at, 511, { size: 25, hot: on, press: on ? 1 : 0 }) + 7;
+    at += keycap(c, keyOf(k, i), at, 511, { size: 25, hot: on, press: on ? 1 : 0 }) + 7;
     c.globalAlpha = k === 'C' && p.cd > 0 && !on ? 0.4 : 1;
     at += text(c, s, at, 512, { size: 18, font: 'head', base: 'middle', color: on ? PAL.goldL : PAL.paperL }) + 20;
     c.globalAlpha = 1;

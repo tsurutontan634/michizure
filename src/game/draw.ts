@@ -11,6 +11,7 @@ import { PlatView } from '../plat/view.ts';
 import { getLevel } from '../plat/level.ts';
 import { MINIS, fmtScore, miniOf } from '../mini/index.ts';
 import { CALL_BEAT, CALL_END, CALL_GO, RESULT_ITEMS, WIPE_END, WIPE_MID, pauseItems } from './director.ts';
+import { Coach, keyBar } from './coach.ts';
 import { CHAPTERS, chapterDone, chapterOf, chapterOpen, guTotal, sealedWhy, stageOpen, stagesOf, towerOpen, towerWhy } from './chapters.ts';
 import { EndView } from './endingview.ts';
 import { gateAt, hatNeed, hatOpen } from './hub.ts';
@@ -32,11 +33,16 @@ export class GameView {
   private demo = new Demo();
   private end = new EndView();
   private n = -1;
+  coach: Coach;
+  constructor(coach: Coach = new Coach()) {
+    this.coach = coach;
+  }
 
   draw(v: View, w: World, prev: World): void {
     if (w.n !== this.n) {
       this.n = w.n;
       this.plat = new PlatView();
+      this.coach.reset();
       v.parts.clear();
     }
     v.names = [heroName(w, 0), heroName(w, 1)];
@@ -46,10 +52,11 @@ export class GameView {
     const c = v.c;
     switch (s.t) {
       case 'hub': this.hub(v, w, s, p.scene as HubScene); break;
-      case 'stage': this.stage(v, s, p.scene as StageScene); break;
+      case 'stage': this.stage(v, w, s, p.scene as StageScene); break;
       case 'tower': {
         this.plat.draw(v, s.s, (p.scene as TowerScene).s);
         towerHud(v, s);
+        this.coach.draw(v, w, this.plat.ctx!, s.s.id, 11, false, this.plat.hinting(v.time));
         break;
       }
       case 'talk': talk(v, s); break;
@@ -73,6 +80,7 @@ export class GameView {
 
   private hub(v: View, w: World, s: HubScene, p: HubScene): void {
     this.plat.draw(v, s.s, p.s);
+    this.coach.draw(v, w, this.plat.ctx!, 'hub', 0, !!s.menu, !!gateAt(s) || this.plat.hinting(v.time));
     const c = v.c;
     const lv = getLevel(s.s.id);
     const cam = this.plat.cam;
@@ -125,10 +133,11 @@ export class GameView {
     }
   }
 
-  private stage(v: View, s: StageScene, p: StageScene): void {
+  private stage(v: View, w: World, s: StageScene, p: StageScene): void {
     this.plat.draw(v, s.s, p.s);
     const c = v.c;
     const d = getLevel(s.id).def;
+    this.coach.draw(v, w, this.plat.ctx!, s.id, d.ch, !!s.end, this.plat.hinting(v.time));
     // 題の札
     if (s.k < 170) {
       const k = smooth(clamp((s.k + v.a - 26) / 18, 0, 1)) * (1 - smooth(clamp((s.k + v.a - 140) / 24, 0, 1)));
@@ -526,4 +535,5 @@ function pause(v: View, w: World): void {
   text(c, 'ひとやすみ', VIEW_W / 2, y0 + 42, { size: 30, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
   text(c, `${v.names[p.by]} が止めた`, VIEW_W / 2, y0 + 74, { size: 15, align: 'center', base: 'middle', color: fade(PAL.ink, 0.6) });
   items.forEach((s, i) => plate(c, s.name, 340, y0 + 94 + i * 48, 280, 40, { sel: i === p.sel ? 1 : 0, t: v.time, size: 19 }));
+  if (w.scene.t !== 'mini') keyBar(v, w, VIEW_H - 32, 1, true);
 }

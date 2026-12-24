@@ -10,12 +10,13 @@ import { RollbackSession, LocalSession } from '../net/rollback.ts';
 import type { Session } from '../net/rollback.ts';
 import { Room, codeToHash } from '../net/room.ts';
 import { director, freshWorld } from './director.ts';
+import { Coach } from './coach.ts';
 import { GameView } from './draw.ts';
 import { useLabels } from './labels.ts';
 import { ask } from './front.ts';
 import type { Page } from './front.ts';
 import { handleFx, musicOf } from './fx.ts';
-import { Input } from './input.ts';
+import { Input, readLayout } from './input.ts';
 import { load, save } from './store.ts';
 import type { Saved } from './store.ts';
 import { AwayPage, RoomPage, SettingsPage, TitlePage } from './title.ts';
@@ -67,6 +68,7 @@ export class Client {
     };
     this.input = new Input(window);
     this.input.custom = this.saved.set.keys;
+    readLayout();
     this.input.onAny = () => audio.unlock();
     this.applySettings();
     window.addEventListener('resize', () => this.fit());
@@ -235,7 +237,11 @@ export class Client {
     this.front = null;
     this.over = null;
     this.away = 0;
-    this.gv = new GameView();
+    // 自分の主役が1人なら、覚えた操作を端末に残す
+    this.gv = new GameView(this.seat < 0 ? new Coach() : new Coach(this.saved.known, (id) => {
+      this.saved.known.push(id);
+      this.persist();
+    }));
     this.acc = 0;
     this.progN = this.session!.world.progN;
   }
@@ -317,7 +323,7 @@ export class Client {
     const v = this.view;
     v.dt = Math.min(0.05, dt);
     v.time += v.dt;
-    useLabels(this.input.kind);
+    useLabels(this.seat < 0 && this.session && !this.front ? this.input.kinds : [this.input.kind], this.input.custom);
     const c = v.c;
     c.setTransform(v.px, 0, 0, v.px, 0, 0);
     c.globalAlpha = 1;

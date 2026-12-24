@@ -8,6 +8,7 @@ import { glowAt, twinkle } from '../../art/props/kit.ts';
 import { keycap, text } from '../../art/ui.ts';
 import { registerSfx } from '../../audio/index.ts';
 import { clamp } from '../../core/dmath.ts';
+import { keyOf } from '../../game/labels.ts';
 import { VIEW_H } from '../../core/types.ts';
 import { T } from '../consts.ts';
 import { isSolidCode, tileAt } from '../level.ts';
@@ -297,7 +298,7 @@ registerRuleLook('sky', {
     c.arc(0, 0, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - st.cd / SKY.cd));
     c.stroke();
     c.restore();
-    if (cf.c) keycap(c, 'C', x + 40, y, { size: 22, align: 'center', press: st.pre ? 1 : 0, hot: !st.n && k.s.st.power[0] + k.s.st.power[1] === 0, alpha: st.cd ? 0.45 : 1 });
+    if (cf.c) keycap(c, keyOf('C'), x + 30, y, { size: 22, align: 'left', press: st.pre ? 1 : 0, hot: !st.n && k.s.st.power[0] + k.s.st.power[1] === 0, alpha: st.cd ? 0.45 : 1 });
   },
   pose(p, i, k) {
     const st = stOf(k);

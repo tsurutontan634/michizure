@@ -767,14 +767,25 @@ export interface KeyOpt {
   alpha?: number;
   /** 光らせる(今押してほしいキー) */
   hot?: boolean;
+  /** キーの側面を、その人の色にする */
+  who?: Who;
 }
 const NO_KEY: KeyOpt = {};
 const PADS: Record<string, string> = { 'Ⓐ': PAL.leaf, 'Ⓑ': PAL.michi, 'Ⓧ': PAL.water, 'Ⓨ': PAL.gold };
 const PAD_CHAR: Record<string, string> = { 'Ⓐ': 'A', 'Ⓑ': 'B', 'Ⓧ': 'X', 'Ⓨ': 'Y' };
 
-/** キーの絵。← → ↑ ↓ は矢印、Ⓐ Ⓑ Ⓧ Ⓨ はゲームパッドの丸いボタン、ほかはそのまま字を書く。y は中央。幅を返す */
+/**
+ * キーの絵。← → ↑ ↓ は矢印、Ⓐ Ⓑ Ⓧ Ⓨ はゲームパッドの丸いボタン、ほかはそのまま字を書く。y は中央。幅を返す。
+ * 「G|/」のように | で区切ると、1台で2人のときの2人分のキーとして、それぞれの色で並べる
+ */
 export function keycap(c: Ctx, label: string, x: number, y: number, o: KeyOpt = NO_KEY): number {
   const h = o.size ?? 26;
+  if (label.length > 1 && label.includes('|')) {
+    const total = keyWidth(c, label, h);
+    let at = o.align === 'center' ? x - total / 2 : o.align === 'right' ? x - total : x;
+    label.split('|').forEach((q, i) => (at += keycap(c, q, at, y, { ...o, align: 'left', who: i as Who }) + h * PAIR_GAP));
+    return total;
+  }
   const pad = PADS[label];
   const arrow = '←→↑↓'.includes(label);
   const fs = h * (label.length > 1 ? 0.44 : 0.54);
@@ -787,7 +798,7 @@ export function keycap(c: Ctx, label: string, x: number, y: number, o: KeyOpt = 
   const top = y - h / 2 - side * 0.4;
   const fh = h - side * 0.3;
   const face = pad ?? (o.hot ? PAL.gold : PAL.paperL);
-  const edge = pad ? mix(pad, PAL.ink, 0.45) : o.hot ? PAL.goldD : PAL.paperX;
+  const edge = o.who !== undefined ? (o.who ? PAL.zure : PAL.michi) : pad ? mix(pad, PAL.ink, 0.45) : o.hot ? PAL.goldD : PAL.paperX;
   const r = pad ? h / 2 : h * 0.24;
   const line = Math.max(1.2, h * 0.055);
   // 影 → 側面 → 上面
@@ -858,8 +869,34 @@ export function hint(c: Ctx, items: readonly HintItem[], x: number, y: number, o
   put(o.align === 'center' ? x - w / 2 : o.align === 'right' ? x - w : x, true);
   return w;
 }
-function keyWidth(c: Ctx, label: string, h: number): number {
-  return label.length === 1 ? h : Math.max(h, unitWidth(c, label, false, 800) * h * 0.44 + h * 0.62);
+const PAIR_GAP = 0.1; // 2人分のキーの間(高さに対する割合)
+export function keyWidth(c: Ctx, label: string, h: number): number {
+  if (label.length === 1) return h;
+  if (label.includes('|')) return label.split('|').reduce((a, q) => a + keyWidth(c, q, h) + h * PAIR_GAP, -h * PAIR_GAP);
+  return Math.max(h, unitWidth(c, label, false, 800) * h * 0.44 + h * 0.62);
+}
+/** 文の途中にキーの絵を混ぜた1行。parts の配列になっている所がキー。size は字の大きさ。y は中央。幅を返す。draw が false なら測るだけ */
+export function keyLine(c: Ctx, parts: readonly (string | readonly [string])[], x: number, y: number, o: { size?: number; align?: 'left' | 'center'; color?: string; draw?: boolean } = {}): number {
+  const size = o.size ?? 18;
+  const h = size * 1.36;
+  const run = (left: number, draw: boolean): number => {
+    let cx = left;
+    parts.forEach((q, i) => {
+      if (typeof q === 'string') {
+        const s = i ? q.trimStart() : q; // キーの隣の空きは、下の余白だけでそろえる
+        const t = i < parts.length - 1 ? s.trimEnd() : s;
+        const to: TextOpt = { size, base: 'middle', color: o.color };
+        cx += draw ? text(c, t, cx, y, to) : textWidth(c, t, to);
+      } else {
+        cx += i ? size * 0.3 : 0;
+        cx += (draw ? keycap(c, q[0], cx, y, { size: h }) : keyWidth(c, q[0], h)) + size * 0.3;
+      }
+    });
+    return cx - left;
+  };
+  const w = run(0, false);
+  if (o.draw !== false) run(o.align === 'center' ? x - w / 2 : x, true);
+  return w;
 }
 
 // ======== ふきだし ========
