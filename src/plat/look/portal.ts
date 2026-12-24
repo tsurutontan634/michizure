@@ -410,7 +410,7 @@ function teach(c: C2D, k: LookCtx): void {
     const row = (keys: [string, boolean][]): void => {
       keys.forEach(([n, hot], j) => keycap(c, n, x + (j - (keys.length - 1) / 2) * 23, y, { size: 21, align: 'center', hot, press: hot ? beat : 1 }));
     };
-    const C = keyOf('C');
+    const C = keyOf('C', i);
     const sec = k.lv.secs[s.sec];
     const col = (h.x + h.w / 2 - sec.x) / T;
     const mine = o.h[i];
@@ -424,7 +424,7 @@ function teach(c: C2D, k: LookCtx): void {
     } else if (mode === 3) {
       const fall = !q.on && !q.gone && q.vy > 0 && q.y > sec.y + T * 6;
       if (fall && h.on && mine?.k !== 'f') row([[C, true]]);
-      else if (!h.on && h.vy > 5 && !o.slv[i]) row([[keyOf('B'), true]]);
+      else if (!h.on && h.vy > 5 && !o.slv[i]) row([[keyOf('B', i), true]]);
     }
   }
 }

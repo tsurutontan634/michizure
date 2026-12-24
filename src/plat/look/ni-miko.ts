@@ -162,7 +162,7 @@ export function drawMiko(c: C2D, k: LookCtx, n: Ni): void {
     const [, hy] = hand(h);
     if (low === i && m.lk[i] === 0 && m.up[i] === 0 && h.on && n.call.who < 0) {
       const yy = hy - 20 - abs(sin(k.time * 8)) * 6;
-      keycap(c, keyOf('B'), hx, yy - 14, { size: 20, align: 'center', hot: true });
+      keycap(c, keyOf('B', i), hx, yy - 14, { size: 20, align: 'center', hot: true });
       c.fillStyle = COL_L[i];
       c.strokeStyle = PAL.ink;
       c.lineWidth = 4;
@@ -374,7 +374,7 @@ registerEntLook('ni_taiko', only('mid', (c, e, d, k) => {
     if (h.on !== 2 || h.onId !== e.id) continue;
     const x = k.at[i].x + 13;
     if (e.pr[i]) text(c, '強!', x, k.at[i].y + 60, { size: 20, align: 'center', base: 'middle', color: COL_L[i], stroke: PAL.ink, strokeW: 4, font: 'head' });
-    else if (e.tm > 0) keycap(c, keyOf('A'), x, k.at[i].y + 58, { size: 20, align: 'center', hot: true });
+    else if (e.tm > 0) keycap(c, keyOf('A', i), x, k.at[i].y + 58, { size: 20, align: 'center', hot: true });
   }
 }));
 
@@ -463,7 +463,7 @@ registerEntLook('ni_tsutsu', (c, e, _d, k, layer) => {
         const h = k.s.h[i];
         if (!h.on && h.air >= 3) {
           if (e.pr[i]) text(c, 'ほいっ', k.at[i].x + 13, k.at[i].y + 58, { size: 20, align: 'center', base: 'middle', color: COL_L[i], stroke: PAL.ink, strokeW: 4, font: 'head' });
-          else keycap(c, keyOf('B'), k.at[i].x + 13, k.at[i].y + 56, { size: 22, align: 'center', hot: true });
+          else keycap(c, keyOf('B', i), k.at[i].x + 13, k.at[i].y + 56, { size: 22, align: 'center', hot: true });
         }
       }
   } else if (e.ph === 1) {

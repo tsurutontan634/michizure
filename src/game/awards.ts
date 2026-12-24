@@ -52,6 +52,7 @@ const ROWS: Row[] = [
   // 7章 荷
   { k: 'gan', min: 2, w: 3.2, name: '顔面キャッチ', why: (n) => `爆弾を顔で${n}回受けた` },
   { k: 'kuchi', min: 2, w: 3, name: '口だけ番長', why: (n) => `「わっ」に${n}回、返事がなかった` },
+  { k: 'bakuha', min: 2, w: 3, name: '爆発王', why: (n) => `爆弾を${n}回、ドカンといわせた` },
   { k: 'ude', min: 2, w: 2.6, name: '腕がもたない賞', why: (n) => `腕が${n}回しびれた` },
   // 5章 磁
   { k: 'utta', min: 8, w: 2.4, name: '人間大砲の技師', why: (n) => `相方を${n}回打ち上げた` },
@@ -62,7 +63,7 @@ const ROWS: Row[] = [
   { k: 'yukanuki', min: 4, w: 3.1, name: '床どろぼう', why: (n) => `相方の足元を${n}回抜いた` },
   { k: 'kuguri', min: 16, w: 1.9, name: '穴ぐらし', why: (n) => `穴を${n}回くぐった` },
   // 9章 体
-  { k: 'bensho', min: 1000000, w: 2.8, name: '弁償王', why: (n) => `町を${Math.floor(n / 10000)}万円ぶん壊した` },
+  { k: 'bensho', min: 6000000, w: 2.8, name: '弁償王', why: (n) => `町を${Math.floor(n / 10000)}万円ぶん壊した` },
   { k: 'matasaki', min: 2, w: 3.1, name: '股裂き名人', why: (n) => `ロボの股を${n}回裂いた` },
   { k: 'musi', min: 3, w: 2.9, name: '代わってくれない人', why: (n) => `「代わって!」に${n}回、返事をしなかった` },
   // 終章

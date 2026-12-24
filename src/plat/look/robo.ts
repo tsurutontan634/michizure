@@ -114,12 +114,12 @@ function marks(c: C2D, k: LookCtx, r: Robo): void {
   if (pl) {
     for (const i of [0, 1] as const) {
       const x = cxOf(r) + (i ? 34 : -34);
-      keycap(c, keyOf('A'), x, y - 172 - (r.st.pl[i] ? 0 : abs(sin(k.time * 7)) * 8), { size: 30, align: 'center', hot: !r.st.pl[i], press: r.st.pl[i] ? 1 : 0 });
+      keycap(c, keyOf('A', i), x, y - 172 - (r.st.pl[i] ? 0 : abs(sin(k.time * 7)) * 8), { size: 30, align: 'center', hot: !r.st.pl[i], press: r.st.pl[i] ? 1 : 0 });
     }
     return;
   }
   const mine = k.me < 0 || k.me === who;
-  for (const [n, key] of [[1, '→'], [2, keyOf('A')]] as const) {
+  for (const [n, key] of [[1, '→'], [2, keyOf('A', who)]] as const) {
     const col = front + n;
     if (n === 2 && k.s.x.roboSumo) continue;
     const x = col * T;
@@ -208,7 +208,7 @@ function holds(c: C2D, k: LookCtx, r: Robo): void {
       c.fill(rr(x - 17, y - 8, 34, 16, 6));
       c.fillStyle = n <= r.cl.n[i] ? COL[w].d : n === next && can ? COL[w].l : COL[w].m;
       c.fill(rr(x - 14, y - 5, 28, 10, 4));
-      if (n === next && can && (k.me < 0 || k.me === w)) keycap(c, keyOf('B'), x + (i ? 40 : -40), y, { size: 22, align: 'center', hot: true });
+      if (n === next && can && (k.me < 0 || k.me === w)) keycap(c, keyOf('B', w), x + (i ? 40 : -40), y, { size: 22, align: 'center', hot: true });
     }
   }
 }
@@ -243,7 +243,7 @@ function bubbles(c: C2D, k: LookCtx, r: Robo): void {
     const who = kami.ak === 2 ? armOf(r) : r.leg;
     const q = clamp(kami.tm / 8, 0, 1);
     text(c, ['しゃがめ!', '跳べ!', '盾!'][kami.ak], k.sx(x) - 90, k.sy(y - 176), { size: 30 + (1 - q) * 16, align: 'center', base: 'middle', color: COL[who].l, stroke: PAL.ink, strokeW: 7, font: 'head' });
-    keycap(c, [kami.ak === 0 ? '↓' : keyOf('A')][0], k.sx(x) - 90, k.sy(y - 176) + 34, { size: 26, align: 'center', hot: true });
+    keycap(c, [kami.ak === 0 ? '↓' : keyOf('A', who)][0], k.sx(x) - 90, k.sy(y - 176) + 34, { size: 26, align: 'center', hot: true });
   }
   // 戦いの名前
   if (kami && kami.st !== 9) {
@@ -283,7 +283,7 @@ function bubbles(c: C2D, k: LookCtx, r: Robo): void {
       // 無視されるほど、吹き出しが積み重なる
       for (let n = r.call.n - 1; n >= 0; n--) bubble(c, X(i) + (i ? 1 : -1) * n * 12, Y - n * 20, n === 0 ? '代わって!' : '代わってってば!', { who: i, size: 20, k: n === 0 ? clamp((RB.ASK - r.call.t) / 5, 0, 1) : 1 });
       const o = (1 - i) as 0 | 1;
-      if (k.me < 0 || k.me === o) keycap(c, keyOf('C'), X(o) + (o ? 1 : -1) * 64, Y - 18 - abs(sin(k.time * 9)) * 6, { size: 30, align: 'center', hot: true });
+      if (k.me < 0 || k.me === o) keycap(c, keyOf('C', o), X(o) + (o ? 1 : -1) * 64, Y - 18 - abs(sin(k.time * 9)) * 6, { size: 30, align: 'center', hot: true });
       continue;
     }
     if (h.emo) {
@@ -315,8 +315,8 @@ function bubbles(c: C2D, k: LookCtx, r: Robo): void {
 
 // ── 受け持ちの札 ──
 function keysOf(k: LookCtx, r: Robo, i: 0 | 1): [string, HintItem[]] {
-  const A = keyOf('A');
-  const B = keyOf('B');
+  const A = keyOf('A', i);
+  const B = keyOf('B', i);
   const leg = r.leg === i;
   if (r.mode === 'step') {
     const kick = k.s.e.some((e) => e.t === 'rmariba' && e.sec === k.s.sec);

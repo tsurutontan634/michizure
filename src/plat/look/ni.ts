@@ -42,7 +42,7 @@ export function cap(c: C2D, k: LookCtx, i: 0 | 1, keys: string[], label: string,
   const n = keys.length;
   let q = x - (n - 1) * 13;
   for (const s of keys) {
-    keycap(c, keyOf(s), q, y, { size: 21, align: 'center', hot: true, press: down ? 1 : beat });
+    keycap(c, keyOf(s, i), q, y, { size: 21, align: 'center', hot: true, press: down ? 1 : beat });
     q += 26;
   }
   text(c, label, x, y - 21, { size: 13, align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.ink, strokeW: 3, weight: 800 });
@@ -164,7 +164,7 @@ function calls(c: C2D, k: LookCtx, n: Ni): void {
     const gy = k.at[o].y - (heldBomb(s, o) ? 64 : 34);
     glowAt(c, PAL.gold, gx, gy, 46, 0.7);
     arc(c, gx, gy, 23, q.t / CALL.WAIT, PAL.gold, 5);
-    keycap(c, keyOf('C'), gx, gy, { size: 24, align: 'center', hot: true, press: sin(k.time * 18) > 0 ? 1 : 0 });
+    keycap(c, keyOf('C', o), gx, gy, { size: 24, align: 'center', hot: true, press: sin(k.time * 18) > 0 ? 1 : 0 });
   }
   for (const i of [0, 1] as const)
     if (q.frz[i] > 0) {
