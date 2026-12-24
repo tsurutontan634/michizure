@@ -168,7 +168,8 @@ try {
   for (const [f, w] of want) for (const t of [sa.tail, sb.tail]) if (t[f]) t[f] === w ? same++ : diff++;
   check(same > 8 && !diff, `最後の盤面が、2台と手元の計算で一致(比べた ${same + diff} 枚、違い ${diff} 枚)`);
   check(!sa.st.desyncs && !sb.st.desyncs, 'ズレの修復が1度も起きていない');
-  check(!seen.over, '「相方が応答しない」の札が出ていない');
+  if (shots) console.log(`  (画面を撮ると止まるので、「相方が応答しない」の札は見ない。出たのは ${seen.over ?? 0} 回)`);
+  else check(!seen.over, '「相方が応答しない」の札が出ていない');
   for (const id of plan) {
     if (id === 'tower') check(sa.prog.tower >= 1 && sb.prog.tower >= 1, '塔の記録が2台とも残っている');
     else if (/^\d/.test(id)) check(sa.prog.stages[id]?.n === 1 && sb.prog.stages[id]?.n === 1, `${id} の記録が2台とも残っている`);

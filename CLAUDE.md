@@ -13,7 +13,9 @@ npm test                         # 計算・通信の試験
 node tools/stage.ts --all        # 全ステージを自動操作でクリアできるか、巻き戻してもズレないか
 node tools/mini.ts mochi         # 縁日のミニゲームを、上手・普通・下手・棒立ちの組で20回ずつ
 node tools/tower.ts --climb 6    # 無限塔。部屋ごとの検査は引数なしで
+node tools/play.ts --ch 2        # 1章まるごと、境内から結果画面まで自動で遊ぶ(引数なしで、まっさらな記録から全章)
 node tests/e2e-game.mjs          # 2つのブラウザを実際につないで、部屋づくりから結果画面まで
+node tests/e2e-play.mjs          # 遅れと欠けのある回線で、2つのブラウザがステージ・縁日・塔を通しで遊ぶ(--shots で画面も撮る)
 node tools/shot.mjs --help       # 画面を撮る(使い方はファイルの先頭)
 ```
 

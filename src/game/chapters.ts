@@ -36,6 +36,9 @@ export function stagesOf(ch: number): StageDef[] {
       if (a) a.push(d);
       else cache.set(d.ch, [d]);
     }
+    // 読み込まれた順ではなく、番号の順
+    const no = (d: StageDef): number => Number(d.id.split('-')[1]);
+    for (const l of cache.values()) l.sort((p, q) => no(p) - no(q));
   }
   return cache.get(ch) ?? [];
 }
