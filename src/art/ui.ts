@@ -952,7 +952,10 @@ function musubiPath(c: Ctx, x: number, y: number, r: number): void {
   c.closePath();
 }
 
-/** メダル。0=まだ無い 1=銅 2=銀 3=金。折り紙の飾りの上に、おむすび形の金属の札 */
+/**
+ * メダル。0=まだ無い 1=銅 2=銀 3=金。折り紙の飾りの上に、おむすび形の金属の札。
+ * x,y は飾りの中心。上と左右へ r、リボンは下へ 1.65r まで伸びるので、下に字を置くときは空けておく
+ */
 export function medal(c: Ctx, x: number, y: number, r: number, kind: 0 | 1 | 2 | 3): void {
   const m = METALS[kind];
   c.save();
@@ -1159,8 +1162,10 @@ export function tug(c: Ctx, x: number, y: number, w: number, h: number, k: numbe
   }
   c.fillStyle = fade(PAL.white, 0.3);
   c.fillRect(ix, iy + ih * 0.1, iw, ih * 0.13);
-  c.fillStyle = PAL.paperL;
-  c.fillRect(mid - b * 0.6, iy, b * 1.2, ih);
+  if (mid - ix > h * 0.4 && ix + iw - mid > h * 0.4) {
+    c.fillStyle = PAL.paperL;
+    c.fillRect(mid - b * 0.6, iy, b * 1.2, ih);
+  }
   c.restore();
   // 数は、自分の色の上に書けるときだけ出す(5対0 の 0 を相手の色に重ねない)
   for (const side of [0, 1]) {
@@ -1170,7 +1175,7 @@ export function tug(c: Ctx, x: number, y: number, w: number, h: number, k: numbe
     const to: TextOpt = { font: 'head', size, base: 'middle', align: side ? 'right' : 'left', color: PAL.paperL, stroke: side ? PAL.zureX : PAL.michiX, strokeW: h * 0.07 };
     if ((side ? ix + iw - mid : mid - ix) > textWidth(c, String(v), to) + h * 1.1) text(c, String(v), side ? x + w - h * 0.5 : x + h * 0.5, y + h * 0.5, to);
   }
-  bow(c, Math.min(x + w - h * 0.6, Math.max(x + h * 0.6, mid)), y + h * 0.36, h * 1.55);
+  bow(c, Math.min(x + w - h * 0.6, Math.max(x + h * 0.6, mid)), y + h * 0.36, h * 1.55, { edge: PAL.paperL });
   c.restore();
 }
 
@@ -1264,8 +1269,8 @@ function drawGlyph(c: Ctx, ch: string, x: number, y: number, size: number, o: Gl
   }
 }
 
-/** 縁結びの蝶結び。x,y は結び目の中心。w は左右の輪の端から端 */
-export function bow(c: Ctx, x: number, y: number, w: number, o: { color?: string; dark?: string; angle?: number; tail?: number } = {}): void {
+/** 縁結びの蝶結び。x,y は結び目の中心。w は左右の輪の端から端。edge は外側の縁取り(にぎやかな地の上で浮かせる) */
+export function bow(c: Ctx, x: number, y: number, w: number, o: { color?: string; dark?: string; angle?: number; tail?: number; edge?: string } = {}): void {
   const s = w / 100;
   const color = o.color ?? PAL.red;
   const dark = o.dark ?? PAL.redD;
@@ -1291,7 +1296,9 @@ export function bow(c: Ctx, x: number, y: number, w: number, o: { color?: string
       c.bezierCurveTo(d * 8, 16 * tl, d * 30, 20 * tl, d * 27, 44 * tl);
     }
   };
-  for (const [col, lw, dx, dy] of [[PAL.shadow, 11, 2.5, 4], [dark, 11, 0, 0], [color, 7.4, -0.6, -0.8], [light, 1.7, -1.8, -2.2]] as const) {
+  const fat = o.edge ? 7 : 0;
+  for (const [col, lw, dx, dy] of [[PAL.shadow, 11 + fat, 2.5, 4], [o.edge, 11 + fat, 0, 0], [dark, 11, 0, 0], [color, 7.4, -0.6, -0.8], [light, 1.7, -1.8, -2.2]] as const) {
+    if (!col) continue;
     c.save();
     c.translate(dx, dy);
     c.strokeStyle = col;
@@ -1711,9 +1718,13 @@ const ZURE_FACE: GlyphOpt = { ...MICHI_FACE, color: PAL.zure, cut: PAL.zureD };
 
 // ======== 選ぶ札・はんこ ========
 
-/** 選べる木札。sel は選ばれ具合 0〜1(途中の値で動きがつながる)。x,y は左上 */
+/**
+ * 選べる木札。sel は選ばれ具合 0〜1(途中の値で動きがつながる)。x,y は左上。
+ * off は「まだ選べない」。くすんだ板に錠前が付く。開け方を note に書くと、そこだけは明るく読める
+ */
 export function plate(c: Ctx, s: string, x: number, y: number, w: number, h: number, o: { sel?: number; t?: number; off?: boolean; size?: number; note?: string } = {}): void {
-  const k = o.off ? 0 : clamp01(o.sel ?? 0);
+  const on = clamp01(o.sel ?? 0);
+  const k = o.off ? 0 : on;
   const size = o.size ?? h * 0.46;
   const bob = k > 0 && o.t !== undefined ? Math.sin(o.t * 5) * 0.8 * k : 0;
   const cut = Math.min(9, h * 0.22);
@@ -1730,16 +1741,15 @@ export function plate(c: Ctx, s: string, x: number, y: number, w: number, h: num
     c.closePath();
   };
   c.save();
-  if (o.off) c.globalAlpha *= 0.55;
   c.translate(x + w / 2, y + h / 2 + bob);
   c.scale(1 + 0.05 * k, 1 + 0.05 * k);
-  const base = mix(PAL.woodL, PAL.red, k);
-  const deep = mix(PAL.woodD, PAL.michiX, k);
+  const base = o.off ? mix(PAL.woodD, PAL.inkL, 0.6) : mix(PAL.woodL, PAL.red, k);
+  const deep = o.off ? mix(PAL.woodX, PAL.ink, 0.6) : mix(PAL.woodD, PAL.michiX, k);
   shape(3 + k * 2, 6 + k * 3, 0);
   c.fillStyle = PAL.shadow;
   c.fill();
-  if (k > 0) {
-    shape(0, 1.5, 3.2 * k);
+  if (on > 0) {
+    shape(0, 1.5, 3.2 * on);
     c.fillStyle = PAL.goldL;
     c.fill();
   }
@@ -1753,10 +1763,10 @@ export function plate(c: Ctx, s: string, x: number, y: number, w: number, h: num
   c.clip();
   if (k < 1) {
     c.globalAlpha *= 1 - k;
-    grain(c, -w / 2, -h / 2, w, h, fade(PAL.wood, 0.5), fade(PAL.strawL, 0.4), Math.round(w + y));
+    grain(c, -w / 2, -h / 2, w, h, fade(o.off ? PAL.ink : PAL.wood, o.off ? 0.22 : 0.5), fade(PAL.strawL, o.off ? 0.08 : 0.4), Math.round(w + y));
     c.globalAlpha /= 1 - k || 1;
   }
-  c.fillStyle = fade(PAL.white, 0.3);
+  c.fillStyle = fade(PAL.white, o.off ? 0.12 : 0.3);
   c.fillRect(-w / 2, -h / 2, w, 2.4);
   if (k > 0) {
     // 漆の照り
@@ -1769,18 +1779,45 @@ export function plate(c: Ctx, s: string, x: number, y: number, w: number, h: num
     c.fill();
   }
   c.restore();
-  // 紐を通す穴
+  // 紐を通す穴。選べない札は、左の穴に錠前がぶら下がる
   for (const sx of [-1, 1]) {
     c.fillStyle = deep;
     c.beginPath();
     c.arc(sx * (w / 2 - h * 0.27), 0, h * 0.075, 0, TAU);
     c.fill();
   }
+  if (o.off) {
+    c.save();
+    c.translate(-w / 2 + h * 0.42, 0);
+    c.scale(h / 40, h / 40);
+    c.strokeStyle = PAL.paperX;
+    c.lineWidth = 2.8;
+    c.beginPath();
+    c.arc(0, -4, 5, Math.PI, 0);
+    c.moveTo(-5, -4);
+    c.lineTo(-5, 1);
+    c.moveTo(5, -4);
+    c.lineTo(5, 1);
+    c.stroke();
+    roundRect(c, -8, 0, 16, 12.5, 2.6);
+    c.fillStyle = PAL.goldD;
+    c.fill();
+    roundRect(c, -8, 0, 16, 10.4, 2.6);
+    c.fillStyle = PAL.gold;
+    c.fill();
+    c.fillStyle = PAL.woodX;
+    c.beginPath();
+    c.arc(0, 4.2, 1.9, 0, TAU);
+    c.fill();
+    c.fillRect(-0.9, 4.6, 1.8, 3.8);
+    c.restore();
+  }
   text(c, s, 0, o.note ? -h * 0.13 : 0, {
     size: o.note ? size * 0.88 : size, font: 'head', align: 'center', base: 'middle', max: w - h * 0.95,
-    color: k > 0.5 ? PAL.paperL : PAL.woodX, shadow: k > 0.5 ? PAL.michiX : fade(PAL.strawL, 0.75), shadowD: k > 0.5 ? size * 0.07 : size * 0.045,
+    color: o.off ? mix(PAL.paperX, PAL.inkL, 0.28) : k > 0.5 ? PAL.paperL : PAL.woodX,
+    shadow: o.off ? fade(PAL.ink, 0.5) : k > 0.5 ? PAL.michiX : fade(PAL.strawL, 0.75), shadowD: k > 0.5 || o.off ? size * 0.07 : size * 0.045,
   });
-  if (o.note) text(c, o.note, 0, h * 0.27, { size: size * 0.5, align: 'center', base: 'middle', weight: 800, max: w - h, color: k > 0.5 ? PAL.goldL : PAL.woodD });
+  if (o.note) text(c, o.note, 0, h * 0.27, { size: size * 0.5, align: 'center', base: 'middle', weight: 800, max: w - h * (o.off ? 1.5 : 1), color: k > 0.5 || o.off ? PAL.goldL : PAL.woodD });
   c.restore();
 }
 

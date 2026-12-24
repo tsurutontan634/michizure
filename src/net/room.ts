@@ -3,8 +3,9 @@
 // つながるまで
 //   1. 2人とも待ち合わせの場(signal.ts)に入り、「hi」の手紙で相手を見つける。
 //   2. 札(inst)の小さい方が申し出(offer)を出し、もう片方が返事(answer)を返す。
-//      役(ミチ・ヅレ)も申し出る側が決める。決める人が1人なので、2人とも同じ役になることがない。
-//   3. WebRTC の線が開いたら、最初の挨拶(版・名前・見た目・進行データ・盤面番号)を交わして「つながった」になる。
+//   3. WebRTC の線が開いたら、まず名札(Card)を見せ合って役を決める。2人が同じ2枚の名札を同じ規則で見比べるので、
+//      手紙が行き違っても、2人とも同じ役になることがない。
+//   4. 最初の挨拶(版・名前・見た目・進行データ・盤面番号)を交わして「つながった」になる。
 // 切れたら 1 からやり直す。手紙はどれも失われうるので、つながっていない間は「hi」を出し続け、
 // それを受けた側が、返事の来ない申し出を出し直す。
 import type { Look, Who } from '../core/types.ts';
@@ -175,6 +176,20 @@ const QUIET = 2000;
 /** つながる前に出された手紙が、遅れて届くことがある時間 */
 const STALE = 5000;
 
+/** 線が開いたとき、最初に見せ合うもの */
+interface Card {
+  inst: string;
+  who: Who;
+  /** 役の確かさ。0=未定 1=前に覚えていた 2=この部屋で一度つながった */
+  sure: number;
+  /** 部屋に入ってからのミリ秒 */
+  age: number;
+}
+/** 2枚の名札のうち、役を決めるのはどちらか。確かな方、同じなら先に来ていた方 */
+function leads(a: Card, b: Card): boolean {
+  return a.sure !== b.sure ? a.sure > b.sure : a.age !== b.age ? a.age > b.age : a.inst < b.inst;
+}
+
 /** つなぎかけ1回分 */
 interface Dial {
   id: string;
@@ -264,11 +279,11 @@ export class Room {
   private meet: Meet | null = null;
   /** 入り直すたびに増える。前の入室の後始末が、今の入室を壊さないように */
   private visit = 0;
-  /** 役の確かさ。0=未定 1=前に覚えていた 2=この部屋で一度つながった */
-  private sure: 0 | 1 | 2 = 0;
+  private sure = 0;
   /** つながっている(いた)相方の札 */
   private peer = '';
-  /** 今の線で、相方の挨拶が済んだか */
+  /** 今の線で見せた名札と、相方の挨拶が済んだか */
+  private card: Card | null = null;
   private greeted = false;
   private dial: Dial | null = null;
   private dials = 0;
@@ -424,7 +439,7 @@ export class Room {
 
   private call(to = '', re = false): void {
     if (!to) this.calledAt = Date.now();
-    this.meet?.send('hi', { to, re, who: this.me, sure: this.sure, age: Date.now() - this.since });
+    this.meet?.send('hi', { to, re });
   }
 
   private pulse(): void {
@@ -455,7 +470,7 @@ export class Room {
     this.found(l.from);
     if (this.inst > l.from) {
       if (!l.re) this.call(l.from, true); // 申し出るのは札の小さい方。こちらがいることを知らせて待つ
-    } else if (this.dial?.to !== l.from) void this.offer(l);
+    } else if (this.dial?.to !== l.from) void this.offer(l.from);
     else if (!this.dial.answered) this.resend(this.dial);
   }
   /** 相方が見つかった */
@@ -506,12 +521,8 @@ export class Room {
     this.call(); // 相手がいれば返事が来て、もう一度つなぎに行く
   }
 
-  private async offer(hi: Letter): Promise<void> {
-    // 役を決める。確かな方に合わせ、どちらも決まっていなければ先に来た方がミチ
-    const age = Date.now() - this.since;
-    if (this.sure === 0 && hi.sure === 0) this.me = age >= hi.age ? 0 : 1;
-    else if (this.sure !== hi.sure ? hi.sure > this.sure : hi.age > age) this.me = hi.who === 1 ? 0 : 1;
-    const d = this.makeDial(randomId(8), hi.from);
+  private async offer(to: string): Promise<void> {
+    const d = this.makeDial(randomId(8), to);
     this.dials++;
     try {
       await d.wire.offer();
@@ -529,7 +540,6 @@ export class Room {
     if (l.from === this.heard.from && l.n <= this.heard.n) return;
     this.heard = { from: l.from, n: l.n };
     this.found(l.from);
-    this.me = l.who === 1 ? 1 : 0;
     const d = this.makeDial(l.dial, l.from);
     d.answered = true;
     for (const s of this.stray) if (s.dial === d.id) d.wire.addIce(s.list);
@@ -544,7 +554,7 @@ export class Room {
   private say(d: Dial, k: 'offer' | 'answer'): void {
     if (this.dial !== d) return;
     d.said = { k, at: Date.now() };
-    this.meet?.send(k, { to: d.to, dial: d.id, n: this.dials, who: 1 - this.me, sdp: d.wire.sdp });
+    this.meet?.send(k, { to: d.to, dial: d.id, n: this.dials, sdp: d.wire.sdp });
   }
   private resend(d: Dial): void {
     if (d.said && Date.now() - d.said.at > RESEND) this.say(d, d.said.k);
@@ -565,18 +575,19 @@ export class Room {
   private arrive(d: Dial): void {
     if (this.dial !== d) return;
     this.dial = null;
-    this.peer = d.to;
     this.openAt = Date.now();
     this.greeted = false;
+    this.card = { inst: this.inst, who: this.me, sure: this.sure, age: Date.now() - this.since };
     this.rtc ??= this.makeLink();
-    this.rtc.attach(d.wire);
+    this.rtc.attach(d.wire, JSON.stringify(this.card));
   }
   private makeLink(): RtcLink {
     const rtc = new RtcLink();
     rtc.onFast = (d) => this.port.state === 'open' && this.port.onFast?.(d);
     rtc.onSafe = (s) => this.onSafe(s);
-    rtc.onReady = (fresh) => {
+    rtc.onReady = (fresh, note) => {
       if (fresh) this.port.clear();
+      this.meetCard(JSON.parse(note));
       this.greet();
     };
     rtc.onState = (s) => {
@@ -588,8 +599,15 @@ export class Room {
 
   // ---- つながった後 ----
 
+  private meetCard(theirs: Card): void {
+    const mine = this.card!;
+    this.peer = theirs.inst;
+    if (leads(mine, theirs)) this.me = mine.sure ? mine.who : 0;
+    else this.me = theirs.sure && theirs.who === 1 ? 0 : 1;
+    this.sure = 2;
+  }
   private greet(): void {
-    this.rtc?.sendSafe('G' + JSON.stringify({ ...this.profile, build: this.o.build, live: this.o.live?.() ?? -1, inst: this.inst }));
+    this.rtc?.sendSafe('G' + JSON.stringify({ ...this.profile, build: this.o.build, live: this.o.live?.() ?? -1 }));
   }
 
   private onSafe(s: string): void {
@@ -601,10 +619,8 @@ export class Room {
     else if (kind === 'B') this.rtc?.drop('left');
   }
 
-  private onGreet(g: Partner & { inst: string }): void {
-    const { inst, ...partner } = g;
-    this.partner = partner;
-    this.peer = inst;
+  private onGreet(g: Partner): void {
+    this.partner = g;
     if (g.build !== this.o.build) {
       // こちらの挨拶が届いてから閉じる。先に閉じると、相手には「切れた」としか見えない
       const rtc = this.rtc!;
@@ -614,7 +630,6 @@ export class Room {
       this.stop('failed', 'build');
       return;
     }
-    this.sure = 2;
     if (this.memory && this.code) {
       Object.assign(this.memory, { code: codeText(this.code), who: this.me, slot: this.meet?.slot ?? this.memory.slot });
       if (!this.o.memory) write(this.memory);
@@ -653,19 +668,18 @@ export class Room {
     const d = this.startManual();
     await d.wire.offer();
     await d.wire.gathered();
-    return packCode('invite', this.me, d.wire.sdp);
+    return packCode('invite', d.wire.sdp);
   }
   /** 招待コードを受け取った側。返事のコードを作る。相方に送ったら、つながるのを待つだけ */
   async reply(pasted: string): Promise<string> {
     const c = readCode(pasted, 'invite');
     const d = this.startManual();
-    this.me = c.who === 0 ? 1 : 0;
     await d.wire.answer(c.sdp);
     await d.wire.gathered();
     if (this.state !== 'lost') this.set('connecting');
     // 相方がコードを貼るまで何分もかかると、こちらの呼びかけは止まってしまう。候補を入れ直して続けさせる
     const again = setInterval(() => (this.dial === d ? d.wire.addIce(c.candidates) : clearInterval(again)), 4000);
-    return packCode('reply', this.me, d.wire.sdp);
+    return packCode('reply', d.wire.sdp);
   }
   /** 招待した側。返事のコードを渡すとつながる */
   async finish(pasted: string): Promise<void> {
@@ -680,6 +694,7 @@ export class Room {
     if (this.state !== 'lost') {
       this.reset();
       if (!this.usable()) throw new Error(this.message);
+      this.since = Date.now();
       this.set('waiting');
     }
     return this.makeDial('', '', true);

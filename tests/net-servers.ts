@@ -15,6 +15,8 @@ const self = fileURLToPath(import.meta.url);
 const portOf = (s: { address(): unknown }): number => (s.address() as AddressInfo).port;
 
 if (process.argv[1] === self) {
+  // 試験の側が途中で落ちても、このプロセスが残らないように
+  process.stdin.on('end', () => process.exit()).resume();
   const { PeerServer } = await import('peer');
   const { Aedes } = await import('aedes');
   const { createWebSocketStream, WebSocketServer } = await import('ws');
@@ -32,7 +34,7 @@ if (process.argv[1] === self) {
 
 /** 別プロセスで立てる。options は PeerServer の設定(と mqttPort) */
 export function startServers(options: object = {}): Promise<Servers> {
-  const child = spawn(process.execPath, [self, JSON.stringify(options)], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const child = spawn(process.execPath, [self, JSON.stringify(options)], { stdio: ['pipe', 'pipe', 'inherit'] });
   return new Promise((ok, ng) => {
     child.once('error', ng);
     child.once('exit', (code) => ng(new Error(`試験用サーバーが終了した(${code})`)));

@@ -4,6 +4,8 @@ import type { EntDef, Level } from '../plat/level.ts';
 import type { Theme } from './theme.ts';
 export interface PropCtx { s: PlatState; lv: Level; theme: Theme; time: number; me: -1 | 0 | 1; px: number }
 import * as floor from './props/floor.ts';
+import * as gadget from './props/gadget.ts';
+import * as danger from './props/danger.ts';
 import { useRes } from './props/kit.ts';
 import { useLevel } from './props/signal.ts';
 type C2D = CanvasRenderingContext2D;
@@ -85,7 +87,7 @@ PROPS.chase = (c, e, d, k, layer) => {
   else c.fillRect(e.x, -2000, 8000, k.lv.H * 32 + 4000);
 };
 
-const DONE: Record<string, any> = { lantern: floor.lantern, goal: floor.goal, gu: floor.gu, spring: floor.spring, crumble: floor.crumble, brk: floor.brk, mover: floor.mover, fall: floor.fall, pan: floor.pan, seesaw: floor.seesaw, plank: floor.seePlank };
+const DONE: Record<string, any> = { lantern: floor.lantern, goal: floor.goal, gu: floor.gu, spring: floor.spring, crumble: floor.crumble, brk: floor.brk, mover: floor.mover, fall: floor.fall, pan: floor.pan, seesaw: floor.seesaw, plank: floor.seePlank, ...gadget, ...danger };
 for (const t in DONE)
   PROPS[t] = (c, e, d, k, layer) => {
     useRes(k.px);

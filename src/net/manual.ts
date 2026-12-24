@@ -3,12 +3,8 @@
 // WebRTC の説明(SDP)は長いが、相手ごとに違うのは「ICE の名前と合言葉・証明書の指紋・経路の候補」だけ。
 // そこだけを詰めて、130文字前後の英数字にする。記号を使わないのは、チャットの装飾で消えないようにするためと、
 // ダブルクリックで全体を選べるようにするため。
-import type { Who } from '../core/types.ts';
-
 export interface ManualCode {
   kind: 'invite' | 'reply';
-  /** 書いた人の役(0=ミチ, 1=ヅレ) */
-  who: Who;
   sdp: string;
   /** sdp に入っている候補だけを取り出したもの */
   candidates: RTCIceCandidateInit[];
@@ -68,7 +64,7 @@ function checksum(b: readonly number[]): number[] {
   return [(h >>> 8) & 255, (h >>> 20) & 255];
 }
 
-export function packCode(kind: ManualCode['kind'], who: Who, sdp: string): string {
+export function packCode(kind: ManualCode['kind'], sdp: string): string {
   const pick = (re: RegExp): string => {
     const m = re.exec(sdp);
     if (!m) throw new CodeError('broken');
@@ -76,7 +72,7 @@ export function packCode(kind: ManualCode['kind'], who: Who, sdp: string): strin
   };
   const ufrag = pick(/^a=ice-ufrag:(\S+)/m);
   const pwd = pick(/^a=ice-pwd:(\S+)/m);
-  const out = [(VERSION << 5) | (kind === 'reply' ? 16 : 0) | (who << 3), ufrag.length, pwd.length];
+  const out = [(VERSION << 4) | (kind === 'reply' ? 1 : 0), ufrag.length, pwd.length];
   let bits = 0;
   let n = 0;
   for (const c of ufrag + pwd) {
@@ -131,8 +127,8 @@ function decode(s: string): ManualCode {
   b.reverse();
   const sum = checksum(b.slice(0, -2));
   if (b.length < 50 || sum[0] !== b[b.length - 2] || sum[1] !== b[b.length - 1]) throw new CodeError('broken');
-  if (b[0] >> 5 !== VERSION) throw new CodeError('version');
-  const kind = b[0] & 16 ? 'reply' : 'invite';
+  if (b[0] >> 4 !== VERSION) throw new CodeError('version');
+  const kind = b[0] & 1 ? 'reply' : 'invite';
 
   let at = 3;
   let bits = 0;
@@ -177,5 +173,5 @@ function decode(s: string): ManualCode {
     'a=max-message-size:262144',
     '',
   ].join('\r\n');
-  return { kind, who: b[0] & 8 ? 1 : 0, sdp, candidates: lines.map((candidate) => ({ candidate, sdpMid: '0', sdpMLineIndex: 0 })) };
+  return { kind, sdp, candidates: lines.map((candidate) => ({ candidate, sdpMid: '0', sdpMLineIndex: 0 })) };
 }

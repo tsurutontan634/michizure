@@ -39,15 +39,18 @@ const ACK_EVERY = 8;
  * つなぎ直した相手が同じ相手なら続きから送り直し、別の相手(再読み込み後)なら控えを捨てる。
  *
  * 線に流す片の形(1文字目が種類)
- *   H 名札,知っている流れ,そこから受け取った数  … つながるたびに最初に送る
- *   S 流れ,番号                                … 相手の H を見て「この流れの、この番号から送る」
+ *   H 名札,知っている流れ,そこから受け取った数,一言  … つながるたびに最初に送る
+ *   S 流れ,番号                                      … 相手の H を見て「この流れの、この番号から送る」
  *   P 番号:中身(続きあり) / E 番号:中身(ここで終わり)
  *   A 受け取った数
  */
 export class SafePipe {
   onMessage: ((s: string) => void) | null = null;
-  /** 相手の挨拶が届いて使えるようになった。fresh = 初めての相手(再読み込みで別人になった場合も) */
-  onReady: ((fresh: boolean) => void) | null = null;
+  /**
+   * 相手の挨拶が届いて使えるようになった。fresh = 初めての相手(再読み込みで別人になった場合も)。
+   * note は、相手がこの線の attach に添えた一言
+   */
+  onReady: ((fresh: boolean, note: string) => void) | null = null;
   ready = false;
 
   private out: ((piece: string) => void) | null = null;
@@ -62,11 +65,14 @@ export class SafePipe {
   private acked = 0;
   private part = '';
 
-  /** 新しい線につながった。out は1片を線へ流す関数(失敗しても例外を出さないこと) */
-  attach(out: (piece: string) => void): void {
+  /**
+   * 新しい線につながった。out は1片を線へ流す関数(失敗しても例外を出さないこと)。
+   * note は控えに残らず、この線とともに消える。だから2人とも「この線で交わした一言」の同じ組を見ることになる
+   */
+  attach(out: (piece: string) => void, note = ''): void {
     this.out = out;
     this.ready = false;
-    out(`H${this.id},${this.from},${this.got}`);
+    out(`H${this.id},${this.from},${this.got},${note}`);
   }
   detach(): void {
     this.out = null;
@@ -114,7 +120,7 @@ export class SafePipe {
   }
 
   private greet(piece: string): void {
-    const [id, known, n] = piece.slice(1).split(',');
+    const [id, known, n] = piece.slice(1).split(',', 3);
     const fresh = id !== this.peer;
     if (known === this.stream) this.confirm(Number(n));
     else if (fresh && this.peer) {
@@ -128,7 +134,7 @@ export class SafePipe {
     this.pushed = 0;
     this.ready = true;
     this.pump();
-    this.onReady?.(fresh);
+    this.onReady?.(fresh, piece.slice(4 + id.length + known.length + n.length));
   }
 
   private recvPart(piece: string, end: boolean): void {

@@ -171,8 +171,8 @@ export class RtcLink implements NetLink {
   onSafe: ((s: string) => void) | null = null;
   /** lost は、開く前に接続が死んだときにも知らせる */
   onState: ((s: LinkState) => void) | null = null;
-  /** 新しい接続で相手の挨拶が済んだ。fresh = 相手のページが新しくなった */
-  onReady: ((fresh: boolean) => void) | null = null;
+  /** 新しい接続で相手の挨拶が済んだ。fresh = 相手のページが新しくなった / note = 相手が attach に添えた一言 */
+  onReady: ((fresh: boolean, note: string) => void) | null = null;
   state: LinkState = 'lost';
   rtt = 0;
   route: Route = '?';
@@ -188,14 +188,14 @@ export class RtcLink implements NetLink {
 
   constructor() {
     this.pipe.onMessage = (s) => this.onSafe?.(s);
-    this.pipe.onReady = (fresh) => {
+    this.pipe.onReady = (fresh, note) => {
       this.open();
-      this.onReady?.(fresh);
+      this.onReady?.(fresh, note);
     };
   }
 
-  /** 開いた接続に乗り換える。前の接続は閉じる */
-  attach(w: Wire): void {
+  /** 開いた接続に乗り換える。前の接続は閉じる。note は挨拶に添えて相手に届く */
+  attach(w: Wire, note = ''): void {
     const old = this.wire;
     this.wire = w;
     old?.close();
@@ -215,7 +215,7 @@ export class RtcLink implements NetLink {
       if (weak) this.weakTimer = setTimeout(() => this.lost('net'), WEAK);
     };
     this.route = '?';
-    this.pipe.attach((s) => w.sendSafe(s));
+    this.pipe.attach((s) => w.sendSafe(s), note);
     this.look();
   }
   /** 接続を捨てる。次の attach を待つ */

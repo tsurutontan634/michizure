@@ -2262,18 +2262,19 @@ registerPart('sweat', (k, x, y, a) => {
 // ======== 物と自然 ========
 
 // 壊れる。a=材質(0=床の板 1=土のブロック 2=岩 3=木箱 4=焼き物 5=氷 6=赤い張り子 7=わら) b=幅(px)
-const RUBBLE: readonly (readonly [string, string, string])[] = [
-  ['plank', PAL.wood, DUST],
-  ['chunk', '#c08a5a', DUST],
-  ['chunk', PAL.stone, STEAM],
-  ['plank', PAL.woodL, DUST],
-  ['chunk', PAL.paperL, STEAM],
-  ['chunk', PAL.waterL, PAL.paperL],
-  ['scrap', PAL.red, PAL.paperL],
-  ['streak', PAL.straw, DUST],
+// 並びは [形, 色, 煙の色, 4つに1つ混ぜる色]
+const RUBBLE: readonly (readonly [string, string, string, string])[] = [
+  ['plank', PAL.wood, DUST, PAL.woodD],
+  ['chunk', '#c08a5a', DUST, PAL.woodD],
+  ['chunk', PAL.stone, STEAM, mix(PAL.stone, PAL.ink, 0.25)],
+  ['plank', PAL.woodL, DUST, PAL.wood],
+  ['chunk', PAL.paperL, STEAM, PAL.indigo],
+  ['chunk', PAL.waterL, PAL.paperL, PAL.paperL],
+  ['scrap', PAL.red, PAL.paperL, PAL.paperL],
+  ['streak', PAL.straw, DUST, PAL.strawL],
 ];
 registerPart('break', (k, x, y, a, b) => {
-  const [shape, col, smoke] = RUBBLE[(a ?? 1) % RUBBLE.length];
+  const [shape, col, smoke, alt] = RUBBLE[(a ?? 1) % RUBBLE.length];
   const w = (b || (a === 2 ? 80 : 32)) / 2;
   const big = Math.min(1.7, 0.7 + w / 48);
   k.flash(x, y, 20 + w * 0.7, PAL.paperL, 0.09);
@@ -2286,7 +2287,7 @@ registerPart('break', (k, x, y, a, b) => {
   const n = Math.min(20, 8 + Math.round(w / 5));
   for (let i = 0; i < n; i++) {
     const side = k.r(-1, 1);
-    const p = k.add(shape, i % 4 === 3 && shape === 'chunk' ? mix(col, PAL.ink, 0.25) : col, x + side * w * 0.8, y + k.r(-6, 6), k.r(0.6, 1));
+    const p = k.add(shape, i % 4 === 3 ? alt : col, x + side * w * 0.8, y + k.r(-6, 6), k.r(0.6, 1));
     k.shoot(p, UP + side * 0.9 + k.r(-0.2, 0.2), k.r(110, 300));
     p.g = 860;
     p.rot = k.r(0, TAU);

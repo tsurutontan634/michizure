@@ -1,82 +1,105 @@
-// 3章 目。霧の夜の竹林。霞のまぶたの奥から、月がこちらを見ている。竹のあいだに目玉の提灯、ふらつく狐火。
-import { mix } from '../ink.ts';
-import { clamp, dice, halo, kiri, lerp, loopX, poly, smooth, stamp, strata, suyari, swell, TAU, wrap } from './kit.ts';
+// 3章 目。霧の夜の竹林。月がひとつ目になって、こちらを見ている。竹のあいだに目玉の提灯、ふらつく狐火、闇の奥の小さな目。
+import { clamp, dice, halo, kiri, lerp, loopX, poly, smooth, stamp, strata, suyari, TAU, wrap } from './kit.ts';
 import type { Pt } from './kit.ts';
 import type { Scene } from './types.ts';
 
 type C2D = CanvasRenderingContext2D;
-const SKY = ['#141b38', '#182341', '#1d2d4b', '#233956', '#2a4760', '#33576a'];
-const SHADOW = 'rgba(6,10,28,0.22)';
-const MOON: Pt = [600, 158];
+const SKY = ['#141a37', '#18233f', '#1d2f4b', '#254058', '#315568', '#427079'];
+const SHADOW = 'rgba(6,10,28,0.2)';
+/** 霧。奥の竹ほど、明るい霧に根もとが沈む */
+const MIST = ['#4b757c', '#426a74', '#385b68'] as const;
+const MOON: Pt = [596, 164];
+const MR = 92;
 
 function sky(c: C2D, w: number, h: number): void {
-  strata(c, w, h, SKY, [76, 142, 208, 268, 326], 80, 14, 'rgba(6,10,30,0.13)');
+  strata(c, w, h, SKY, [70, 138, 206, 268, 326], 80, 14, 'rgba(6,10,30,0.13)');
   // 星。月のまわりには置かない
   const r = dice(2);
   c.fillStyle = '#b9c9d6';
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 70; i++) {
     const x = r.in(0, w);
     const y = r.in(4, 250) * r.in(0.5, 1);
-    if (Math.hypot(x - MOON[0], y - MOON[1]) < 170) continue;
+    if (Math.hypot(x - MOON[0], y - MOON[1]) < 180) continue;
     c.globalAlpha = r.in(0.12, 0.42);
     c.beginPath();
     c.arc(x, y, r.in(0.6, 1.5), 0, TAU);
     c.fill();
   }
   c.globalAlpha = 1;
-  halo(c, MOON[0], MOON[1], 196, '#8fb7a8', 0.055, 4);
+  // 月の光の輪
+  for (const [r, a] of [[214, 0.05], [168, 0.06], [128, 0.08]] as const) {
+    c.fillStyle = `rgba(160,205,186,${a})`;
+    c.beginPath();
+    c.arc(MOON[0], MOON[1], r, 0, TAU);
+    c.fill();
+  }
+  // 月の影の側。光っている所(まぶたの間)は毎フレーム描く
+  const p = new Path2D();
+  p.arc(MOON[0], MOON[1], MR, 0, TAU);
+  kiri(c, p, { base: '#8fa795', shade: '#7c988e', light: '#a9bca2', k: 16, kl: 5 });
+  c.save();
+  c.clip(p);
+  c.fillStyle = 'rgba(86,120,118,0.4)';
+  for (const [x, y, q] of [[-44, -62, 13], [-20, -76, 7], [38, 66, 15], [8, 74, 7], [56, -50, 9], [-56, 48, 8]] as const) {
+    c.beginPath();
+    c.arc(MOON[0] + x, MOON[1] + y, q, 0, TAU);
+    c.fill();
+  }
+  c.restore();
 }
 
-/** 月。瞳のような影が、ゆっくりあたりを見回す。ときどき霞のまぶたが降りる */
+/** 月の目。ゆっくりあたりを見回し、ときどきまばたきする */
 function moon(c: C2D, t: number): void {
   const [x, y] = MOON;
-  const R = 84;
-  const lookX = Math.sin(t * 0.31) * 13 + Math.sin(t * 0.83) * 5;
-  const lookY = Math.sin(t * 0.23 + 1) * 6 + 4;
+  const shut = smooth(Math.max(0, 1 - Math.abs(wrap(t, 9.5) - 9.1) / 0.3));
+  const open = lerp(104, 5, shut);
+  const lookX = Math.sin(t * 0.31) * 17 + Math.sin(t * 0.83) * 6;
+  const lookY = Math.sin(t * 0.23 + 1) * 6 + 2;
   c.save();
   c.beginPath();
-  c.arc(x, y, R, 0, TAU);
-  c.fillStyle = '#cfd1a8';
+  c.moveTo(x - MR + 5, y + 8);
+  c.quadraticCurveTo(x - 8, y - open, x + MR - 5, y - 8);
+  c.quadraticCurveTo(x + 8, y + open * 0.92, x - MR + 5, y + 8);
+  c.fillStyle = '#e4e2b6';
   c.fill();
   c.clip();
-  c.fillStyle = '#bfc49d';
-  c.beginPath();
-  c.arc(x + 26, y + 34, R, 0, TAU);
-  c.rect(x + 200, y - 200, -400, 400);
-  c.fill('evenodd');
-  for (const [r, col] of [[41, '#a9b48f'], [33, '#b9c09a'], [18, '#7f9583']] as const) {
+  for (const [r, col] of [[44, '#b7c295'], [40, '#cdd0a2'], [36, '#a3b48c'], [19, '#56766f']] as const) {
     c.fillStyle = col;
     c.beginPath();
     c.arc(x + lookX, y + lookY, r, 0, TAU);
     c.fill();
   }
-  c.fillStyle = '#dfe0b8';
+  // 虹彩の切り込み
+  c.fillStyle = '#8fa67f';
   c.beginPath();
-  c.arc(x + lookX - 13, y + lookY - 14, 6.5, 0, TAU);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * TAU + 0.1;
+    c.moveTo(x + lookX + Math.cos(a - 0.07) * 33, y + lookY + Math.sin(a - 0.07) * 33);
+    c.lineTo(x + lookX + Math.cos(a) * 22, y + lookY + Math.sin(a) * 22);
+    c.lineTo(x + lookX + Math.cos(a + 0.07) * 33, y + lookY + Math.sin(a + 0.07) * 33);
+  }
   c.fill();
-  // まぶたの影
-  const k = Math.max(0, 1 - Math.abs(wrap(t, 9.5) - 9.2) / 0.26);
-  const top = lerp(-58, 2, smooth(k));
-  const bot = lerp(62, 2, smooth(k));
-  c.fillStyle = '#2f4d61';
+  c.fillStyle = '#f3f1cf';
   c.beginPath();
-  c.moveTo(x - 100, y - 120);
-  c.lineTo(x + 100, y - 120);
-  c.lineTo(x + 100, y + top * 0.35);
-  c.quadraticCurveTo(x, y + top * 1.6, x - 100, y + top * 0.35);
-  c.moveTo(x - 100, y + 120);
-  c.lineTo(x - 100, y + bot * 0.45);
-  c.quadraticCurveTo(x, y + bot * 1.55, x + 100, y + bot * 0.45);
-  c.lineTo(x + 100, y + 120);
+  c.arc(x + lookX - 12, y + lookY - 13, 7, 0, TAU);
+  c.fill();
+  // 上まぶたの影
+  c.fillStyle = 'rgba(120,146,124,0.45)';
+  c.beginPath();
+  c.moveTo(x - MR, y + 8);
+  c.quadraticCurveTo(x - 8, y - open, x + MR, y - 8);
+  c.quadraticCurveTo(x - 4, y - open + 24, x - MR, y + 8);
   c.fill();
   c.restore();
 }
-function moonMist(c: C2D, w: number, h: number): void {
-  void h;
-  c.fillStyle = '#24405a';
-  c.fill(suyari([[w * 0.45, w * 0.63], [w * 0.36, w * 0.59], [w * 0.4, w * 0.53]], 12, 13));
-  c.fillStyle = '#2b4a62';
-  c.fill(suyari([[w * 0.46, w * 0.56], [w * 0.36, w * 0.62], [w * 0.4, w * 0.7], [w * 0.48, w * 0.64]], 150, 13));
+/** 月の前を流れる細い霞 */
+function moonMist(c: C2D, w: number): void {
+  c.fillStyle = '#2a4a61';
+  c.fill(suyari([[w * 0.53, w * 0.62], [w * 0.5, w * 0.7]], 50, 9));
+  c.fill(suyari([[w * 0.02, w * 0.16], [w * 0.06, w * 0.24]], 30, 9));
+  c.fillStyle = '#30546a';
+  c.fill(suyari([[w * 0.34, w * 0.42], [w * 0.3, w * 0.47]], 156, 10));
+  c.fill(suyari([[w * 0.78, w * 0.94], [w * 0.72, w * 0.9]], 104, 10));
 }
 
 interface Stalk {
@@ -156,36 +179,37 @@ function bamboo(c: C2D, k: Stalk, top: number, floor: number, o: Tone, leaves: n
     if (t < 0.42 && r() < 0.7) spray(c, at(y) - d * wide(y) * 0.4, y - 4, s * 0.86, -d as 1 | -1, k.seed * 37 + i, o);
   });
 }
-/** 竹の列。間隔にむらを付け、ときどき2本を寄せる */
-function row(w: number, n: number, lo: number, hi: number, seed: number): Stalk[] {
+/** 株の並び [中心x, 本数, 広がり] から竹を並べる。株と株の間は大きく空けて、奥を見せる */
+function clumps(list: readonly (readonly [number, number, number])[], lo: number, hi: number, seed: number): Stalk[] {
   const r = dice(seed);
   const a: Stalk[] = [];
-  for (let i = 0; i < n; i++) {
-    const x = ((i + r.in(0.12, 0.88)) / n) * w;
-    a.push({ x, w: r.in(lo, hi), lean: r.in(-0.045, 0.045), seed: seed * 100 + i });
-    if (r() < 0.3) a.push({ x: x + hi * r.in(1.1, 1.8), w: r.in(lo, hi) * 0.72, lean: r.in(-0.05, 0.05), seed: seed * 100 + i + 50 });
-  }
+  list.forEach(([x, n, wide], i) => {
+    for (let j = 0; j < n; j++) {
+      const u = n < 2 ? 0 : j / (n - 1) - 0.5;
+      a.push({ x: x + u * wide + r.in(-0.16, 0.16) * (wide / Math.max(1, n - 1) || 0), w: r.in(lo, hi) * (j % 2 ? 0.74 : 1), lean: u * 0.07 + r.in(-0.025, 0.025), seed: seed * 100 + i * 10 + j });
+    }
+  });
   return a.sort((p, q) => p.w - q.w);
 }
 function grove(c: C2D, w: number, floor: number, stalks: Stalk[], o: Tone, leaves: number): void {
   for (const k of stalks) loopX(c, w, k.x, 150, () => bamboo(c, { ...k, x: 0 }, 6, floor, o, leaves));
 }
 
-const T1: Tone = { base: '#31536a', shade: '#2b4a61', light: '#3a6076', node: '#284660', leaf: '#335870', leafD: '#2c4d64' };
-const T2: Tone = { base: '#29495c', shade: '#223e52', light: '#345a6b', node: '#1e384c', leaf: '#2d5262', leafD: '#254557' };
-const T3: Tone = { base: '#1f3a4c', shade: '#193042', light: '#2b4d5d', node: '#152a3b', leaf: '#244655', leafD: '#1c3848' };
+const T1: Tone = { base: '#345a6d', shade: '#2d4f64', light: '#3f6a7a', node: '#2a4a60', leaf: '#386173', leafD: '#2f5467' };
+const T2: Tone = { base: '#284b5d', shade: '#214052', light: '#356072', node: '#1c384b', leaf: '#2d5364', leafD: '#244658' };
+const T3: Tone = { base: '#1f3c4d', shade: '#193142', light: '#2c5062', node: '#14283a', leaf: '#234656', leafD: '#1b3747' };
 
 /** 目玉の提灯の位置 [x, y, 大きさ, 吊る高さ] */
 const EYES: [number, number, number, number][] = [[212, 512, 1, 70], [470, 470, 0.8, 54], [838, 536, 1.08, 88], [1120, 462, 0.84, 60], [1404, 520, 0.96, 72]];
 const eyeBody = (): HTMLCanvasElement =>
-  stamp('eyebody', 60, 74, (c) => {
+  stamp('me-eye', 60, 74, (c) => {
     c.translate(30, 37);
     const p = new Path2D();
     p.ellipse(0, 0, 25, 27, 0, 0, TAU);
-    kiri(c, p, { base: '#a99a72', shade: '#8a7f66', light: '#c2b185', k: 9, kl: 4 });
+    kiri(c, p, { base: '#bda066', shade: '#97805a', light: '#d6bd83', k: 9, kl: 4 });
     c.save();
     c.clip(p);
-    c.strokeStyle = 'rgba(92,82,74,0.45)';
+    c.strokeStyle = 'rgba(92,70,58,0.42)';
     c.lineWidth = 1.2;
     for (let i = -3; i <= 3; i++) {
       c.beginPath();
@@ -201,7 +225,11 @@ const eyeBody = (): HTMLCanvasElement =>
     c.lineTo(0, 36);
     c.stroke();
     // 白目
-    c.fillStyle = '#d9d2b4';
+    c.fillStyle = '#8f7650';
+    c.beginPath();
+    c.ellipse(0, 0, 18.6, 15, 0, 0, TAU);
+    c.fill();
+    c.fillStyle = '#ece3c2';
     c.beginPath();
     c.ellipse(0, 0, 17, 13.5, 0, 0, TAU);
     c.fill();
@@ -221,7 +249,7 @@ function eyes(c: C2D, t: number, n: number): void {
     c.stroke();
     c.translate(0, len);
     c.scale(s, s);
-    halo(c, 0, 0, 66, '#e2c98c', 0.05, 3);
+    halo(c, 0, 0, 72, '#e8c47c', 0.06, 3);
     c.drawImage(cv, -30, -37, 60, 74);
     // 目玉は、ときどき急に向きを変える
     const q = Math.floor(p / 2.6);
@@ -231,9 +259,9 @@ function eyes(c: C2D, t: number, n: number): void {
     const [bx, by] = g(q);
     const ex = lerp(ax, bx, f);
     const ey = lerp(ay, by, f);
-    c.fillStyle = '#9a5b4c';
+    c.fillStyle = '#a06a3a';
     c.beginPath();
-    c.arc(ex, ey, 8.2, 0, TAU);
+    c.arc(ex, ey, 8.4, 0, TAU);
     c.fill();
     c.fillStyle = '#26303f';
     c.beginPath();
@@ -246,33 +274,43 @@ function eyes(c: C2D, t: number, n: number): void {
     // まばたき
     const b = Math.max(0, 1 - Math.abs(wrap(p, 5.3) - 5) / 0.14);
     if (b > 0) {
-      c.fillStyle = '#a99a72';
+      c.fillStyle = '#ab8f5c';
       c.beginPath();
-      c.ellipse(0, 0, 17.6, 14, 0, Math.PI, TAU);
-      c.ellipse(0, 0, 17.6, 14 * (1 - 2 * b), 0, 0, Math.PI, b > 0.5);
+      c.ellipse(0, 0, 17.8, 14.4, 0, Math.PI, TAU);
+      c.quadraticCurveTo(0, lerp(-26, 27, b), -17.8, 0);
       c.fill();
     }
     c.restore();
   });
 }
 
-function mist(c: C2D, w: number, rows: readonly (readonly [number, number, number])[], h: number, col: string): void {
+/** 根もとの霧。薄い帯から濃い帯へ重ねて、竹の足を消す */
+function mist(c: C2D, w: number, y: number, rows: readonly Pt[], col: string, h = 13): void {
   c.fillStyle = col;
-  for (const [y, a, b] of rows) c.fill(suyari([[w * (a + 0.05), w * (b - 0.07)], [w * a, w * b], [w * (a + 0.03), w * (b + 0.04)]], y, h));
+  rows.forEach(([a, b], i) => {
+    c.globalAlpha = i % 2 ? 0.85 : 0.5;
+    const l = w * a;
+    const r = w * b;
+    c.fill(suyari([[l + (r - l) * 0.24, r - (r - l) * 0.3], [l, r - (r - l) * 0.08], [l + (r - l) * 0.12, r]], y - 26 - (i % 3) * 17, h));
+  });
+  c.globalAlpha = 1;
+  // 帯の下端の段。左右がつながるよう、半端な帯は両端で切らない
+  const p = new Path2D();
+  for (const [a, b] of rows) p.addPath(suyari([[w * a + 30, w * b - 60], [w * a - 40, w * b + 40]], y - 14, h));
+  c.fill(p);
+  c.fillRect(-40, y + 6, w + 80, 900);
 }
 
 function far(c: C2D, w: number, h: number): void {
-  grove(c, w, h, row(w, 26, 7, 12, 3), T1, 0.2);
-  mist(c, w, [[h - 210, 0.04, 0.3], [h - 226, 0.56, 0.86]], 13, '#355a6c');
-  const f = swell(2, [1, 2]);
-  c.fillStyle = '#355a6c';
-  c.fillRect(0, h - 172, w, 200);
-  void f;
+  grove(c, w, h, clumps([[70, 5, 110], [306, 4, 84], [470, 2, 30], [790, 5, 116], [1010, 3, 70]], 7, 12, 3), T1, 0.2);
+  mist(c, w, h - 204, [[0.02, 0.3], [0.34, 0.52], [0.6, 0.94]], MIST[0]);
 }
+/** 闇の奥からのぞく小さな目 [x, y, 大きさ] */
+const PEEK: [number, number, number][] = [[148, 640, 1], [396, 596, 0.8], [690, 662, 0.9], [962, 618, 1], [1300, 650, 0.84], [1496, 580, 0.9]];
 function mid(c: C2D, w: number, h: number): void {
+  grove(c, w, h, clumps([[118, 3, 92], [388, 2, 44], [930, 4, 130], [1236, 2, 50], [1470, 3, 90]], 15, 22, 5), T2, 0.26);
   // 竹から竹へ渡した、提灯を吊る縄
-  grove(c, w, h, row(w, 15, 15, 22, 5), T2, 0.26);
-  c.strokeStyle = '#1c3245';
+  c.strokeStyle = '#1b3346';
   c.lineWidth = 2.6;
   c.beginPath();
   EYES.forEach(([x, y, , len], i) => {
@@ -284,25 +322,27 @@ function mid(c: C2D, w: number, h: number): void {
     }
   });
   c.stroke();
-  mist(c, w, [[h - 196, 0.3, 0.52], [h - 184, 0.74, 0.95], [h - 176, 0.02, 0.2]], 14, '#2f5365');
-  c.fillStyle = '#2f5365';
-  c.fillRect(0, h - 144, w, 200);
+  mist(c, w, h - 178, [[0.1, 0.32], [0.44, 0.66], [0.74, 0.96]], MIST[1], 14);
 }
 function near(c: C2D, w: number, h: number): void {
-  grove(c, w, h, row(w, 8, 28, 40, 9), T3, 0.34);
-  // 足もとの笹と、たけのこ
+  const tall = clumps([[34, 1, 0], [330, 2, 74], [886, 2, 88], [1216, 1, 0]], 32, 42, 9);
+  grove(c, w, h, tall, T3, 0.2);
+  // 画面の上に張り出す枝。手前に1枚、暗い額縁ができる
+  for (const [x, y, s, d] of [[52, 470, 82, 1], [18, 540, 60, -1], [296, 486, 74, -1], [366, 456, 92, 1], [384, 566, 56, 1], [846, 498, 84, -1], [930, 470, 78, 1], [1236, 452, 90, 1], [1198, 520, 70, -1]] as const) loopX(c, w, x, 200, () => spray(c, 0, y, s, d, Math.round(x + y), T3));
+  // 足もとの笹
   const r = dice(14);
-  for (let i = 0; i < 26; i++) {
-    const x = (i / 26) * w + r.in(-24, 24);
-    const y = h - 122 + r.in(-4, 8);
+  for (let i = 0; i < 22; i++) {
+    const x = (i / 22) * w + r.in(-30, 30);
+    const y = h - 120 + r.in(-4, 8);
+    const s = r.in(0.8, 1.3);
     loopX(c, w, x, 70, () => {
       for (let j = 0; j < 7; j++) {
         const a = -Math.PI * (0.12 + (0.76 * j) / 6) + r.in(-0.1, 0.1);
-        const l = r.in(20, 40);
+        const l = r.in(20, 40) * s;
         c.save();
         c.translate(0, y);
         c.rotate(a);
-        c.fillStyle = j % 2 ? '#1f4150' : '#25495a';
+        c.fillStyle = j % 2 ? '#24485a' : '#2b5262';
         c.beginPath();
         c.moveTo(0, -2);
         c.quadraticCurveTo(l * 0.5, -5.5, l, 0);
@@ -312,14 +352,12 @@ function near(c: C2D, w: number, h: number): void {
       }
     });
   }
-  mist(c, w, [[h - 132, 0.08, 0.34], [h - 128, 0.6, 0.82]], 14, '#284b5c');
-  c.fillStyle = '#284b5c';
-  c.fillRect(0, h - 96, w, 200);
+  mist(c, w, h - 110, [[0.06, 0.3], [0.5, 0.78]], MIST[2], 14);
 }
 
 /** 狐火 */
 const flame = (): HTMLCanvasElement =>
-  stamp('kitsunebi', 34, 48, (c) => {
+  stamp('me-fire', 34, 48, (c) => {
     c.fillStyle = '#8aa6dc';
     c.fill(new Path2D('M17 46 C6 46 3 36 5 28 C7 20 13 17 13 6 C20 10 20 17 23 21 C24 17 24 14 23 11 C30 18 32 27 30 34 C28 42 24 46 17 46 Z'));
     c.fillStyle = '#c3d6f0';
@@ -330,12 +368,43 @@ const flame = (): HTMLCanvasElement =>
     c.fill();
   });
 
+/** のぞく目。開いて、横を見て、消える */
+function peek(c: C2D, t: number, n: number): void {
+  PEEK.forEach(([x, y, s], i) => {
+    const p = wrap(t * 0.9 + i * 3.7 + n * 1.9, 11);
+    const o = smooth(Math.min(p / 0.4, (6.4 - p) / 0.3)) * (Math.abs(p - 3.1) < 0.09 ? 0.1 : 1);
+    if (o <= 0.02) return;
+    const d = Math.sin(Math.floor(p / 1.7) * 2.1 + i) * 1.6 * s;
+    c.fillStyle = '#c9cf94';
+    c.globalAlpha = 0.72;
+    c.beginPath();
+    for (const e of [-1, 1]) {
+      const X = x + e * 7.4 * s;
+      c.moveTo(X - 4.6 * s, y + e * 0.8);
+      c.quadraticCurveTo(X, y - 6.4 * s * o, X + 4.6 * s, y - e * 0.8);
+      c.quadraticCurveTo(X, y + 6.4 * s * o, X - 4.6 * s, y + e * 0.8);
+    }
+    c.fill();
+    c.globalAlpha = 1;
+    c.fillStyle = '#1b3042';
+    c.beginPath();
+    for (const e of [-1, 1]) c.ellipse(x + e * 7.4 * s + d, y, 1.3 * s, 2.7 * s * o, 0, 0, TAU);
+    c.fill();
+  });
+}
+
 export const scene: Scene = {
   layers: [
-    { depth: 0, w: 960, h: 540, bottom: 540, draw: sky, live: (c, t) => moon(c, t) },
-    { depth: 0.025, w: 1240, h: 214, bottom: 262, drift: 1.4, draw: moonMist },
+    { depth: 0, w: 960, h: 540, bottom: 540, draw: sky, live: moon },
+    { depth: 0.025, w: 1240, h: 214, bottom: 262, drift: 1.6, draw: moonMist },
     { depth: 0.07, w: 1180, h: 760, bottom: 540, draw: far },
-    { depth: 0.16, w: 1560, h: 860, bottom: 540, draw: mid, live: eyes },
+    {
+      depth: 0.16, w: 1560, h: 860, bottom: 540, draw: mid,
+      live(c, t, _th, n) {
+        peek(c, t, n);
+        eyes(c, t, n);
+      },
+    },
     { depth: 0.32, w: 1500, h: 1000, bottom: 540, draw: near },
   ],
   live(c, cam, t) {
@@ -362,4 +431,3 @@ export const scene: Scene = {
     }
   },
 };
-void mix;

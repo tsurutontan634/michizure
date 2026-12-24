@@ -1,7 +1,7 @@
 // 音の検査のうち、ブラウザの中で動く側。本番と同じ部品で OfflineAudioContext に書き出し、数で測る。
 // 呼び出すのは tools/audio-check.mjs。
 import { gainAt, kWeight, filt, loudness, seeded, biquad } from '../src/audio/dsp.ts';
-import { SFX_DB, SFX_DB_ANY, TRACK_DB } from '../src/audio/levels.ts';
+import { SFX_DB, TRACK_DB } from '../src/audio/levels.ts';
 import { CEIL, Mixer } from '../src/audio/mixer.ts';
 import { MusicPlayer, scoreOf } from '../src/audio/music.ts';
 import { SFX, TRACKS } from '../src/audio/names.ts';
@@ -231,9 +231,11 @@ export async function sfxRow(name: string, o: { turns?: number; sr?: number; key
       p.play(name, {}, 0.05 + (sfxDef(name)!.gap ?? 0.03));
       return p.live[0]?.end ?? 0;
     };
-    const end = play(new Mixer(new OfflineAudioContext(2, 128, sr)));
+    // 長さを知るための空打ちと、圧縮器を通さない書き出し
+    const plain = (c: OfflineAudioContext): number => play({ ctx: c, sfx: c.destination, sfxWet: c.createGain(), dip() {} } as unknown as Mixer);
+    const end = plain(new OfflineAudioContext(2, 128, sr));
     const bare = new OfflineAudioContext(2, Math.ceil(end * sr), sr);
-    play({ ctx: bare, sfx: bare.destination, sfxWet: bare.createGain(), dip() {} } as unknown as Mixer);
+    plain(bare);
     raw = Math.max(raw, peakOf(chsOf(await bare.startRendering())));
     const b = await render(end + 0.8, sr, (_c, mx) => void play(mx));
     const chs = keep(name, b);
@@ -262,6 +264,42 @@ export async function sfxRow(name: string, o: { turns?: number; sr?: number; key
   }
   const loud = 10 * Math.log10(pw);
   return { ...row!, loud: round(loud), off: round(loud - (SFX_AT + lv)), peak: round(dB(peak)), raw: round(dB(raw)), tail, first };
+}
+
+/**
+ * 音の「形」。時間16コマ×高さ18段の強さを、0〜1にならしたもの。
+ * 似た音どうしは形も近いので、聞き分けられない組み合わせを数で見つけられる。
+ */
+export async function shape(name: string): Promise<number[]> {
+  const sr = 48000;
+  const c = new OfflineAudioContext(2, sr, sr);
+  const p = new SfxPlayer({ ctx: c, sfx: c.destination, sfxWet: c.createGain(), dip() {} } as unknown as Mixer, () => 0);
+  p.rnd = seeded(3);
+  p.play(name, {}, 0.01);
+  const x = mono(chsOf(await c.startRendering()));
+  const N = 2048;
+  // 頭は細かく、後ろは粗く(耳は出だしで音を見分ける)
+  const cuts = Array.from({ length: 17 }, (_, i) => 0.9 * (i / 16) ** 1.7);
+  const out = new Float64Array(16 * 18);
+  const cnt = new Float64Array(16);
+  let t = 0;
+  for (const s of spectra(x, N, 256)) {
+    const at = (t++ * 256) / sr;
+    const i = cuts.findIndex((v, j) => j < 16 && at >= v && at < cuts[j + 1]);
+    if (i < 0) continue;
+    cnt[i]++;
+    for (let k = 2; k < s.length; k++) {
+      const b = Math.floor((Math.log2((k * sr) / N / 70) / Math.log2(16000 / 70)) * 18);
+      if (b >= 0 && b < 18) out[i * 18 + b] += s[k];
+    }
+  }
+  let top = -99;
+  const v = Array.from(out, (e, i) => {
+    const d = 10 * Math.log10(e / Math.max(1, cnt[(i / 18) | 0]) + 1e-9);
+    top = Math.max(top, d);
+    return d;
+  });
+  return v.map((d) => round(Math.max(0, 1 + (d - top) / 45), 3));
 }
 
 export interface TrackRow {
@@ -394,15 +432,18 @@ export async function storm(sec = 24, sr = 48000): Promise<{ peak: number; loud:
 
 // ───────── 補正を作り直す ─────────
 
-export function setSfxDb(name: string, v: number): void {
-  const d = sfxDef(name)!;
-  d.g += v - (SFX_DB[name] ?? 0);
-  SFX_DB[name] = v;
+interface Db {
+  sfx: Record<string, number>;
+  track: Record<string, number>;
 }
-export function setTrackDb(id: string, v: number): void {
-  TRACK_DB[id] = v;
+export function putDb(d: Db): void {
+  for (const [name, v] of Object.entries(d.sfx)) {
+    sfxDef(name)!.g += v - (SFX_DB[name] ?? 0);
+    SFX_DB[name] = v;
+  }
+  Object.assign(TRACK_DB, d.track);
 }
-export const getDb = (): { sfx: Record<string, number>; track: Record<string, number>; any: number } => ({ sfx: { ...SFX_DB }, track: { ...TRACK_DB }, any: SFX_DB_ANY });
+export const getDb = (): Db => ({ sfx: { ...SFX_DB }, track: { ...TRACK_DB } });
 
 export const lists = (): { sfx: string[]; own: string[]; tracks: string[]; ceil: number } => ({ sfx: Object.keys(SFX), own: sfxNames().filter((n) => !(n in SFX)), tracks: Object.keys(TRACKS), ceil: CEIL });
 export function lints(): { id: string; text: string; warn: string[]; loop: number; bars: number; fit: number; leaps: number; clash: number; repeat: number }[] {

@@ -161,9 +161,9 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
     },
   },
   letgo: {
-    lv: -4,
+    lv: -6,
     play(k) {
-      k.tone({ f: [[0, 760], [0.07, 400]], dur: 0.08, vol: 0.8 });
+      k.tone({ f: [[0, 760], [0.08, 400]], dur: 0.1, vol: 0.9 });
       k.noise({ kind: 'hp', f: 2800, dur: 0.035, vol: 0.45 });
     },
   },
@@ -512,10 +512,11 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
     },
   },
   enemy_hit: {
+    lv: -1,
     play(k) {
-      k.wood({ kind: 'moku', rate: 0.86, vol: 0.8 });
-      k.taiko({ kind: 'shime', vol: 0.5 });
-      k.tone({ type: 'triangle', f: [[0, 1300], [0.24, 230]], dur: 0.27, at: 0.015, vol: 1.3 });
+      k.wood({ kind: 'moku', rate: 0.86, vol: 0.7 });
+      k.taiko({ kind: 'shime', vol: 0.4 });
+      k.tone({ type: 'triangle', f: [[0, 1300], [0.24, 230]], dur: 0.3, a: 0.012, at: 0.015, vol: 1.5 });
     },
   },
   enemy_alert: {
@@ -659,6 +660,7 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
     },
   },
   mag_push: {
+    lv: -1,
     gap: 0.08,
     play(k) {
       k.noise({ kind: 'hp', f: 2400, dur: 0.03, vol: 0.7 });
@@ -686,8 +688,8 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
       k.tone({ type: 'triangle', f: [[0, a], [0.4, b]], dur: 0.46, env: 'hold', a: 0.05, r: 0.08, vol: 0.7, rev: 0.3 });
       k.tone({ type: 'triangle', f: [[0, b], [0.4, a]], dur: 0.46, env: 'hold', a: 0.05, r: 0.08, vol: 0.8, rev: 0.3 });
       k.noise({ f: [[0, 500], [0.2, 2400], [0.42, 500]], q: 1.4, dur: 0.46, a: 0.2, vol: 0.45 });
-      k.mallet({ kind: 'dorei', f: k.deg(0), at: 0.4, vol: 0.8, rev: 0.4 });
-      k.mallet({ kind: 'dorei', f: k.deg(3), at: 0.4, vol: 0.6, rev: 0.4 });
+      k.mallet({ kind: 'dorei', f: k.deg(0), at: 0.4, vol: 0.45, rev: 0.4 });
+      k.mallet({ kind: 'dorei', f: k.deg(3), at: 0.4, vol: 0.35, rev: 0.4 });
     },
   },
   bomb_tick: {

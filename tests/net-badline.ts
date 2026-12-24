@@ -13,9 +13,10 @@ export class BadLine {
   cut = false;
   passed = 0;
   dropped = 0;
-  private fronts = new Map<string, Promise<dgram.Socket>>();
+  private closed = false;
+  private readonly fronts = new Map<string, Promise<dgram.Socket>>();
   /** これより前に作った口は、もう通らない(回線を切り替えて、IP が変わったときのまね) */
-  private dead = new Set<string>();
+  private readonly dead = new Set<string>();
 
   async front(ip: string, port: number): Promise<{ ip: string; port: number }> {
     return { ip, port: (await this.socket(ip, port)).address().port };
@@ -45,12 +46,10 @@ export class BadLine {
     }
     this.passed++;
     const out = await this.socket(fromIp, fromPort);
-    const wait = this.delay + this.jitter * Math.random();
-    if (wait > 0) setTimeout(() => out.send(msg, port, ip, () => {}), wait);
-    else out.send(msg, port, ip, () => {});
+    setTimeout(() => !this.closed && out.send(msg, port, ip, () => {}), this.delay + this.jitter * Math.random());
   }
   async close(): Promise<void> {
+    this.closed = true;
     for (const s of this.fronts.values()) (await s).close();
-    this.fronts.clear();
   }
 }

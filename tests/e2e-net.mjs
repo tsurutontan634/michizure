@@ -166,8 +166,12 @@ test('わざとズレさせても、直って続く', async () => {
   const [a, b] = [await person(fine, 'a', code), await person(fine, 'b', code)];
   await playing(a, b);
   await sleep(2000);
-  await b.evaluate(() => t.breakWorld());
-  const ms = await until('ズレに気づく', async () => (await look(a)).status.desyncs > 0 && (await look(b)).status.desyncs > 0);
+  const ms = await until('ズレに気づく', async () => {
+    const [p, q] = [await look(a), await look(b)];
+    // 予測中の盤面を壊しても、計算し直しで元に戻ってしまうことがある。気づくまで壊す
+    if (!p.status.desyncs && !q.status.desyncs) await b.evaluate(() => t.breakWorld());
+    return p.status.desyncs > 0 && q.status.desyncs > 0;
+  });
   await playing(a, b);
   const from = (await look(a)).frame;
   await sleep(3000);
@@ -240,16 +244,22 @@ test('タブを複製しても、元のタブの席を奪わない', async () =>
   await playing(a, copy);
   const tokens = await Promise.all([a, copy].map((p) => p.evaluate(() => JSON.parse(sessionStorage.getItem('michizure-room')).token)));
   assert.notEqual(tokens[0], tokens[1]);
-  assert.deepEqual([(await look(a)).me, (await look(copy)).me].sort(), [0, 1]);
-  // 落ちたあと新しいタブで開き直した場合は、前の鍵を引き継ぐ
-  await copy.close();
+  assert.deepEqual([(await look(a)).me, (await look(copy)).me], [0, 1]);
+  return '複製は、別の人としてつながった';
+});
+
+test('タブを閉じて新しいタブで開き直しても、同じ人として戻る', async () => {
+  const code = newCode();
+  const [a, b] = [await person(fine, 'a', code), await person(fine, 'b', code)];
+  await playing(a, b);
+  const token = (p) => p.evaluate(() => JSON.parse(sessionStorage.getItem('michizure-room')).token);
+  const [before, me] = [await token(b), (await look(b)).me];
+  await b.close();
   await inState(a, 'lost/left');
-  const again = await a.context().newPage();
-  await again.goto(a.url());
-  await again.waitForFunction(() => window.t?.room.state === 'connected');
-  const token = await again.evaluate(() => JSON.parse(sessionStorage.getItem('michizure-room')).token);
-  assert.equal(token, tokens[1]);
-  return '複製は別の人としてつながり、開き直しは同じ人として戻った';
+  const again = await b.context().newPage();
+  await again.goto(b.url());
+  await playing(a, again);
+  assert.deepEqual([await token(again), (await look(again)).me], [before, me]);
 });
 
 test('手動: コードを貼り合うだけでつながる。返事を貼るまで45秒かかってもよい', async () => {
@@ -329,7 +339,7 @@ for (const { name, fn } of all) {
   const start = Date.now();
   try {
     const note = await fn();
-    console.log(`ok   ${name}\n     ${note}(${((Date.now() - start) / 1000).toFixed(1)}秒)`);
+    console.log(`ok   ${name}(${((Date.now() - start) / 1000).toFixed(1)}秒)${note ? '\n     ' + note : ''}`);
   } catch (e) {
     bad++;
     console.log(`NG   ${name}\n     ${e.stack}`);
