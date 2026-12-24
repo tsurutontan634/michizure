@@ -38,7 +38,6 @@ function musubi(c: C2, pts: readonly Pt[], gap: number, cols: readonly string[],
       if (side(a, b, d) * side(a, b, e) < 0 && side(d, e, a) * side(d, e, b) < 0) hits.push(i, j);
     }
   hits.sort((a, b) => a - b);
-  const over = hits.filter((_, k) => k % 2 === 0);
   const m = cols.length;
   const draw = (i0: number, i1: number): void => {
     const line = (o: number): Path2D =>
@@ -66,13 +65,18 @@ function musubi(c: C2, pts: readonly Pt[], gap: number, cols: readonly string[],
   c.lineCap = 'butt';
   c.lineJoin = 'round';
   draw(0, N - 1);
-  const reach = Math.ceil((m * gap * 1.5) / (Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) || 1));
-  for (const i of over) draw(Math.max(0, i - clamp(reach, 4, 12)), Math.min(N - 1, i + clamp(reach, 4, 12)));
+  // 1回おきに上を通す。重ね描きは、となりの交差までの半分を越えない
+  for (let k = 0; k < hits.length; k += 2) {
+    const i = hits[k];
+    const l = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) || 1;
+    const reach = (m * gap * 1.25) / l;
+    draw(Math.max(0, Math.round(Math.max(i - reach, k ? (i + hits[k - 1]) / 2 : 0))), Math.min(N - 1, Math.round(Math.min(i + 1 + reach, k + 1 < hits.length ? (i + hits[k + 1]) / 2 : N))));
+  }
   c.restore();
 }
 /** あわじ結び。3つの輪と、下へのびる両端 */
 const AWAJI: readonly Pt[] = (() => {
-  const half: Pt[] = [[-1.72, 1.86], [-1.16, 1.2], [-0.3, 0.52], [0.72, 0.12], [1.52, -0.3], [1.86, 0.28], [1.34, 0.78], [0.42, 0.42], [-0.4, -0.3], [-0.72, -1.04], [0, -1.66]];
+  const half: Pt[] = [[-1.96, 2.7], [-1.42, 2.06], [-0.74, 1.42], [0, 0.78], [0.6, 0.18], [1.2, -0.42], [1.86, -0.54], [2.06, 0.06], [1.56, 0.52], [0.72, 0.18], [0, -0.38], [-0.6, -0.96], [-0.62, -1.62], [0, -1.98]];
   return [...half, ...half.slice(0, -1).reverse().map(([x, y]): Pt => [-x, y])];
 })();
 
@@ -130,9 +134,9 @@ const sky: SceneLayer = {
     const wine = mix(mix(th.accent, s0, 0.45), s2, 0.58);
     const gold = mix(th.light, s2, 0.5);
     c.save();
-    c.translate(CX, CY - 6);
-    c.scale(86, 86);
-    musubi(c, AWAJI, 0.066, [gold, wine, mix(wine, th.accent, 0.14), wine, gold], mix(s1, s2, 0.56), 2.6);
+    c.translate(CX, CY + 4);
+    c.scale(84, 84);
+    musubi(c, AWAJI, 0.06, [gold, wine, mix(wine, th.accent, 0.14), wine, gold], mix(s1, s2, 0.56), 2.6);
     c.restore();
   },
 };

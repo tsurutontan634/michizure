@@ -242,10 +242,38 @@ const HIDE: readonly Mode1[] = [
   [4.23, 0.2, 0.1],
 ];
 const scaleModes = (k: number): Mode1[] => HIDE.map(([r, a, d]) => [r, a, d * k]);
+/** 大太鼓の皮の「パン」。低音の出ない小さいスピーカーでは、これが太鼓の音になる */
+const slap = (a: number): Mode1[] => [
+  [4.6, a, 0.1],
+  [5.9, a * 0.9, 0.085],
+  [7.7, a * 0.75, 0.07],
+  [10.3, a * 0.55, 0.05],
+  [14.2, a * 0.35, 0.035],
+];
 
 export const DRUMS: Record<Exclude<TaikoKind, 'ka'>, DrumSpec> = {
-  oo: { f: 78, dur: 0.95, bend: 0.8, bendT: 0.03, modes: scaleModes(1), hit: 2.2, hitDur: 0.034, hitHi: 1500, sat: 2.2 },
-  oo_soft: { f: 75, dur: 0.95, bend: 0.4, bendT: 0.03, modes: scaleModes(1), hit: 0.5, hitDur: 0.024, hitHi: 800, sat: 0.9 },
+  oo: {
+    f: 78,
+    dur: 0.95,
+    bend: 0.8,
+    bendT: 0.03,
+    modes: [...scaleModes(1), ...slap(0.7)],
+    hit: 2.9,
+    hitDur: 0.034,
+    hitHi: 2600,
+    sat: 2.2,
+  },
+  oo_soft: {
+    f: 75,
+    dur: 0.95,
+    bend: 0.4,
+    bendT: 0.03,
+    modes: [...scaleModes(1), ...slap(0.35)],
+    hit: 0.7,
+    hitDur: 0.024,
+    hitHi: 1200,
+    sat: 0.9,
+  },
   shime: {
     f: 395,
     dur: 0.26,
