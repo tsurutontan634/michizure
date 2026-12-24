@@ -13,7 +13,7 @@ const nofx = (): void => {};
 /** 1回ずつ押す。a=ミチ b=ヅレ。返り値は決まった番号 */
 const push = (q: Pick2, a: string, b = '', back = false): number => {
   const pads = [makePad(word(...a), 0), makePad(word(...b), 0)] as Pads;
-  return stepPick(q, pads, { move: (n, p) => Math.max(0, Math.min(2, n + p.x)), back }, nofx);
+  return stepPick(q, pads, { n: 3, move: (n, p) => Math.max(0, Math.min(2, n + p.x)), back }, nofx);
 };
 const fresh = (): Pick2 => ({ at: [0, 0], ready: [0, 0] });
 

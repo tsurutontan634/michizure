@@ -17,7 +17,7 @@ import { isSolidCode, tileAt } from '../level.ts';
 import { getSolids, heroX, heroY, hit, overlap, riding } from '../phys.ts';
 import type { Ctx } from '../reg.ts';
 import type { Hero } from '../state.ts';
-import { SIZE, hasPow } from './size.ts';
+import { SIZE, hasPow, teComing } from './size.ts';
 import type { SizeSt } from './size.ts';
 
 export const GRAB = {
@@ -196,7 +196,7 @@ export function grabControl(i: 0 | 1, h: Hero, p: Pad, k: Ctx, z: SizeSt): boole
     } else z.pull[i]--;
     return true;
   }
-  if (press && !z.st[i]) {
+  if (press && !z.st[i] && !teComing(s)) {
     const front = { x: h.face > 0 ? h.x + h.w - 8 : h.x - T, y: h.y, w: T + 8, h: h.h + 6 };
     if (ot.size === -1 && !ot.gone && !z.ball && (overlap(ot, front) || (ot.on === 3 && riding(s, o)))) {
       if (isFree(s, k.lv, handBox(h), ot)) {

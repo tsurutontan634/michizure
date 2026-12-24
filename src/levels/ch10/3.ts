@@ -25,7 +25,7 @@ registerStage({
       // ① そろって跳べ
       hint: 'そろって跳べ。4回', opt: { flip0: 0 },
       rules: { flip: { clap: false }, moji: '跳' },
-      map: heya(42, [[0, 7], [34, 41]], [0, 11, 'w..1.2'], [10, 12, 'rrrrrr'], [18, 12, 'rrrrrr'], [26, 12, 'rrrrrr'], [20, 6, '*']),
+      map: heya(42, [[0, 7], [34, 41]], [0, 11, 'w..1.2'], [10, 12, 'rrrrrr'], [18, 12, 'rrrrrr'], [26, 12, 'rrrrrr'], [20, 7, '*']),
       ents: { w: hasami(42, 0.95) },
     },
     {

@@ -179,7 +179,10 @@ function roles(c: C2D, e: Ent, k: LookCtx): void {
     const pop = clamp((k.s.f - st.pf[i]) / 8, 0, 1);
     const s = p === 1 ? 'まいた!' : p === -1 ? 'ぎゃく!' : over ? '上をこえる' : '下をくぐる';
     c.save();
-    c.translate(clamp(x, 60, k.lv.W * T - 60), y - 8);
+    // 2人が近いときは、札が重ならないよう片方を1段上へ
+    const o = k.at[1 - i];
+    const lift = i && Math.abs(o.x - k.at[i].x) < 96 && Math.abs(o.y - k.at[i].y) < 40 ? 28 : 0;
+    c.translate(clamp(x, 60, k.lv.W * T - 60), y - 8 - lift);
     c.scale(1 + (1 - pop) * 0.6, 1 + (1 - pop) * 0.6);
     const w = s.length * 14 + 18;
     c.beginPath();

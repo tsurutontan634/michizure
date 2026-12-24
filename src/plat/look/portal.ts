@@ -3,7 +3,7 @@
 import { PAL, fade, hash, mix } from '../../art/ink.ts';
 import { TAU, abs, clamp, cos, glowAt, lerp, outBack, sin } from '../../art/props/kit.ts';
 import { keycap, text } from '../../art/ui.ts';
-import { keyOf } from '../../game/labels.ts';
+import { CLICK, keyC, keyOf } from '../../game/labels.ts';
 import { T } from '../consts.ts';
 import { TL, tileAt } from '../level.ts';
 import type { Level } from '../level.ts';
@@ -411,19 +411,21 @@ function teach(c: C2D, k: LookCtx): void {
       keys.forEach(([n, hot], j) => keycap(c, n, x + (j - (keys.length - 1) / 2) * 23, y, { size: 21, align: 'center', hot, press: hot ? beat : 1 }));
     };
     const C = keyOf('C', i);
+    // マウスなら狙いは自分で付けるので、向きのキーは出さない
+    const shot = (dir: string): void => row(C === CLICK.L ? [[C, true]] : [...[...dir].map((d): [string, boolean] => [d, false]), [C, true]]);
     const sec = k.lv.secs[s.sec];
     const col = (h.x + h.w / 2 - sec.x) / T;
     const mine = o.h[i];
     const local = mine && (flat(mine.k) ? mine.c : mine.p) > sec.x - T;
     if (o.b[i]) continue;
     if (mode === 1) {
-      if (!local && h.on) row([[i ? '→' : '←', false], [C, true]]);
+      if (!local && h.on) shot(i ? '→' : '←');
     } else if (mode === 2) {
-      if (i === 0 && !local && h.on && col < 5.4) row([['↑', false], ['→', false], [C, true]]);
-      if (i === 1 && !local && h.on && o.h[0]?.k === 'c' && col < 12) row([['↓', false], [C, true]]);
+      if (i === 0 && !local && h.on && col < 5.4) shot('↑→');
+      if (i === 1 && !local && h.on && o.h[0]?.k === 'c' && col < 12) shot('↓');
     } else if (mode === 3) {
       const fall = !q.on && !q.gone && q.vy > 0 && q.y > sec.y + T * 6;
-      if (fall && h.on && mine?.k !== 'f') row([[C, true]]);
+      if (fall && h.on && mine?.k !== 'f') row([[keyC(i), true]]); // キーだけなら、相方の足元へ自動で撃つ
       else if (!h.on && h.vy > 5 && !o.slv[i]) row([[keyOf('B', i), true]]);
     }
   }
@@ -449,6 +451,27 @@ registerRuleLook('portal', {
     const o = portalOf(s);
     if (!o) return;
     const beat = Math.max(0, sin(k.time * 5)) ** 3;
+    // マウスで狙っている間は、撃つとどこに開くかをいつも見せる
+    const m = s.dead || (s.rules.main ?? 'portal') !== 'portal' ? null : k.v.mouse;
+    if (m && !s.h[m.who].gone && !(o.aim[m.who].n > 0 && o.aim[m.who].man)) {
+      const [mx, my] = muzzle(s.h[m.who]);
+      drawAim(c, k, m.who, Math.atan2(k.wy(m.y) - my, k.wx(m.x) - mx), true);
+      c.save();
+      c.translate(k.wx(m.x), k.wy(m.y));
+      c.scale(1 / k.cam.z, 1 / k.cam.z);
+      for (const [w, col] of [[5.5, PAL.ink], [2.6, COL_L[m.who]]] as const) {
+        c.strokeStyle = col;
+        c.lineWidth = w;
+        c.beginPath();
+        c.arc(0, 0, 9, 0, TAU);
+        for (let j = 0; j < 4; j++) {
+          c.moveTo(cos((j * TAU) / 4) * 6, sin((j * TAU) / 4) * 6);
+          c.lineTo(cos((j * TAU) / 4) * 14, sin((j * TAU) / 4) * 14);
+        }
+        c.stroke();
+      }
+      c.restore();
+    }
     for (const i of [0, 1] as const) {
       const h = o.h[i];
       if (h) {

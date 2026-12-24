@@ -436,6 +436,39 @@ test('音は1つの出来事につき1回。巻き戻しで後から分かった
   }
 });
 
+test('間違いだと困る出来事(wait)は、確かになってから1回だけ。外れた先読みでは鳴らない', () => {
+  // 相方がAを3フレーム続けて押すと「やられた」になる盤面。2フレームで放すことが多いので、「押し続ける」という先読みはよく外れる
+  interface Hold { n: number; hits: number }
+  const sim: Sim<Hold> = {
+    step(w, _a, b, fx) {
+      w.n = b & BTN.A ? w.n + 1 : 0;
+      if (w.n !== 3) return;
+      w.hits++;
+      fx('die', w.hits);
+      fx('tick', w.hits);
+    },
+  };
+  const clock = new Clock();
+  const net = new SimNet(clock, 5, { base: 70, jitter: 30, loss: 0.03 });
+  const heard: string[] = [];
+  const ses = ([0, 1] as const).map((me) => new RollbackSession<Hold>({
+    sim, link: net.ends[me], me, now: () => clock.t, init: () => ({ n: 0, hits: 0 }), delay: 1,
+    wait: (n) => n === 'die', fx: (n) => void (me === 0 && heard.push(n)),
+  }));
+  for (let i = 0; i < 6000; i++) {
+    clock.run(clock.t + FRAME);
+    ses[0].tick(0);
+    const k = i % 40;
+    ses[1].tick(i < 5900 && k < ((i / 40) | 0) % 5 ? BTN.A : 0); // 0〜4フレーム押す
+    assert.ok(ses[0].ahead >= 0 && ses[0].ahead <= MAX_AHEAD);
+  }
+  const hits = ses[0].world.hits;
+  const count = (n: string): number => heard.filter((q) => q === n).length;
+  assert.ok(hits > 40, `本当に起きた回数 ${hits}`);
+  assert.equal(count('die'), hits, '待たせる出来事は、起きた回数だけ');
+  assert.ok(count('tick') > hits, `待たせない出来事は、外れた先読みでも鳴ってしまう(${count('tick')} / ${hits})`);
+  assert.equal(new LocalSession<Hold>({ sim, world: { n: 0, hits: 0 } }).ahead, 0);
+});
 test('盤面の計算が例外を出しても、2台はズレずに続く', () => {
   const bad: Sim<Toy> = {
     step(w, a, b, fx) {

@@ -12,6 +12,8 @@ export interface Pick2 {
   ready: [number, number];
 }
 export interface PickRule {
+  /** 選べる物の数 */
+  n: number;
   /** 方向キーを押したときの、次の番号 */
   move(from: number, p: Pad): number;
   /** 選べる物か(省略=全部選べる) */
@@ -27,6 +29,14 @@ export function stepPick(q: Pick2, pads: Pads, r: PickRule, fx: Fx): number {
   for (const i of [0, 1] as const) {
     const p = pads[i];
     const j = (1 - i) as 0 | 1;
+    // マウスで直接押した: そこへ動かして、決める
+    if (p.pick !== null && p.pick < r.n) {
+      q.at[i] = p.pick;
+      q.ready[i] = !r.ok || r.ok(p.pick) ? 1 : 0;
+      fx(q.ready[i] ? 'ui_ok' : 'ui_error');
+      if (q.ready[i] && !q.ready[j]) q.at[j] = q.at[i];
+      continue;
+    }
     const to = r.move(q.at[i], p);
     if (to !== q.at[i]) {
       q.at[i] = to;

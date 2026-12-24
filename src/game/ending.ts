@@ -139,7 +139,7 @@ function kaeri(w: World, s: EndingScene, pads: Pads, fx: Fx): void {
     s.s = null;
   }
 }
-const pad0 = { held: 0, pressed: 0, released: 0, x: 0, y: 0, emote: 0, aim: null };
+const pad0 = { held: 0, pressed: 0, released: 0, x: 0, y: 0, emote: 0, aim: null, far: null, pick: null };
 const NO_PADS = [pad0, pad0] as unknown as Pads;
 
 /** 命ごいと、すっとぼけ。A を押すたびに次のせりふ */

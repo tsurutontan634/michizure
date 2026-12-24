@@ -2,6 +2,7 @@
 import type { Client } from './client.ts';
 import { registerGallery } from '../levels/gallery.ts';
 import { jumpToSection } from '../plat/step.ts';
+import { leaves } from './siori/all.ts';
 import type { Req } from './world.ts';
 
 export function devtools(cl: Client) {
@@ -22,6 +23,16 @@ export function devtools(cl: Client) {
       const s = cl.session!.world.scene;
       if (s.t === 'stage' && sec > 0) jumpToSection(s.s, sec);
       if (s.t === 'stage') s.k = 200;
+    },
+    /** しおりの page(名前)の mv 番目の見本を、f フレーム目で開く */
+    book(page: string, mv = 0, f = 0, on: 0 | 1 = 1) {
+      if (cl.session?.world.scene.t !== 'hub') cl.startLocal({ t: 'hub' }, 1);
+      const w = cl.session!.world;
+      w.prog.open = 1;
+      const pg = leaves(w).findIndex((l) => l.p.id === page);
+      w.pause = { by: 0, sel: 0, t: 90, on, pg, mv, mt: f };
+      Object.assign(cl.session!, { prev: w });
+      cl.draw(1 / 60, 1);
     },
     /** 入力の列を流し込む。[[ミチ, ヅレ], …] */
     feed(words: [number, number][]) {

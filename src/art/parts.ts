@@ -1891,7 +1891,7 @@ const BITS = [
   [PAL.zure, PAL.zure, PAL.zureL, PAL.zure, PAL.gold, PAL.paperL],
 ] as const;
 
-// やられて弾ける。a=だれか
+// 主役がやられて弾ける。a=だれか。鉢巻きや魂まで飛ぶので、敵や物には使わない('smoke' を使う)
 registerPart('poof', (k, x, y, a) => {
   const who = a === 1 ? 1 : 0;
   const col = HERO[who];

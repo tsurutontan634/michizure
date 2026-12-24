@@ -72,7 +72,7 @@ export function updateCam(cam: Cam, s: PlatState, lv: Level, me: -1 | 0 | 1, pos
   if (mode === 'fix' || Array.isArray(mode)) {
     // 決まった範囲を映したまま動かない
     const r = Array.isArray(mode) ? { x: sec.x + mode[0] * T, y: sec.y + mode[1] * T, w: mode[2] * T, h: mode[3] * T } : sec;
-    z = clamp(Math.min(VIEW_W / r.w, VIEW_H / r.h), 0.45, 1.25);
+    z = clamp(Math.min(VIEW_W / r.w, VIEW_H / r.h), 0.45, Math.max(1.25, sec.zoom));
     fx = r.x + r.w / 2;
     fy = r.y + r.h / 2;
     free = true;

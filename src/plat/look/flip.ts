@@ -862,6 +862,21 @@ registerPart('fl_ai', (k, x, y) => {
     p.size = 0.9;
   }
 });
+/** 相方を乗せて着地した重さで、もう1回入れ替わる。跳んでいないのに床が替わるので、理由を言葉で出す */
+registerPart('fl_dosun', (k, x, y) => {
+  const v = k.view;
+  const p = k.draw((c, q) => {
+    const u = Math.min(1, q.t / 0.1);
+    const s = u < 1 ? 0.5 + u * 0.8 : 1 + 0.3 * Math.max(0, 1 - (q.t - 0.1) / 0.12);
+    const alpha = Math.min(1, (q.life - q.t) / 0.2);
+    c.scale(s, s);
+    text(c, 'どすん!', 0, -12, { size: 25, font: 'head', align: 'center', base: 'middle', color: PAL.goldL, stroke: PAL.ink, strokeW: 5, alpha });
+    text(c, '2人分の重さで、もう1回', 0, 11, { size: 14, align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.ink, strokeW: 4, alpha });
+  }, Math.max(v.x0 + 90, Math.min(v.x1 - 90, x)), Math.max(v.y0 + 70, y - 104), 1.25);
+  p.vy = -14;
+  p.top = true;
+  p.front = true;
+});
 registerPart('fl_mochi', (k, x, y, a = 8) => {
   for (let i = 0; i < a; i++) {
     const p = k.add('blob', i % 3 ? '#fff6e6' : '#ecd9c5', x + k.r(-14, 14), y, k.r(0.35, 0.7));
@@ -916,6 +931,7 @@ registerFxLook('benkei_ok', (f, x, y, a) => {
 registerFxLook('dosun', (f, x, y, a) => {
   f.play('hane_dosun');
   f.emit('dust', x, y, 1);
+  f.emit('fl_dosun', x, y);
   f.squash(a, -12);
   f.shake(6);
 });

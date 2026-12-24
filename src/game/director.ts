@@ -15,7 +15,9 @@ import { stepMini } from './minirun.ts';
 import { stepPick } from './pick.ts';
 import { makeTower, redoFloor, stepTower } from './tower.ts';
 import { NO_TAP, newWorld } from './world.ts';
-import type { Menu, Person, Progress, Req, ResultScene, Scene, World } from './world.ts';
+import { leaves } from './siori/all.ts';
+import type { Leaf } from './siori/all.ts';
+import type { Menu, Pause, Person, Progress, Req, ResultScene, Scene, World } from './world.ts';
 import '../levels/all.ts';
 
 export const WIPE_MID = 22; // のれんが閉まりきるフレーム
@@ -113,12 +115,72 @@ export function pauseItems(w: World): { id: 'go' | 'redo' | 'skip' | 'set' | 'hu
 /** 同じ区画でこの回数やられたら、飛ばせるようになる */
 export const SKIP_AFTER = 6;
 
+/** しおりを直接押したときの番号(pad.pick)。項目は 0 から */
+export const PICK_MOVE = 100;
+export const PICK_PAGE = 200;
+/** 見本を1回見せ終えてから、次へ進むまで */
+const SHOW_REST = 24;
+/** しおりの中の操作。閉じるなら false */
+function stepBook(p: Pause, book: Leaf[], pad: Pad, fx: Fx): boolean {
+  const go = (pg: number, mv: number): void => {
+    fx(pg === p.pg ? 'ui_move' : 'siori_turn');
+    p.pg = pg;
+    p.mv = mv;
+    p.mt = 0;
+  };
+  const n = book[p.pg].moves.length;
+  if (pad.pressed & BTN.UP) go(p.pg, (p.mv + n - 1) % n);
+  else if (pad.pressed & BTN.DOWN) go(p.pg, (p.mv + 1) % n);
+  else if (pad.pressed & BTN.RIGHT && p.pg < book.length - 1) go(p.pg + 1, 0);
+  else if (pad.pressed & BTN.LEFT) {
+    if (p.pg === 0) return false;
+    go(p.pg - 1, 0);
+  } else if (pad.pressed & BTN.A) p.mt = 0;
+  else if (pad.pressed & BTN.B) return false;
+  return true;
+}
+
 function stepPause(w: World, pads: Pads, fx: Fx): void {
   const p = w.pause!;
   const items = pauseItems(w);
   const n = items.length;
+  const book = leaves(w);
+  p.t++;
+  if (book.length) {
+    p.mt++;
+    if (p.t === 13) fx('siori_open'); // 表紙が開き始めるとき(siori/view.ts)
+    const l = book[p.pg];
+    if (p.mt >= Math.round(l.moves[p.mv].m.show.sec * 60) + SHOW_REST) {
+      p.mt = 0;
+      if (!p.on) p.mv = (p.mv + 1) % l.moves.length; // 眺めているだけなら、順に見せる
+    }
+  }
   for (let i = 0; i < 2; i++) {
     const pad = pads[i];
+    if (pad.pick !== null && pad.pick >= PICK_MOVE && book.length) {
+      const pg = pad.pick >= PICK_PAGE ? pad.pick - PICK_PAGE : p.pg;
+      const mv = pad.pick >= PICK_PAGE ? 0 : pad.pick - PICK_MOVE;
+      if (!book[pg]?.moves[mv]) continue;
+      fx(pg === p.pg ? 'ui_move' : 'siori_turn');
+      p.on = 1;
+      p.pg = pg;
+      p.mv = mv;
+      p.mt = 0;
+      continue;
+    }
+    if (p.on && pad.pick === null && !(pad.pressed & BTN.START)) {
+      if (!stepBook(p, book, pad, fx)) {
+        p.on = 0;
+        fx('ui_back');
+      }
+      continue;
+    }
+    if (pad.pressed & BTN.RIGHT && book.length) {
+      p.on = 1;
+      p.mt = 0;
+      fx('ui_move');
+      continue;
+    }
     if (pad.pressed & BTN.UP) {
       p.sel = (p.sel + n - 1) % n;
       fx('ui_move');
@@ -132,7 +194,8 @@ function stepPause(w: World, pads: Pads, fx: Fx): void {
       fx('ui_back');
       return;
     }
-    if (pad.pressed & BTN.A) {
+    if (pad.pick !== null && pad.pick < n) p.sel = pad.pick;
+    if (pad.pressed & BTN.A || (pad.pick !== null && pad.pick < n)) {
       fx('ui_ok');
       const id = items[p.sel].id;
       if (id === 'set') {
@@ -261,7 +324,7 @@ function stepResult(w: World, pads: Pads, fx: Fx): void {
   }
   const items = RESULT_ITEMS[s.kind];
   const n = s.kind === 'tower' ? 2 : items.length;
-  const sel = stepPick(s, pads, { move: (q, p) => (q + (p.pressed & (BTN.DOWN | BTN.RIGHT) ? 1 : 0) - (p.pressed & (BTN.UP | BTN.LEFT) ? 1 : 0) + n) % n }, fx);
+  const sel = stepPick(s, pads, { n, move: (q, p) => (q + (p.pressed & (BTN.DOWN | BTN.RIGHT) ? 1 : 0) - (p.pressed & (BTN.UP | BTN.LEFT) ? 1 : 0) + n) % n }, fx);
   if (sel < 0 || w.wipe) return;
   if (s.kind === 'stage') {
     if (sel === 1) go(w, { t: 'stage', id: s.id });
@@ -302,7 +365,7 @@ function stepCall(w: World, pads: Pads, fx: Fx): void {
   else if (t >= CALL_END) w.call = null;
 }
 
-const FROZEN: Pads = [0, 1].map(() => ({ held: 0, pressed: 0, released: 0, x: 0, y: 0, emote: 0, aim: null }) as Pad) as unknown as Pads;
+const FROZEN: Pads = [0, 1].map(() => ({ held: 0, pressed: 0, released: 0, x: 0, y: 0, emote: 0, aim: null, far: null, pick: null }) as Pad) as unknown as Pads;
 
 export const director: Sim<World> = {
   step(w, in0, in1, fx) {
@@ -324,7 +387,7 @@ export const director: Sim<World> = {
       return;
     }
     if (canPause(w) && !w.wipe && (pads[0].pressed | pads[1].pressed) & BTN.START) {
-      w.pause = { by: pads[0].pressed & BTN.START ? 0 : 1, sel: 0 };
+      w.pause = { by: pads[0].pressed & BTN.START ? 0 : 1, sel: 0, t: 0, on: 0, pg: 0, mv: 0, mt: 0 };
       fx('ui_ok');
       return;
     }

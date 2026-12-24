@@ -1,5 +1,5 @@
 // 画面に出すキーの名前。使っている機器・割り当ての変更・1台で2人のときで変わる。
-import { KEYS_ONE, KEYS_P0, KEYS_P1, keyName } from './input.ts';
+import { KEYS_ONE, KEYS_P0, KEYS_P1, keyName, keysFor } from './input.ts';
 import type { Action, KeyMap } from './input.ts';
 
 const ID = {
@@ -7,14 +7,16 @@ const ID = {
 } as const satisfies Record<string, Action>;
 export type KeyId = keyof typeof ID;
 export type Labels = Record<KeyId, string>;
-export type Kind = 'key' | 'pad';
+export type Kind = 'key' | 'pad' | 'mouse';
+/** マウスのボタン(keycap が絵で描く) */
+export const CLICK = { L: '左クリック', R: '右クリック' } as const;
 
 const IDS = Object.keys(ID) as KeyId[];
 const PAD: Labels = { A: 'Ⓐ', B: 'Ⓧ', C: 'Ⓨ', UP: '↑', DOWN: '↓', LEFT: '←', RIGHT: '→', START: 'START', CALL: 'LB', E1: 'SELECT', E2: 'L3', E3: 'R3', E4: '' };
 const names = (map: KeyMap, custom?: Record<string, string[]>): Labels => {
   const o = {} as Labels;
   for (const k of IDS) {
-    const code = (custom?.[ID[k]] ?? map[ID[k]])[0];
+    const code = keysFor(map, custom, ID[k])[0];
     o[k] = code ? keyName(code) : '';
   }
   return o;
@@ -28,15 +30,38 @@ export const each: [Labels, Labels] = [labels, labels];
 /** 1台で2人のときの、キーボードでの名前 [ミチ, ヅレ] */
 export const pairNames = (): [Labels, Labels] => [names(KEYS_P0), names(KEYS_P1)];
 
+/** キーとマウスのどちらを使うか、まだ分からない人への案内に、キーと並べて出すマウスのボタン。決まっていれば空 */
+export const also: Partial<Record<KeyId, string>> = {};
+export function offerMouse(on: boolean): void {
+  if (on) Object.assign(also, { B: CLICK.R, C: CLICK.L });
+  else delete also.B, delete also.C;
+}
+
+const plain: [string, string] = [labels.C, labels.C];
+/**
+ * 縁の力の、マウスではない方のキーの名前。
+ * キーの C とクリックで働きが違う所(穴の縁: キーだけなら相方の足もとへ自動で撃つ)に使う。i を省くと、1台で2人のとき2人分
+ */
+export const keyC = (i?: number): string => (i === 0 || i === 1 ? plain[i] : plain[0] === plain[1] ? plain[0] : `${plain[0]}|${plain[1]}`);
+
 /** 毎フレーム呼ぶ。kinds は、1台で2人なら2人分の [機器, 機器]、そうでなければ自分の1つだけ */
 export function useLabels(kinds: readonly Kind[], custom?: Record<string, string[]>): void {
+  const of = (kind: Kind, map: KeyMap, cus?: Record<string, string[]>): Labels => {
+    if (kind === 'pad') return PAD;
+    const n = names(map, cus);
+    return kind === 'mouse' ? { ...n, B: CLICK.R, C: CLICK.L } : n;
+  };
+  const c = (kind: Kind, map: KeyMap, cus?: Record<string, string[]>): string => (kind === 'pad' ? PAD.C : names(map, cus).C);
   if (kinds.length < 2) {
-    Object.assign(labels, kinds[0] === 'pad' ? PAD : names(KEYS_ONE, custom));
+    plain[0] = plain[1] = c(kinds[0], KEYS_ONE, custom);
+    Object.assign(labels, of(kinds[0], KEYS_ONE, custom));
     each[0] = each[1] = labels;
     return;
   }
-  each[0] = kinds[0] === 'pad' ? PAD : names(KEYS_P0);
-  each[1] = kinds[1] === 'pad' ? PAD : names(KEYS_P1);
+  plain[0] = c(kinds[0], KEYS_P0);
+  plain[1] = c(kinds[1], KEYS_P1);
+  each[0] = of(kinds[0], KEYS_P0);
+  each[1] = of(kinds[1], KEYS_P1);
   for (const k of IDS) {
     const [a, b] = [each[0][k], each[1][k]];
     labels[k] = a && b && a !== b ? `${a}|${b}` : a || b;

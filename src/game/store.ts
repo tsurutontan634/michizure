@@ -35,7 +35,7 @@ export function load(): Saved {
     prog: x ? cleanProgress(x.prog) : newProgress(),
     set: { music: f(v.music, s.music), sfx: f(v.sfx, s.sfx), shake: f(v.shake, s.shake), keys: v.keys && typeof v.keys === 'object' ? v.keys : {} },
     pass: Array.isArray(x?.pass) ? x.pass.filter((n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 16).slice(0, 4) : [],
-    known: Array.isArray(x?.known) ? x.known.filter((s: unknown) => typeof s === 'string' && s.length < 12).slice(0, 60) : [],
+    known: Array.isArray(x?.known) ? x.known.filter((s: unknown) => typeof s === 'string' && s.length < 24).slice(0, 300) : [],
   };
 }
 export function save(d: Saved): void {

@@ -690,7 +690,7 @@ registerEntLook('asahi', (c, e, _d, k, layer) => {
     }
     c.fillStyle = '#fff6d8';
     c.beginPath();
-    c.arc(cx, y, 96 * u + Math.sin(t * 3) * 3, 0, TAU);
+    c.arc(cx, y, Math.max(0, (96 + Math.sin(t * 3) * 3) * u), 0, TAU); // 出始めに半径が負にならないように
     c.fill();
     c.fillStyle = '#ffd98a';
     c.beginPath();

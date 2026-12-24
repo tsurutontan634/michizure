@@ -279,6 +279,9 @@ registerRuleLook('mag', {
       box[3] = Math.max(box[3], y);
     };
     for (const i of [0, 1] as const) if (!s.h[i].gone) add(...mid(k, i));
+    // 上にある運転席(籠・左右の札)。近くにいて、まだだれも乗っていない間は、それも入れる
+    for (const e of s.e)
+      if ((e.t === 'magcart' || (e.t === 'magfuda' && k.lv.ents[e.d]?.kind === 'arrow')) && e.sec === s.sec && [0, 1].every((i) => Math.abs(s.h[i as 0 | 1].x - e.x) < 12 * T && s.h[i as 0 | 1].y > e.y + 3 * T)) add(e.x + e.w / 2, e.y - 6);
     for (const e of s.e) if (e.t === 'maghook' && e.sec === s.sec && ['drive', 'cross'].includes(k.lv.ents[e.d]?.mode)) add(e.x + 16, e.y + 16);
     t.x = (box[0] + box[2]) / 2;
     t.y = (box[1] + box[3]) / 2;

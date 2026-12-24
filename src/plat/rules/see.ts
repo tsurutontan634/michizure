@@ -24,7 +24,8 @@
 //
 // ■ C = 指さし(声を補うだけの力)
 //   短押し(8f以下): 足もとに「しるし」。長押し: 腕が 10px/f で伸び、離した所にしるし(最大10タイル)。
-//   方向キーで自由に、マウスとスティックは狙いへまっすぐ。伸ばしている間、地上では足が止まる。
+//   方向キーで自由に、スティックは狙いへまっすぐ。伸ばしている間、地上では足が止まる。
+//   マウスなら、押した所(画面の幅くらいまで)へそのまま、しるしが付く。押している間は指がついてきて、足も止まらない。
 //   しるしは両方の画面に150f。自分に見えている動く物(e.pt=1 の部品)の24px以内なら、その物に貼りつく。
 //   指は3本、480fに1本戻る。0本で押すと「つき指」(60f 回復しない)。
 //
@@ -46,6 +47,7 @@ export const FINGER_BACK = 480;
 export const FINGER_JAM = 60;
 export const FINGER_SPD = 10;
 export const FINGER_MAX = 10 * T;
+export const MOUSE_MAX = 26 * T;
 export const TAP = 8;
 export const MARK_LIFE = 150;
 const MARK_KEEP = -30; // うそつき指を数えるため、消えた後も少し覚えておく
@@ -62,6 +64,7 @@ export interface Finger {
   t: number; // 押しているフレーム(-1=押していない)
   dx: number; // 体の中心から指先まで
   dy: number;
+  ms: 0 | 1; // マウスで指している
 }
 export interface Mark {
   x: number;
@@ -98,7 +101,7 @@ export interface SeeState {
   /** 2人の位置が左右対称でない、の続いたフレーム(opt.sym) */
   sym: number;
 }
-const finger = (): Finger => ({ n: FINGERS, rc: 0, jam: 0, t: -1, dx: 0, dy: 0 });
+const finger = (): Finger => ({ n: FINGERS, rc: 0, jam: 0, t: -1, dx: 0, dy: 0, ms: 0 });
 const extra = () => ({ dir: [0, 0] as [number, number], bp: [0, 0] as [number, number], bc: [0, 0] as [number, number], geta: -1 as const, getaWas: -1 as const, ride: [-1, -1] as [number, number], sym: 0 });
 const NONE = (): SeeState['keep'] => [{ raw: 0, out: 0, t: 0 }, { raw: 0, out: 0, t: 0 }];
 
@@ -247,6 +250,20 @@ function point(i: 0 | 1, p: Pad, k: Ctx): Pad {
   }
   const cx = h.x + h.w / 2;
   const cy = h.y + h.h * 0.55;
+  /** マウスの指す所へ、指先を置く */
+  const follow = (): boolean => {
+    if (p.aim === null || p.far === null) return false;
+    // 狙いの元は、肩の高さ(client.ts の aim と同じ所)
+    q.dx = dcos(p.aim) * p.far;
+    q.dy = h.h * -0.15 + dsin(p.aim) * p.far;
+    const l = len(q.dx, q.dy);
+    if (l > MOUSE_MAX) {
+      q.dx *= MOUSE_MAX / l;
+      q.dy *= MOUSE_MAX / l;
+    }
+    if (Math.abs(q.dx) > 8) h.face = q.dx > 0 ? 1 : -1;
+    return true;
+  };
   if (p.pressed & BTN.C) {
     if (q.n <= 0) {
       q.jam = FINGER_JAM;
@@ -258,11 +275,13 @@ function point(i: 0 | 1, p: Pad, k: Ctx): Pad {
       q.t = 0;
       q.dx = h.face * 22;
       q.dy = 0;
+      q.ms = follow() ? 1 : 0;
     }
   } else if (q.t >= 0) {
     if (p.held & BTN.C) {
       q.t++;
-      if (q.t > TAP) {
+      if (q.ms) follow();
+      else if (q.t > TAP) {
         if (q.t === TAP + 1) k.fx('see_reach', cx, cy, i);
         if (p.aim !== null) {
           const l = Math.min(FINGER_MAX, 22 + (q.t - TAP) * FINGER_SPD);
@@ -280,7 +299,8 @@ function point(i: 0 | 1, p: Pad, k: Ctx): Pad {
         }
       }
     } else {
-      const far = q.t > TAP;
+      if (q.ms) follow();
+      const far = q.t > TAP || q.ms > 0;
       const m: Mark = { x: far ? cx + q.dx : cx, y: far ? cy + q.dy : h.g === 1 ? h.y + h.h : h.y, tm: MARK_LIFE, i, id: -1 };
       if (far) stick(k, m);
       seeOf(s).m.push(m);
@@ -292,7 +312,7 @@ function point(i: 0 | 1, p: Pad, k: Ctx): Pad {
       k.fx('see_mark', m.x, m.y, i, far ? 1 : 0);
     }
   }
-  if (q.t > TAP && h.on) return { ...p, x: 0, y: 0, held: p.held & ~(BTN.LEFT | BTN.RIGHT | BTN.UP | BTN.DOWN), pressed: p.pressed & ~(BTN.LEFT | BTN.RIGHT | BTN.UP | BTN.DOWN) };
+  if (q.t > TAP && h.on && !q.ms) return { ...p, x: 0, y: 0, held: p.held & ~(BTN.LEFT | BTN.RIGHT | BTN.UP | BTN.DOWN), pressed: p.pressed & ~(BTN.LEFT | BTN.RIGHT | BTN.UP | BTN.DOWN) };
   return p;
 }
 /** 自分に見えている動く物のそばなら、しるしを貼りつける */
@@ -393,7 +413,9 @@ registerRule('see', {
       if (dir !== pad.x || (mr && pad.aim !== null)) {
         const LR = BTN.LEFT | BTN.RIGHT;
         const f = (v: number) => (dir === pad.x ? v : (v & ~LR) | (v & BTN.LEFT ? BTN.RIGHT : 0) | (v & BTN.RIGHT ? BTN.LEFT : 0));
-        p = { ...pad, x: dir as Pad['x'], held: f(pad.held), pressed: f(pad.pressed), released: f(pad.released), aim: pad.aim === null || !mr ? pad.aim : 3.141592653589793 - pad.aim };
+        // マウスの狙い(far がある)は、画面の鏡写しを戻した後の向きで届くので、そのまま使う
+        const turn = mr && pad.aim !== null && pad.far === null;
+        p = { ...pad, x: dir as Pad['x'], held: f(pad.held), pressed: f(pad.pressed), released: f(pad.released), aim: turn ? 3.141592653589793 - pad.aim! : pad.aim };
       }
     }
     if (i === 1 && x.mir >= 0) {

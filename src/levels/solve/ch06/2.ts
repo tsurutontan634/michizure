@@ -114,7 +114,7 @@ export const SOLVE: SecSolve[] = [
       yield* oseM(b);
     },
     *z(b) {
-      yield* hop(b, [[5.2, 8], [12.2, 15], [15, 18.9], [18.9, 21.6], [26.2, 29], [29, 33]]);
+      yield* hop(b, [[5.2, 8], [12.2, 15], [15, 18.9], [18.9, 21.6], [22.3, 25.4], [26.2, 29], [29, 33]]);
       const at = n(b);
       yield* b.until(() => n(b) > at && down(b) && b.s.x.sky.cd === 0, '', 900, 'osu');
       yield* b.waitMate((q) => q.mate.on !== 0 && Math.abs(q.mateCol - 35.5) > 1.2);

@@ -79,6 +79,7 @@ function stepMenu(w: World, s: HubScene, m: Menu, pads: Pads, fx: Fx): void {
   const cols = m.kind === 'fair' ? 4 : 1;
   if (m.k <= 6) return;
   const n0 = stepPick(m, pads, {
+    n,
     move: (from, p) => {
       const d = p.pressed & BTN.UP ? -cols : p.pressed & BTN.DOWN ? cols : cols > 1 ? (p.pressed & BTN.RIGHT ? 1 : 0) - (p.pressed & BTN.LEFT ? 1 : 0) : 0;
       if (!d || n < 2) return from;
@@ -103,7 +104,8 @@ function stepCloset(w: World, s: HubScene, m: Menu, pads: Pads, fx: Fx): void {
   for (let i = 0; i < 2; i++) {
     const p = pads[i];
     const me = w.who[(i ^ w.swap) as 0 | 1];
-    const d = (p.pressed & BTN.RIGHT ? 1 : 0) - (p.pressed & BTN.LEFT ? 1 : 0);
+    // pick はマウスで押した所。0=← 1=→ 2=これにする 3=役を入れ替える
+    const d = (p.pressed & BTN.RIGHT || p.pick === 1 ? 1 : 0) - (p.pressed & BTN.LEFT || p.pick === 0 ? 1 : 0);
     if (d && !m.ready[i]) {
       let q = me.look.hat;
       for (let k = 0; k < HATS.length; k++) {
@@ -113,14 +115,15 @@ function stepCloset(w: World, s: HubScene, m: Menu, pads: Pads, fx: Fx): void {
       me.look.hat = q;
       fx('ui_move');
     }
-    if (p.pressed & BTN.C) {
+    if (p.pressed & BTN.C || p.pick === 3) {
       // 役の入れ替え(ミチとヅレを交代する)
       w.swap = w.swap ? 0 : 1;
+      w.p = [w.p[1], w.p[0]]; // 入力の欄も入れ替わる。直前の入力も移さないと、押している間ずっと「いま押した」になる
       m.ready = [0, 0];
       fx('swap');
       return;
     }
-    if (p.pressed & BTN.A && m.k > 6) {
+    if ((p.pressed & BTN.A || p.pick === 2) && m.k > 6) {
       m.ready[i] ^= 1;
       fx('ui_ok');
     }

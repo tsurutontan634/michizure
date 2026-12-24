@@ -23,6 +23,9 @@ export interface LookCtx {
   /** 世界座標 → 画面座標(960x540)。鏡写しも含む */
   sx(x: number): number;
   sy(y: number): number;
+  /** 画面座標 → 世界座標 */
+  wx(x: number): number;
+  wy(y: number): number;
   /** この画面が左右反対か */
   mir: boolean;
 }

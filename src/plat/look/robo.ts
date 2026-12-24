@@ -2,7 +2,7 @@
 // ロボの体は robo-body.ts、部品は robo-ents.ts と robo-foe.ts、ボスは robo-boss.ts、音と粒は robo-fx.ts
 import { PAL, fade } from '../../art/ink.ts';
 import { ON, TAU, abs, clamp, cos, glowAt, putAt, rr, sin, twinkle } from '../../art/props/kit.ts';
-import { bubble, hint, keycap, panel, text, textWidth } from '../../art/ui.ts';
+import { bubble, hint, keyWidth, keycap, panel, text, textWidth } from '../../art/ui.ts';
 import type { HintItem } from '../../art/ui.ts';
 import { keyOf } from '../../game/labels.ts';
 import { T } from '../consts.ts';
@@ -303,12 +303,13 @@ function bubbles(c: C2D, k: LookCtx, r: Robo): void {
   }
   // 前の壁・敵・よろいの色が、いまの腕と違う。Cで代われることを、頭の上で教える
   if (r.mode === 'walk' && r.call.t === 0 && r.swT === 0 && r.swCd === 0 && r.held < 0 && needSwap(k, r)) {
-    const w = textWidth(c, 'で交代', { size: 18, font: 'head' }) + 44;
+    const kw = keyWidth(c, keyOf('C'), 24);
+    const w = textWidth(c, 'で交代', { size: 18, font: 'head' }) + 20 + kw;
     const cx = Math.max(80, k.sx(x) - 84);
     const cy = k.sy(y - 150) - 40 - abs(sin(k.time * 5)) * 5;
     panel(c, cx - w / 2, cy - 17, w, 34, { kind: 'paper', r: 10, alpha: 0.94 });
-    keycap(c, keyOf('C'), cx - w / 2 + 21, cy, { size: 24, align: 'center', hot: true });
-    text(c, 'で交代', cx - w / 2 + 38, cy, { size: 18, base: 'middle', color: PAL.ink, font: 'head' });
+    keycap(c, keyOf('C'), cx - w / 2 + 9, cy, { size: 24, hot: true });
+    text(c, 'で交代', cx - w / 2 + 14 + kw, cy, { size: 18, base: 'middle', color: PAL.ink, font: 'head' });
   }
   if (r.swT > 0) text(c, 'こうたい!', k.sx(x), k.sy(y - 176), { size: 34, align: 'center', base: 'middle', color: PAL.goldL, stroke: PAL.ink, strokeW: 5, font: 'head' });
 }

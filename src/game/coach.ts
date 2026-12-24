@@ -9,10 +9,12 @@ import { PAL, fade } from '../art/ink.ts';
 import { hint, keyWidth, keycap, panel, text, textWidth } from '../art/ui.ts';
 import type { HintItem } from '../art/ui.ts';
 import type { LookCtx } from '../plat/look.ts';
-import type { Ent } from '../plat/state.ts';
+import type { Rules } from '../plat/level.ts';
+import type { Ent, PlatState } from '../plat/state.ts';
 import { chapterOf, stagesOf } from './chapters.ts';
-import { each } from './labels.ts';
+import { also, each, labels } from './labels.ts';
 import type { KeyId, Labels } from './labels.ts';
+import { leaves } from './siori/all.ts';
 import type { World } from './world.ts';
 
 type Who = 0 | 1;
@@ -59,13 +61,31 @@ const LESSONS: Record<string, readonly Lesson[]> = {
 };
 /** 1章からは、その章の力を1つずつ。頭の上の案内を自前で持つ章(区画の opt.teach)には出さない */
 const auto = new Map<number, readonly Lesson[]>();
-function lessonsOf(id: string, ch: number, sec: number): readonly Lesson[] {
+function lessonsOf(id: string, ch: number, sec: number, rules: Rules): readonly Lesson[] {
+  if (rules.moji) return remind(`${id}/${sec}`, rules);
   if (ch < 1 || ch > 9) return LESSONS[`${id}/${sec}`] ?? [];
   let l = auto.get(ch);
   if (!l) {
     const own = stagesOf(ch).some((d) => d.sections.some((s) => s.opt?.teach));
-    l = own ? [] : chapterOf(ch).ability.map(([key, say]) => ({ id: `${ch}${key}`, keys: [key as KeyId], say, done: (q: Look) => (q.held & BIT[key as KeyId]) !== 0 }));
+    l = own ? [] : chapterOf(ch).ability.map(([key, say]) => ({
+      id: `${ch}${key}`, keys: [key as KeyId], say,
+      when: (q: Look) => key !== 'C' || powers(q.k.s.rules).some(([p]) => p === 'C'), // まだ使えない所では出さない
+      done: (q: Look) => (q.held & BIT[key as KeyId]) !== 0,
+    }));
     auto.set(ch, l);
+  }
+  return l;
+}
+
+/** 終章は、部屋ごとに昔の縁が戻ってくる。覚えたはずのキーも、その部屋で1回押すまでは出しておく */
+const back = new Map<string, readonly Lesson[]>();
+function remind(at: string, rules: Rules): readonly Lesson[] {
+  let l = back.get(at);
+  if (!l) {
+    // 跳ねだけの部屋は跳ぶこと自体が力。凧の部屋は走るだけなので出さない
+    const only = rules.flip && !rules.rope ? 'A' : 'BC';
+    l = (rules.tako ? [] : powers(rules)).filter(([key]) => only.includes(key)).map(([key, say]) => ({ id: at + key, keys: [key as KeyId], say, done: (q: Look) => (q.held & BIT[key as KeyId]) !== 0 }));
+    back.set(at, l);
   }
   return l;
 }
@@ -85,6 +105,10 @@ export class Coach {
   private at: [Slot, Slot] = [slot(), slot()];
   private bar = 0;
   private box: Box | null = null;
+  /** しおりの知らせ。say=出している言葉 t=出してからの秒数 */
+  private tag = { say: '', t: 0 };
+  /** 最後にしおりを開いた「ステージ/区画」。同じ所で、もう一度は勧めない */
+  private read = '';
   /** known は端末に残っている、もう覚えたこと。省略すると1台で2人(2人が別々に覚え、端末には残さない) */
   constructor(known?: Iterable<string>, learn: (id: string) => void = () => {}) {
     const mine = new Set(known);
@@ -95,20 +119,80 @@ export class Coach {
   reset(): void {
     this.at = [slot(), slot()];
     this.bar = 0;
+    this.tag = { say: '', t: 0 };
+  }
+
+  /**
+   * しおりがあることを、そっと知らせる。新しい縁に初めて入ったときと、同じ所で3回やられるたびに、右下に小さく。
+   * ready は、題の札やほかの一言が出ていないとき true
+   */
+  private nudge(v: View, w: World, s: PlatState, ready: boolean): void {
+    const here = `${s.id}/${s.sec}`;
+    if (w.pause) {
+      // 開いたページは、もう知っている
+      this.read = here;
+      this.tag.say = '';
+      for (const l of leaves(w)) if (l.p.ch > 0 && !this.known[0].has('siori:' + l.p.id)) this.master0('siori:' + l.p.id);
+      return;
+    }
+    const q = this.tag;
+    if (!q.say) {
+      if (!ready || s.dead || s.over || s.clearT) return;
+      const p = leaves(w)[0]?.p;
+      if (!p) return;
+      if (p.ch > 0 && !this.known[0].has('siori:' + p.id)) {
+        q.say = `しおりに『${p.name}』が増えた`;
+        this.master0('siori:' + p.id);
+      } else if (s.fails >= 3 && s.fails % 3 === 0 && s.rt > 30 && s.rt < 90 && this.read !== here) q.say = 'しおりで、できる動きを見返せる';
+      q.t = 0;
+      if (!q.say) return;
+    }
+    q.t += v.dt;
+    const a = smooth(clamp(q.t / 0.3, 0, 1)) * smooth(clamp((6 - q.t) / 0.5, 0, 1));
+    if (q.t > 6) q.say = '';
+    if (a <= 0 || !q.say) return;
+    const c = v.c;
+    const key = each[v.me === 1 ? 1 : 0].START || labels.START;
+    const kw = keyWidth(c, key, 24);
+    const wide = kw + textWidth(c, q.say, { size: 15 }) + 60;
+    const x = VIEW_W - wide - 14 + (1 - a) * 20;
+    // キーの一覧や、その縁の札(体の縁の「足」「腕」、荷の縁のうちわ)が下に出ていれば、その上へ
+    const y = VIEW_H - 30 - Math.max(42 * smooth(this.bar), s.rules.robo ? 52 : s.rules.ni ? 62 : 0);
+    c.save();
+    c.globalAlpha = a * 0.94;
+    panel(c, x, y - 17, wide, 34, { kind: 'dark', r: 11 });
+    // しおりの形
+    c.fillStyle = PAL.michi;
+    c.beginPath();
+    c.moveTo(x + 14, y - 21);
+    c.lineTo(x + 28, y - 21);
+    c.lineTo(x + 28, y + 9);
+    c.lineTo(x + 21, y + 3);
+    c.lineTo(x + 14, y + 9);
+    c.fill();
+    keycap(c, key, x + 36, y, { size: 24 });
+    text(c, q.say, x + 44 + kw, y, { size: 15, base: 'middle', color: PAL.paperL });
+    c.restore();
+  }
+  private master0(id: string): void {
+    this.known[0].add(id);
+    this.learn(id);
   }
 
   /** low: 画面の下に、ほかの一言が出ている */
   draw(v: View, w: World, k: LookCtx, id: string, ch: number, end: boolean, low: boolean): void {
     const { s } = k;
     const quiet = end || !!s.dead || !!w.pause || !!w.wipe;
+    if (!end) this.nudge(v, w, s, !w.wipe && !low && s.t > 200);
     const who: Who[] = v.me < 0 ? [0, 1] : [v.me as Who];
     this.box = null;
     for (const i of who) {
       const q = this.at[i];
       q.still = w.p[i] || quiet || w.call ? 0 : q.still + v.dt;
-      if (!s.rules.robo) this.lesson(v, { k, i, held: w.p[i], call: !!w.call }, q, lessonsOf(id, ch, s.sec), quiet);
+      if (!s.rules.robo) this.lesson(v, { k, i, held: w.p[i], call: !!w.call }, q, lessonsOf(id, ch, s.sec, s.rules), quiet);
     }
-    const on = !low && who.every((i) => this.at[i].still > STILL && !this.at[i].l);
+    // 体の縁では、足と腕のキーがいつも下に出ている
+    const on = !low && !s.rules.robo && who.every((i) => this.at[i].still > STILL && !this.at[i].l);
     this.bar = clamp(this.bar + (on ? v.dt : -v.dt * 2) * 3, 0, 1);
     if (this.bar > 0) keyBar(v, w, VIEW_H - 40, smooth(this.bar), true);
   }
@@ -156,7 +240,7 @@ export class Coach {
     const size = 27;
     const gap = 5;
     let kw = 0;
-    for (const id of keys) kw += keyWidth(c, names[id], size) + gap;
+    for (const id of keys) kw += keyWidth(c, names[id], size) + gap + (also[id] ? keyWidth(c, also[id]!, size) + gap * 3 : 0);
     const wide = kw + 5 + textWidth(c, l.say, { size: 17, weight: 800 }) + 34;
     const z = k.cam.z;
     const x = clamp(k.sx(k.at[i].x + h.w / 2), wide / 2 + 10, VIEW_W - wide / 2 - 10);
@@ -187,7 +271,12 @@ export class Coach {
     const beat = Math.max(0, Math.sin(v.time * 5)) ** 2;
     for (const id of keys) {
       const down = (q.held & BIT[id]) !== 0;
-      at += keycap(c, names[id], at, -1, { size, hot: true, press: down || o.ok >= 0 ? 1 : keys.length > 1 ? 0 : beat * 0.7 }) + gap;
+      const opt = { size, hot: true, press: down || o.ok >= 0 ? 1 : keys.length > 1 ? 0 : beat * 0.7 };
+      at += keycap(c, names[id], at, -1, opt) + gap;
+      if (also[id]) {
+        text(c, '/', at, 0, { size: 15, weight: 800, base: 'middle', color: fade(PAL.paperL, 0.7) });
+        at += keycap(c, also[id]!, at + gap * 2, -1, opt) + gap * 3;
+      }
     }
     text(c, l.say, at + 5, 0, { size: 17, weight: 800, base: 'middle', color: col });
     c.restore();
@@ -195,12 +284,18 @@ export class Coach {
 }
 
 /** 効いている縁 → その章 */
-const RULE_CH: Record<string, number> = { flip: 1, rope: 2, see: 3, size: 4, mag: 5, sky: 6, bomb: 7, portal: 8, robo: 9 };
+const RULE_CH: Record<string, number> = { flip: 1, rope: 2, see: 3, size: 4, mag: 5, sky: 6, ni: 7, portal: 8, robo: 9 };
+/** いま使えるキーと働き。縁を重ねた部屋では、C が効くのは main の縁だけ */
+function powers(rules: Rules): [string, string][] {
+  const q = rules as Record<string, any>;
+  const off = (r: string): boolean => (q.main !== undefined && q.main !== r) || q[r].clap === false || (r === 'sky' && q[r].c === 0);
+  return Object.keys(RULE_CH).flatMap((r) => (q[r] ? chapterOf(RULE_CH[r]).ability.filter(([key]) => key !== 'C' || !off(r)) : []));
+}
 /** その場面で使うキー */
 function barItems(w: World | null, n: Labels): HintItem[] {
   const sc = w?.scene;
   const rules = sc?.t === 'stage' || sc?.t === 'tower' ? sc.s.rules : {};
-  const power = Object.keys(RULE_CH).flatMap((r) => (rules[r] ? chapterOf(RULE_CH[r]).ability : []));
+  const power = powers(rules);
   const of = (key: string): string | undefined => power.find((q) => q[0] === key)?.[1];
   const out: HintItem[] = [[[n.LEFT, n.RIGHT], '歩く'], [n.A, '跳ぶ'], [n.B, of('B') ?? 'つかむ・投げる']];
   const c = of('C') ?? (sc ? '' : '縁の力');

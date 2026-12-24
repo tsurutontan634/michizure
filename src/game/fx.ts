@@ -5,6 +5,7 @@ import type { View } from '../core/types.ts';
 import { miniOf } from '../mini/index.ts';
 import { getLevel } from '../plat/level.ts';
 import { FX_LOOK } from '../plat/look.ts';
+import type { PlatState } from '../plat/state.ts';
 import type { GameView } from './draw.ts';
 import type { World } from './world.ts';
 
@@ -12,9 +13,9 @@ const VOICE = ['', 'voice_yay', 'voice_sorry', 'voice_hey', 'voice_wow'];
 /** 音の大きさの調整(省略は1) */
 const VOL: Record<string, number> = { land: 0.5, step: 0.4, tick: 0.6, headstep: 0.8, rope_creak: 0.5, crumble: 0.7, arrow: 0.5, arrow_hit: 0.35, laser: 0.5, voice_musubi: 0.55, ui_move: 0.6 };
 
-export function handleFx(v: View, gv: GameView, w: World, name: string, x = 0, y = 0, a = 0, b = 0): void {
+/** mute: 音を出さない(しおりの見本) */
+export function handleFx(v: View, gv: Pick<GameView, 'plat'>, s: World['scene'] | { t: 'stage'; s: PlatState }, name: string, x = 0, y = 0, a = 0, b = 0, mute = false): void {
   const p = v.parts;
-  const s = w.scene;
   if (s.t === 'mini' && s.phase === 'play') {
     const m = miniOf(s.id)?.mode;
     if (m?.onFx) {
@@ -27,7 +28,7 @@ export function handleFx(v: View, gv: GameView, w: World, name: string, x = 0, y
   const pan = world && (x || y) ? gv.plat.pan(x) : 0;
   const far = world && (x || y) ? gv.plat.far(x, y) : 0;
   const play = (n: string, vol = 1, rate?: number) => {
-    if (far < 1) audio.sfx(n, { vol: vol * (VOL[n] ?? 1) * (1 - far * 0.85), pan: Math.max(-0.8, Math.min(0.8, pan * 0.7)), ...(rate ? { rate } : {}) });
+    if (far < 1 && !mute) audio.sfx(n, { vol: vol * (VOL[n] ?? 1) * (1 - far * 0.85), pan: Math.max(-0.8, Math.min(0.8, pan * 0.7)), ...(rate ? { rate } : {}) });
   };
   const own = FX_LOOK[name];
   if (own && plat) {
@@ -242,6 +243,10 @@ export function handleFx(v: View, gv: GameView, w: World, name: string, x = 0, y
       play('bonk');
       p.emit('star', x, y);
       if (a < 2) gv.plat.squash(a, -6);
+      return;
+    case 'siori_open':
+    case 'siori_turn':
+      play(name);
       return;
     default:
       if (name in SFX) play(name);

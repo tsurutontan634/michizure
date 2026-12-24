@@ -13,10 +13,10 @@ import { randomCode } from '../net/room.ts';
 import type { Room } from '../net/room.ts';
 import type { Client } from './client.ts';
 import { keyBar } from './coach.ts';
-import { labels, pairNames } from './labels.ts';
+import { CLICK, labels, pairNames } from './labels.ts';
 import type { KeyId } from './labels.ts';
 import { Page, ask, copyText } from './front.ts';
-import { ACTIONS, KEYS_ONE, keyName } from './input.ts';
+import { ACTIONS, KEYS_ONE, keyName, keysFor } from './input.ts';
 import type { Action } from './input.ts';
 
 type C2D = CanvasRenderingContext2D;
@@ -283,10 +283,15 @@ export class LocalPage extends Page {
     for (const i of [0, 1] as const) {
       const x = i ? 660 : 300;
       drawHero(c, { who: i, x: i ? 806 : 156, y: 200, face: i ? -1 : 1, scale: 2.2, act: 'idle', t: v.time, vx: 0, vy: 0, outfit: v.looks[i] });
-      rows.forEach(([, ks], k) => ks.forEach((q, n) => keycap(c, name[i][q], x + (n - (ks.length - 1) / 2) * 36, 154 + k * 41, { align: 'center', size: 29 })));
+      rows.forEach(([, ks], k) => {
+        const caps = ks.map((q) => name[i][q]);
+        if (i === 0 && ks[0] === 'B') caps.push(CLICK.R); // マウスは、ミチの人の物
+        if (i === 0 && ks[0] === 'C') caps.push(CLICK.L);
+        caps.forEach((q, n) => keycap(c, q, x + (n - (caps.length - 1) / 2) * 36, 154 + k * 41, { align: 'center', size: 29 }));
+      });
     }
     rows.forEach(([n], k) => text(c, n, VIEW_W / 2, 154 + k * 41, { size: 18, align: 'center', base: 'middle', color: PAL.ink }));
-    text(c, 'ゲームパッドをつなぐと、1つ目はヅレ、2つならそれぞれが使えます', VIEW_W / 2, 400, { size: 15, align: 'center', base: 'middle', color: fade(PAL.ink, 0.65) });
+    text(c, 'マウスはミチが使えます。ゲームパッドは、1つ目がヅレ、2つならそれぞれ', VIEW_W / 2, 400, { size: 15, align: 'center', base: 'middle', color: fade(PAL.ink, 0.65) });
     this.button(v, 'go', 'はじめる', VIEW_W / 2 - 200, 422, 190, 44, () => this.cl.startLocal());
     this.button(v, 'back', '戻る', VIEW_W / 2 + 10, 422, 190, 44, () => this.back());
   }
@@ -395,8 +400,10 @@ class KeysPage extends Page {
       text(c, a.name, x + 14, y + 18, { size: 16, base: 'middle', color: on > 0.4 ? PAL.paperL : PAL.ink });
       if (this.wait === a.id) text(c, 'キーを押す', x + w - 14, y + 18, { size: 16, align: 'right', base: 'middle', color: PAL.gold, alpha: 0.6 + 0.4 * Math.sin(v.time * 8) });
       else {
-        const ks = (cus[a.id] ?? KEYS_ONE[a.id]).slice(0, 3);
+        const ks = keysFor(KEYS_ONE, cus, a.id).slice(0, 3);
         let X = x + w - 12;
+        const click = a.id === 'b' ? CLICK.R : a.id === 'c' ? CLICK.L : '';
+        if (click) X -= keycap(c, click, X, y + 18, { align: 'right', size: 24 }) + 6;
         for (const k of [...ks].reverse()) X -= keycap(c, keyName(k), X, y + 18, { align: 'right', size: 24 }) + 6;
       }
       this.item({
@@ -419,7 +426,8 @@ class KeysPage extends Page {
         },
       });
     });
-    text(c, 'パッド: Ⓐジャンプ Ⓧつかむ Ⓨ縁の力 LBせーの!', 520, 262, { size: 14, base: 'middle', color: fade(PAL.ink, 0.7), max: 330 });
+    text(c, 'マウス: 左クリックで縁の力(狙った所へ)、右クリックでつかむ', 520, 258, { size: 13, base: 'middle', color: fade(PAL.ink, 0.75), max: 330 });
+    text(c, 'パッド: Ⓐジャンプ Ⓧつかむ Ⓨ縁の力 LBせーの!', 520, 280, { size: 13, base: 'middle', color: fade(PAL.ink, 0.75), max: 330 });
     this.button(v, 'reset', 'はじめの割り当てに戻す', 520, 300, 330, 38, () => {
       for (const k of Object.keys(cus)) delete cus[k];
       this.cl.persist();

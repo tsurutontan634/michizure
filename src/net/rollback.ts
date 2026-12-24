@@ -40,6 +40,8 @@ export interface Session<W> {
   /** 1つ前の盤面。描画の補間に使う。待っている間は world と同じもの */
   readonly prev: W;
   readonly frame: number;
+  /** 今の盤面のうち、相手の入力が届く前に先読みで進めた分(フレーム)。この間に起きたことは、まだ変わるかもしれない */
+  readonly ahead: number;
   /** 盤面があるか。false の間は world と prev が null */
   readonly ready: boolean;
   /** 60Hz で呼ぶ。通信のときは自分の入力だけ、1台で2人なら (ミチ, ヅレ) */
@@ -68,6 +70,8 @@ export interface RollbackOptions<W> {
   init?: () => W;
   /** 音と粒。1つの出来事につき1回だけ、tick の終わりに呼ばれる */
   fx?: Fx;
+  /** 先読みの中で起きても、確かになるまで fx に知らせない出来事(やられた、など、間違いだと困るもの) */
+  wait?: (name: string) => boolean;
   onDesync?: (d: DesyncInfo) => void;
   /** 盤面の計算が例外を出した。省くと console.error に1種類1回だけ出す */
   onError?: (e: unknown) => void;
@@ -257,7 +261,10 @@ export class RollbackSession<W> implements Session<W> {
     this.lastTick = t;
     this.keepUp(t);
     this.report(t);
-    this.fxlog.flush(this.frame, this.o.fx);
+    this.fxlog.flush(this.frame, this.o.fx, this.remoteTop + 1, this.o.wait);
+  }
+  get ahead(): number {
+    return this.phase === 'run' ? Math.max(0, this.frame - (this.remoteTop + 1)) : 0;
   }
 
   private play(word: number, t: number): void {
@@ -694,6 +701,7 @@ export class LocalSession<W> implements Session<W> {
   world: W;
   prev: W;
   frame = 0;
+  readonly ahead = 0;
   readonly ready = true;
   readonly status: SessionStatus = { rtt: 0, delay: 0, rollback: 0, stalled: 0, away: false, desyncs: 0, route: 'local' };
   private readonly o: LocalOptions<W>;

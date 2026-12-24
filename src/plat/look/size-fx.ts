@@ -113,7 +113,7 @@ registerPart('sz_moji', (k, x, y, a = 0, b = 2) => {
     const u = Math.min(1, q.t / 0.12);
     const s = u < 1 ? 0.5 + u * 0.75 : 1 + 0.25 * Math.max(0, 1 - (q.t - 0.12) / 0.1);
     c.save();
-    c.translate(q.x, q.y - 18 * u);
+    c.translate(0, -18 * u); // 位置は、呼ぶ側が合わせてある
     c.rotate(q.a);
     c.scale(s, s);
     text(c, w, 0, 0, { size: big, align: 'center', base: 'middle', color: b === 2 ? PAL.goldL : PAL.paperL, stroke: b === 0 ? PAL.michiD : b === 1 ? PAL.zureD : PAL.ink, strokeW: 4, alpha: Math.min(1, (q.life - q.t) / 0.16) });

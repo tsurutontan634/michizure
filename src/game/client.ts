@@ -11,8 +11,8 @@ import type { Session } from '../net/rollback.ts';
 import { Room, codeToHash } from '../net/room.ts';
 import { director, freshWorld } from './director.ts';
 import { Coach } from './coach.ts';
-import { GameView } from './draw.ts';
-import { useLabels } from './labels.ts';
+import { GameView, hitAny, hitAt } from './draw.ts';
+import { offerMouse, useLabels } from './labels.ts';
 import { ask } from './front.ts';
 import type { Page } from './front.ts';
 import { handleFx, musicOf } from './fx.ts';
@@ -98,6 +98,12 @@ export class Client {
     window.addEventListener('resize', () => this.fit());
     calmBake(remembered());
     canvas.addEventListener('contextrestored', () => this.lostPictures());
+    // 全画面のときも、Esc を「一時停止・しおり」に使えるようにする(できるブラウザだけ。長押しなら全画面をやめられる)
+    document.addEventListener('fullscreenchange', () => {
+      const k = (navigator as { keyboard?: { lock?: (keys: string[]) => Promise<void>; unlock?: () => void } }).keyboard;
+      if (document.fullscreenElement) k?.lock?.(['Escape']).catch(() => {});
+      else k?.unlock?.();
+    });
     document.addEventListener('visibilitychange', () => (this.deepAt = this.drawn + 2)); // 別の窓から戻ってきたとき
     window.addEventListener('hashchange', () => this.onHash());
     // 遊んでいる途中で、うっかりタブを閉じないように
@@ -140,18 +146,63 @@ export class Client {
       const r = this.canvas.getBoundingClientRect();
       return [((e.clientX - r.left) / r.width) * VIEW_W, ((e.clientY - r.top) / r.height) * VIEW_H];
     };
+    const inp = this.input;
+    inp.aimer = () => this.aim();
+    // 画面の外側の帯の上でも、つかむ・狙うができるように、窓全体で受ける(名前を入れる札の上は除く)
+    const ours = (e: Event): boolean => !(e.target as Element | null)?.closest?.('.shade');
+    window.addEventListener('contextmenu', (e) => ours(e) && e.preventDefault());
+    // 片方を押したままもう片方を押すと、down ではなく move で届く。いつも「いま押しているボタン」の方を見る
+    for (const ev of ['pointerup', 'pointercancel'] as const) window.addEventListener(ev, (e) => inp.pointer(...at(e), ev === 'pointerup' ? e.buttons : 0));
     const send = (kind: 'move' | 'down' | 'up') => (e: PointerEvent) => {
+      if (!ours(e)) return;
       const p = this.page;
-      if (!p || this.curtain >= 0) {
-        this.canvas.style.cursor = '';
-        return;
+      if (kind !== 'up') inp.pointer(...at(e), e.buttons);
+      if (kind === 'down') {
+        try {
+          this.canvas.setPointerCapture(e.pointerId); // 窓の外で放しても、放したことが届くように
+        } catch {
+          // もう離れている
+        }
+        const n = !p && inp.mouseAs === 'menu' && e.button === 0 ? hitAt(...at(e)) : -1;
+        if (n >= 0) inp.pick(n);
       }
-      if (kind === 'down') this.canvas.setPointerCapture?.(e.pointerId);
+      if (!p || this.curtain >= 0) return;
       this.canvas.style.cursor = p.pointer(kind, ...at(e)) ? 'pointer' : '';
     };
-    this.canvas.addEventListener('pointermove', send('move'));
-    this.canvas.addEventListener('pointerdown', send('down'));
-    this.canvas.addEventListener('pointerup', send('up'));
+    window.addEventListener('pointermove', send('move'));
+    window.addEventListener('pointerdown', send('down'));
+    window.addEventListener('pointerup', send('up'));
+  }
+
+  /** マウスで動かしている主役 */
+  private get mouseHero(): Who {
+    const swap = this.session!.world.swap;
+    return (this.seat < 0 ? swap : this.seat ^ swap) as Who;
+  }
+  /** 主役から見た、マウスの向きと距離(世界の px) */
+  private aim(): [number, number] | null {
+    const k = this.gv.plat.ctx;
+    if (!k || !this.session?.ready) return null;
+    const h = k.s.h[this.mouseHero];
+    const dx = k.wx(this.input.mouse.x) - (h.x + h.w / 2);
+    const dy = k.wy(this.input.mouse.y) - (h.y + h.h * 0.4);
+    return [Math.atan2(dy, dx), Math.sqrt(dx * dx + dy * dy)];
+  }
+  /** 場面ごとの、マウスの読み方 */
+  private mouseMode(): Input['mouseAs'] {
+    const w = this.session?.ready ? this.session.world : null;
+    if (!w || this.page || this.curtain >= 0) return 'off';
+    if (w.pause) return 'menu';
+    const s = w.scene;
+    if (s.t === 'stage' || s.t === 'tower') return 'act';
+    if (s.t === 'hub') return !s.menu ? 'act' : s.menu.kind === 'board' ? 'tap' : 'menu';
+    return s.t === 'result' && hitAny() ? 'menu' : 'tap'; // 結果は、選べるようになるまでは押すと先へ飛ばす
+  }
+  /** 狙いを付ける縁(指さし・穴)のステージにいるか */
+  private get aiming(): boolean {
+    const s = this.session?.ready ? this.session.world.scene : null;
+    const r = s?.t === 'stage' || s?.t === 'tower' ? s.s.rules : null;
+    return !!r && ((!!r.see && (r.main ?? 'see') === 'see') || (!!r.portal && (r.main ?? 'portal') === 'portal'));
   }
 
   // ---- 画面の切り替え ----
@@ -171,6 +222,7 @@ export class Client {
     else this.over = p;
   }
   closeOver(): void {
+    this.hush = [0x1ff, 0x1ff];
     this.over = null;
   }
   /** のれんを閉め、閉まりきったところで f を行い、開ける */
@@ -246,7 +298,7 @@ export class Client {
     if (room !== this.room || room.state !== 'connected' || this.session) return;
     // 初めてつながった。盤面は、どちらか1台が作って渡す
     this.session = new RollbackSession<World>({
-      sim: director, link: room.link, me: room.me, fx: this.fx,
+      sim: director, link: room.link, me: room.me, fx: this.fx, wait: (n) => SURE.has(n),
       init: () => {
         const mine: Person = { name: this.saved.me.name || (room.me ? 'ヅレ' : 'ミチ'), look: { ...this.saved.me.look } };
         const other = cleanPerson(room.partner, room.me ? 'ミチ' : 'ヅレ');
@@ -285,21 +337,31 @@ export class Client {
       else this.openOver(new SettingsPage(this, null));
       return;
     }
-    handleFx(this.view, this.gv, s.world, name, x, y, a, b);
+    handleFx(this.view, this.gv, s.world.scene, name, x, y, a, b);
   };
 
   // ---- 進める ----
 
+  /** 重ねた画面(設定など)を閉じたときに押していたボタン。いったん放すまで盤面へ送らない(閉じた勢いで、また開いたり再開したりしないように) */
+  private hush: [number, number] = [0, 0];
+  private calm(w: number, i: 0 | 1): number {
+    const h = this.hush[i];
+    this.hush[i] = h & w;
+    return w & ~h;
+  }
   tick(a?: number, b?: number): void {
     const s = this.session;
     const page = this.page;
     const closed = this.curtain >= 0 && this.curtain < 1;
+    this.input.mouseAs = this.mouseMode();
     if (page && !closed) page.step(this.input.one());
     if (s) {
       const mute = !!page || closed;
       if (a !== undefined) s.tick(a, b ?? 0);
-      else if (this.seat < 0) s.tick(...(mute ? ([0, 0] as [number, number]) : this.input.two()));
-      else s.tick(mute ? 0 : this.input.one());
+      else if (this.seat < 0) {
+        const [p, q] = mute ? [0, 0] : this.input.two();
+        s.tick(this.calm(p, 0), this.calm(q, 1));
+      } else s.tick(mute ? 0 : this.calm(this.input.one(), 0));
       if (s.ready) this.afterTick(s);
     }
     this.input.endTick();
@@ -370,7 +432,20 @@ export class Client {
     const v = this.view;
     v.dt = Math.min(0.05, dt);
     v.time += v.dt;
-    useLabels(this.seat < 0 && this.session && !this.front ? this.input.kinds : [this.input.kind], this.input.custom);
+    const inp = this.input;
+    const two = this.seat < 0 && !!this.session && !this.front;
+    // つかむ・縁の力のキーは、最後に使った方の絵を出す。狙いを付ける章では、はじめからマウス
+    const mine = two ? inp.kinds[0] : inp.kind;
+    const t = this.session?.ready ? this.session.world.scene.t : '';
+    const act = t === 'stage' || t === 'tower' || t === 'hub';
+    const kind = mine === 'key' && act && (inp.hand === 'mouse' || (!inp.hand && !two && this.aiming)) ? 'mouse' : mine;
+    useLabels(two ? [kind, inp.kinds[1]] : [kind], inp.custom);
+    offerMouse(!two && kind === 'key' && !inp.hand);
+    v.mouse = inp.pointing && inp.mouseAs === 'act' ? { ...inp.mouse, who: this.mouseHero } : null;
+    if (!this.page) {
+      const on = inp.mouseAs === 'menu' && hitAt(inp.mouse.x, inp.mouse.y) >= 0;
+      this.canvas.style.cursor = on ? 'pointer' : inp.mouseAs === 'act' && (!inp.pointing || this.aiming) ? 'none' : 'default';
+    }
     const c = v.c;
     c.setTransform(v.px, 0, 0, v.px, 0, 0);
     c.globalAlpha = 1;
@@ -404,6 +479,7 @@ export class Client {
       }
       // 描画は「1つ前と今の間」を映す。a が 1 に近いほど今
       v.a = a < 0.02 ? 1 : a;
+      v.unsure = s.ahead;
       this.gv.draw(v, s.world, a < 0.02 ? s.world : s.prev);
       audio.music(musicOf(s.world));
       audio.duck(!!s.world.pause || !!this.over);
@@ -436,6 +512,9 @@ export class Client {
     c.globalAlpha = 1;
   }
 }
+
+/** 先読みが外れると困る出来事。相方の入力が届いて、本当に起きたと決まってから、音と粒を出す */
+const SURE = new Set(['die', 'pop', 'michizure', 'respawn', 'swap', 'see_swap', 'see_mirror', 'gu', 'goal', 'lantern1', 'lantern2']);
 
 function codeOf(hash: string): number[] | null {
   const m = /(?:^#?|&)r=([0-9a-f]{4})(?:&|$)/i.exec(hash);

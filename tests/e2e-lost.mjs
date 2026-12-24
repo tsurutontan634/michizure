@@ -28,6 +28,8 @@ scenes.push(
   ['fair', `mz.start({t:'hub',at:'fair',menu:{kind:'fair',at:5}}); mz.client.seat=0; mz.run(60);`],
   ['talk', `mz.start({t:'talk',lines:['……むにゃ。参拝は静かにな'],then:{t:'hub'}}); mz.run(90);`],
   ['tower', `mz.start({t:'tower'}); mz.run(120);`],
+  ['siori', `mz.stage('2-1',1,0); mz.run(60); mz.world().pause = {by:0,sel:0,t:60,on:0,pg:0,mv:1,mt:40}; mz.run(12);`],
+  ['siori-mini', `mz.start({t:'mini',id:'taiko'}); mz.client.seat=0; mz.run(20); mz.run(2,16,16); mz.run(330, 16, 0); mz.world().pause = {by:0,sel:0,t:60,on:0,pg:0,mv:0,mt:40}; mz.run(12);`],
   ['ending', `mz.start({t:'ending'}); mz.run(200);`],
   ['title', `mz.client.session = null; mz.client.boot(); for (let i = 0; i < 60; i++) mz.client.draw(1/60, 0);`],
 );
@@ -97,7 +99,7 @@ await Promise.all([0, 1, 2].map(async (w) => {
       const lost = window.diff(a, window.grab());
       return { n, noise, lost, back: window.diff(a, again()) };
     }, js).catch((e) => ({ why: String(e).slice(0, 200) }));
-    const ok = !r.why && r.back <= r.noise + 0.35;
+    const ok = !r.why && r.back <= r.noise + (name === 'siori-mini' ? 1 : 0.35); // 見本が動き続ける場面は、少し広く
     if (!ok) {
       bad++;
       if (dir) await p.screenshot({ path: `${dir}/lost-${name}.png` });

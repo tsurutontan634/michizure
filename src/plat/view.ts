@@ -85,7 +85,40 @@ export class PlatView {
     this.sqv[i] += amount;
   }
 
-  draw(v: View, s: PlatState, prev: PlatState): void {
+  /** 見せている値と、変わったのを最初に見たフレーム(-1=変わっていない) */
+  private late = { id: '', f: -1, dead: false, swap: [0, -1], mir: [0, -1] };
+  /** 先読みの中で変わった値は、そのまま n フレーム続くまで、前の値を見せる */
+  private hold(key: 'swap' | 'mir', now: number, f: number, n: number): number {
+    const q = this.late[key];
+    if (now === q[0] || n <= 0) {
+      q[0] = now;
+      q[1] = -1;
+    } else if (q[1] < 0 || q[1] > f) q[1] = f;
+    else if (f - q[1] >= n) {
+      q[0] = now;
+      q[1] = -1;
+    }
+    return q[0];
+  }
+  /**
+   * 相方の動きの先読みが外れると、「やられた」や「目の入れ替わり」が一瞬だけ起きて、すぐ無かったことになる。
+   * そのまま映すと、見えないはずの物がちらっと見えてしまうので、確かになるまで見せない。
+   * (跳ねの縁の床は、15フレーム前に予告があって外れにくく、遅らせると足元の当たりとずれるので、そのまま見せる)
+   */
+  private settle(v: View, s: PlatState): PlatState {
+    const q = this.late;
+    let n = Math.min(v.unsure ?? 0, 10);
+    // 別の盤面になったときと、やり直した直後は、すぐ合わせる
+    if (q.id !== s.id || Math.abs(s.f - q.f) > 40 || s.rt <= n + 1) n = 0;
+    q.id = s.id;
+    q.f = s.f;
+    q.dead = !!s.dead && (q.dead || s.dead.t >= n);
+    const swap = this.hold('swap', s.swap, s.f, n) as 0 | 1;
+    return (!s.dead || q.dead) && swap === s.swap ? s : { ...s, dead: q.dead ? s.dead : null, swap };
+  }
+
+  draw(v: View, now: PlatState, prev: PlatState): void {
+    const s = this.settle(v, now);
     this.load(s, v);
     const lv = this.lv!;
     const c = v.c;
@@ -126,6 +159,8 @@ export class PlatView {
         return VIEW_W / 2 + (this.mir ? -q : q);
       },
       sy: (y) => (y - cam.y) * cam.z + VIEW_H / 2,
+      wx: (x) => cam.x + ((this.mir ? -1 : 1) * (x - VIEW_W / 2)) / cam.z,
+      wy: (y) => cam.y + (y - VIEW_H / 2) / cam.z,
       mir: false,
     };
     const rules = Object.keys(s.rules).filter((q) => s.rules[q] && RULE_LOOK[q]).map((q) => RULE_LOOK[q]);
@@ -133,7 +168,7 @@ export class PlatView {
     updateCam(cam, s, lv, v.me, [mid(0), mid(1)], v.dt, v.time, (t) => {
       for (const r of rules) r.cam?.(t, k);
     });
-    this.mir = k.mir = rules.some((r) => r.mirror?.(k));
+    this.mir = k.mir = this.hold('mir', rules.some((r) => r.mirror?.(k)) ? 1 : 0, s.f, s.rt <= 2 ? 0 : Math.min(v.unsure ?? 0, 10)) === 1;
     if (s.flip !== this.flip) {
       this.flip = s.flip;
       this.flipAt = v.time;

@@ -20,6 +20,13 @@ export const EMOTE_SHIFT = 9;
 export const AIM_ON = 1 << 12;
 export const AIM_SHIFT = 13;
 export const AIM_STEPS = 512;
+/**
+ * bit22-30 は、bit12 が立っていれば「狙っている所までの距離」(4px 単位。0=分からない。マウスのときだけ入る)。
+ * 立っていなければ「一覧の何番目を直接選んだか」(1から。0=なし。マウスで押したとき)
+ */
+export const FAR_SHIFT = 22;
+export const FAR_MAX = 511;
+export const FAR_UNIT = 4;
 
 /** ゲーム側が読む、1人分の入力 */
 export interface Pad {
@@ -31,6 +38,10 @@ export interface Pad {
   emote: number;
   /** 狙いの角度(ラジアン)。無効なら null */
   aim: number | null;
+  /** 狙っている所までの距離(px)。マウスで狙ったときだけ。無ければ null */
+  far: number | null;
+  /** 一覧の中から直接選んだ番号(マウスで押したとき)。無ければ null */
+  pick: number | null;
 }
 export type Pads = readonly [Pad, Pad];
 
@@ -87,6 +98,12 @@ export interface View {
   h: number; // 540
   /** 論理1pxが実際の何pxか */
   px: number;
+  /** 遊び方の見本を描いている(本番の記録を取らない) */
+  demo?: boolean;
+  /** 盤面の新しい方から何フレームが、相方の動きの先読みか。その間に起きた大きな変化は、確かになるまで見せない */
+  unsure?: number;
+  /** マウスで狙っている所(画面座標)。who はその人の主役。使っていなければ null */
+  mouse?: { x: number; y: number; who: Who } | null;
   /** この画面の人。-1 は「1台で2人」 */
   me: -1 | 0 | 1;
   /** 秒。見た目のゆらぎにだけ使う */

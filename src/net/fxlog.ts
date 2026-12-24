@@ -26,6 +26,8 @@ const differs = (p: number, q: number): boolean => p !== q && Number.isInteger(p
 export class FxLog {
   private log: Ev[] = [];
   private fresh: Ev[] = [];
+  /** 先読みの中で起きたので、確かになるまで待たせている出来事 */
+  private held: Ev[] = [];
   private f = 0;
   /** 計算中の盤面に渡す関数 */
   readonly fx: Fx = (name, x = 0, y = 0, a = 0, b = 0) => this.add(name, x, y, a, b);
@@ -68,19 +70,33 @@ export class FxLog {
     this.fresh.push(e);
   }
 
-  /** 新しく起きた出来事を知らせる。frame は今の盤面番号 */
-  flush(frame: number, out: Fx | undefined): void {
+  /**
+   * 新しく起きた出来事を知らせる。frame は今の盤面番号。
+   * sure より前のフレームは、もう計算し直しで変わらない。wait が真の出来事は、確かになってから知らせ、外れた先読みなら鳴らさない
+   */
+  flush(frame: number, out: Fx | undefined, sure = Infinity, wait?: (name: string) => boolean): void {
     if (this.fresh.length > 0) {
       const list = this.fresh;
       this.fresh = [];
       // 最後に計算したフレームは frame - 1
-      if (out) for (const e of list) if (frame - 1 - e.f <= LATE) out(e.name, e.x, e.y, e.a, e.b);
+      for (const e of list) {
+        if (e.f >= sure && wait?.(e.name)) this.held.push(e);
+        else if (frame - 1 - e.f <= LATE) out?.(e.name, e.x, e.y, e.a, e.b);
+      }
     }
+    if (this.held.length > 0)
+      this.held = this.held.filter((e) => {
+        if (e.f < frame - KEEP) return false;
+        if (!e.live || e.f >= sure) return true; // 消えていても、少しずれて戻ってくることがある
+        out?.(e.name, e.x, e.y, e.a, e.b);
+        return false;
+      });
     if (this.log.length > 0 && this.log[0].f < frame - KEEP) this.log = this.log.filter((e) => e.f >= frame - KEEP);
   }
 
   clear(): void {
     this.log = [];
     this.fresh = [];
+    this.held = [];
   }
 }

@@ -268,8 +268,10 @@ registerRuleLook('sky', {
     if (!st || k.lv.def.ch < 0) return;
     const cf = skyConf(k.s);
     if (!cf.c && !cf.sock) return;
-    const x = k.s.rules.fin ? 730 : 480; // 決戦では、神様の糸の表示をよける
-    const y = 66;
+    // 決戦では、神様の糸の表示をよける。ふだんは上の帯の右。まん中に置くと、天井の人が隠れる
+    const fin = !!k.s.rules.fin;
+    const x = fin ? 730 : 612;
+    const y = fin ? 66 : 27;
     const u = turnT(k, 16);
     const ang = (1 - ease(u)) * Math.PI;
     c.save();

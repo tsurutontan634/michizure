@@ -698,7 +698,7 @@ export function draw(v: View, s: State, prev: State): void {
   const c = v.c;
   faceNow = s.face;
   const p = prev.ph === s.ph && prev.b === s.b ? prev : s;
-  if (s.ph === 'eat' || (s.ph === 'done' && s.t < 50)) record(s);
+  if (!v.demo && (s.ph === 'eat' || (s.ph === 'done' && s.t < 50))) record(s);
   if (s.ph === 'swap') {
     drawSwap(v, s);
     drawPops(v);

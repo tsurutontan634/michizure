@@ -780,6 +780,56 @@ const PAD_CHAR: Record<string, string> = { 'Ⓐ': 'A', 'Ⓑ': 'B', 'Ⓧ': 'X', '
  * キーの絵。← → ↑ ↓ は矢印、Ⓐ Ⓑ Ⓧ Ⓨ はゲームパッドの丸いボタン、ほかはそのまま字を書く。y は中央。幅を返す。
  * 「G|/」のように | で区切ると、1台で2人のときの2人分のキーとして、それぞれの色で並べる
  */
+/** マウスのボタン。左右どちらを押すかを色で示す */
+const CLICKS = ['左クリック', '右クリック'];
+function mouseIcon(c: Ctx, side: number, x: number, y: number, h: number, o: KeyOpt): number {
+  const w = h * 0.86;
+  const left = o.align === 'center' ? x - w / 2 : o.align === 'right' ? x - w : x;
+  c.save();
+  if (o.alpha !== undefined) c.globalAlpha *= o.alpha;
+  c.translate(left + w / 2, y);
+  const bw = h * 0.72;
+  const bh = h * 1.04;
+  const r = bw * 0.48;
+  const line = Math.max(1.2, h * 0.055);
+  const body = (dx: number, dy: number): void => {
+    c.beginPath();
+    c.roundRect(-bw / 2 + dx, -bh / 2 + dy, bw, bh, r);
+  };
+  body(1.5, 2.5);
+  c.fillStyle = PAL.shadow;
+  c.fill();
+  body(0, 0);
+  c.fillStyle = PAL.paperL;
+  c.fill();
+  // 押す側
+  c.save();
+  body(0, 0);
+  c.clip();
+  c.fillStyle = (o.press ?? 0) > 0.5 ? PAL.goldD : o.hot ? PAL.gold : PAL.michi;
+  c.fillRect(side ? 0 : -bw / 2, -bh / 2, bw / 2, bh * 0.46);
+  c.restore();
+  c.strokeStyle = o.who !== undefined ? (o.who ? PAL.zureD : PAL.michiD) : PAL.ink;
+  c.lineWidth = line;
+  body(0, 0);
+  c.stroke();
+  c.strokeStyle = PAL.ink;
+  c.beginPath();
+  c.moveTo(-bw / 2, -bh * 0.04);
+  c.lineTo(bw / 2, -bh * 0.04);
+  c.moveTo(0, -bh / 2);
+  c.lineTo(0, -bh * 0.04);
+  c.stroke();
+  c.lineWidth = line * 1.9;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(0, -bh * 0.33);
+  c.lineTo(0, -bh * 0.18);
+  c.stroke();
+  c.restore();
+  return w;
+}
+
 export function keycap(c: Ctx, label: string, x: number, y: number, o: KeyOpt = NO_KEY): number {
   const h = o.size ?? 26;
   if (label.length > 1 && label.includes('|')) {
@@ -788,6 +838,8 @@ export function keycap(c: Ctx, label: string, x: number, y: number, o: KeyOpt = 
     label.split('|').forEach((q, i) => (at += keycap(c, q, at, y, { ...o, align: 'left', who: i as Who }) + h * PAIR_GAP));
     return total;
   }
+  const click = CLICKS.indexOf(label);
+  if (click >= 0) return mouseIcon(c, click, x, y, h, o);
   const pad = PADS[label];
   const arrow = '←→↑↓'.includes(label);
   const fs = h * (label.length > 1 ? 0.44 : 0.54);
@@ -873,6 +925,7 @@ export function hint(c: Ctx, items: readonly HintItem[], x: number, y: number, o
 }
 const PAIR_GAP = 0.1; // 2人分のキーの間(高さに対する割合)
 export function keyWidth(c: Ctx, label: string, h: number): number {
+  if (CLICKS.includes(label)) return h * 0.86;
   if (label.length === 1) return h;
   if (label.includes('|')) return label.split('|').reduce((a, q) => a + keyWidth(c, q, h) + h * PAIR_GAP, -h * PAIR_GAP);
   return Math.max(h, unitWidth(c, label, false, 800) * h * 0.44 + h * 0.62);

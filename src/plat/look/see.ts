@@ -6,14 +6,15 @@ import { PAL, fade, hash, mix, pattern, pen } from '../../art/ink.ts';
 import { registerPart } from '../../art/parts.ts';
 import { ON, circle, clamp, cos, evilEye, face, flame, FIRE, flat, glowAt, grain, inner, lampion, lerp, lookAt, plank, poly, put, putA, putAt, rr, sin, slab, smooth, spr, stud, tassel, wire } from '../../art/props/kit.ts';
 import type { PropCtx } from '../../art/props/kit.ts';
-import { panel, text } from '../../art/ui.ts';
-import { T } from '../consts.ts';
+import { panel, text, textWidth } from '../../art/ui.ts';
+import { DEAD_TIME, T } from '../consts.ts';
 import type { EntDef } from '../level.ts';
 import { ENT_LOOK, registerEntLook, registerFxLook, registerHiddenLook, registerRuleLook } from '../look.ts';
 import { PROPS } from '../../art/props.ts';
 import type { EntLook, LookCtx } from '../look.ts';
-import type { Ent } from '../state.ts';
-import { FINGERS, FINGER_BACK, MARK_LIFE, TAP, isMirror, seeOf, tonOf } from '../rules/see.ts';
+import type { Ent, PlatState } from '../state.ts';
+import { FINGERS, FINGER_BACK, MARK_LIFE, MOUSE_MAX, TAP, isMirror, seeOf, tonOf } from '../rules/see.ts';
+import type { SeeState } from '../rules/see.ts';
 import { holesOf } from '../ents/see.ts';
 import { VIEW_H, VIEW_W } from '../../core/types.ts';
 import { gear, icons2 } from './see2.ts';
@@ -786,10 +787,65 @@ function drawCard(c: C2D, k: LookCtx, x: number, y: number, s: number, a: number
 }
 
 icons2(addIcon);
+/** うす目: 同じ所で5回続けてやられると、5秒ごとに少しの間だけ、相方にしか見えない物も透けて見える */
+const PEEK = 48;
+const peeking = (s: PlatState): boolean => !s.dead && s.fails >= 5 && s.f % 300 < PEEK;
+/** 隠れた物が急に見えるのは、わざとか不具合か分からない。わざと見せている間は、理由を言葉で出す */
+function whySeen(c: C2D, k: LookCtx): void {
+  const { s } = k;
+  if (k.me < 0 || (!s.dead && !peeking(s))) return;
+  const t = s.dead ? s.dead.t : s.f % 300;
+  const end = s.dead ? DEAD_TIME : PEEK;
+  const a = clamp((t - (s.dead ? 8 : 0)) / 6, 0, 1) * clamp((end - t) / 6, 0, 1);
+  if (a <= 0 || !(k.lv.hasSee || s.e.some((e) => ((e.d >= 0 ? k.lv.ents[e.d].see : undefined) ?? e.see) !== undefined))) return;
+  const [name, say] = s.dead ? ['種明かし', 'やられた時だけ、相方の見ていた物も見える'] : ['うす目', '何度もやられたので、相方の物も少しだけ見える'];
+  const w0 = textWidth(c, name, { size: 17, font: 'head' });
+  const w = w0 + textWidth(c, say, { size: 14 }) + 52;
+  c.save();
+  c.globalAlpha = a;
+  panel(c, VIEW_W / 2 - w / 2, 52, w, 32, { kind: 'dark', r: 11 });
+  text(c, name, VIEW_W / 2 - w / 2 + 20, 68, { size: 17, font: 'head', base: 'middle', color: PAL.goldL });
+  text(c, say, VIEW_W / 2 - w / 2 + 32 + w0, 68, { size: 14, base: 'middle', color: PAL.paperL });
+  c.restore();
+}
+/** マウスで指す所。届かないときは、届くいちばん先を示す */
+function aimRing(c: C2D, k: LookCtx, x: SeeState): void {
+  const m = k.v.mouse;
+  if (m && !k.s.dead && !k.s.h[m.who].gone && (k.s.rules.main ?? 'see') === 'see') {
+    const h = k.s.h[m.who];
+    const ox = k.sx(k.at[m.who].x + h.w / 2);
+    const oy = k.sy(k.at[m.who].y + h.h * 0.4);
+    const l = Math.hypot(m.x - ox, m.y - oy) || 1;
+    const q = Math.min(1, (MOUSE_MAX * k.cam.z) / l);
+    const X = ox + (m.x - ox) * q;
+    const Y = oy + (m.y - oy) * q;
+    const left = x.f[m.who].n > 0;
+    c.save();
+    c.globalAlpha = left ? 1 : 0.4;
+    if (q < 1) {
+      c.strokeStyle = fade(PAL.paperL, 0.6);
+      c.lineWidth = 2;
+      c.setLineDash([4, 5]);
+      c.beginPath();
+      c.moveTo(X, Y);
+      c.lineTo(m.x, m.y);
+      c.stroke();
+      c.setLineDash([]);
+    }
+    for (const [w, col] of [[5.5, PAL.ink], [2.6, left ? colL(m.who) : PAL.paperX]] as const) {
+      c.strokeStyle = col;
+      c.lineWidth = w;
+      c.beginPath();
+      c.arc(X, Y, 11, 0, 7);
+      c.stroke();
+    }
+    putAt(c, handSpr(m.who), X + 9, Y + 13, -2.2, 0.8);
+    c.restore();
+  }
+}
 registerRuleLook('see', {
   eye(k) {
-    // うす目: 同じ所で5回続けてやられると、ときどき両方に透ける
-    return k.s.fails >= 5 && k.s.f % 300 < 30 ? -1 : undefined;
+    return peeking(k.s) ? -1 : undefined;
   },
   mirror: (k) => k.me >= 0 && !!seeOf(k.s) && isMirror(seeOf(k.s), k.me),
   pose(p, i, k) {
@@ -815,7 +871,7 @@ registerRuleLook('see', {
     for (const i of [0, 1] as const) {
       const f = x.f[i];
       const h = k.s.h[i];
-      if (f.t <= TAP || h.gone || k.s.dead) continue;
+      if (f.t < 0 || (f.t <= TAP && !f.ms) || h.gone || k.s.dead) continue;
       const ax = k.at[i].x + h.w / 2;
       const ay = k.at[i].y + h.h * 0.55;
       const bx = ax + f.dx;
@@ -844,6 +900,7 @@ registerRuleLook('see', {
     const x = seeOf(k.s);
     if (!x) return;
     drawDark(c, k);
+    aimRing(c, k, x);
   },
   cam(t, k) {
     const x = seeOf(k.s);
@@ -888,6 +945,7 @@ registerRuleLook('see', {
   hud(c, k) {
     const x = seeOf(k.s);
     if (!x) return;
+    whySeen(c, k);
     // 目の札。区画に入ったときと入れ替わったときは大きく出す
     const key = `${k.s.id},${k.s.sec},${k.s.swap}`;
     if (key !== cardKey) {
@@ -1028,7 +1086,7 @@ registerPart('see_wave', (k, x, y, a = 0) => {
       c.lineWidth = 3.4 * (1 - t) + 0.6;
       c.strokeStyle = i === 1 ? colOf(a) : INKN.white;
       c.beginPath();
-      c.ellipse(q.x, q.y, 8 + t * (34 + i * 9), 2.4 + t * 7, 0, 0, 7);
+      c.ellipse(0, 0, 8 + t * (34 + i * 9), 2.4 + t * 7, 0, 0, 7); // 位置は、呼ぶ側が合わせてある
       c.stroke();
       c.globalAlpha = 1;
     }, x, y + 1, 0.42);

@@ -5,22 +5,26 @@ import { clamp, lerp, smooth } from '../core/dmath.ts';
 import { drawFace, drawHero } from '../art/hero.ts';
 import { HATS } from '../art/hats.ts';
 import { drawMusubi } from '../art/musubi.ts';
-import { PAL, fade, pattern } from '../art/ink.ts';
+import { PAL, fade, lostNo, pattern } from '../art/ink.ts';
 import { callout, hint, keyWidth, keycap, medal, panel, paragraph, plate, text, textWidth, vtext, wipe } from '../art/ui.ts';
+import type { HintItem } from '../art/ui.ts';
 import { trimSprites } from '../art/props/kit.ts';
 import { PlatView } from '../plat/view.ts';
 import { getLevel } from '../plat/level.ts';
 import { MINIS, fmtScore, miniOf } from '../mini/index.ts';
-import { CALL_BEAT, CALL_END, CALL_GO, FUDA_AT, RESULT_ITEMS, WIPE_END, WIPE_MID, pauseItems } from './director.ts';
-import { Coach, keyBar } from './coach.ts';
+import type { MiniDef } from '../mini/index.ts';
+import { CALL_BEAT, CALL_END, CALL_GO, FUDA_AT, PICK_MOVE, PICK_PAGE, RESULT_ITEMS, WIPE_END, WIPE_MID, pauseItems } from './director.ts';
+import { Coach } from './coach.ts';
 import { CHAPTERS, chapterDone, chapterOf, chapterOpen, guTotal, sealedWhy, stageOpen, stagesOf, towerOpen, towerWhy } from './chapters.ts';
 import { EndView } from './endingview.ts';
 import { gateAt, hatNeed, hatOpen } from './hub.ts';
 import { Demo, roleCard } from './howto.ts';
-import { keyOf, labels } from './labels.ts';
+import { keyOf, keyText, labels } from './labels.ts';
 import { COUNT_BEAT } from './minirun.ts';
 import { split } from './pick.ts';
 import type { Pick2 } from './pick.ts';
+import { leaves } from './siori/all.ts';
+import { SioriView } from './siori/view.ts';
 import { towerHud, towerMenu, towerResult } from './towerview.ts';
 import { NO_TAP, heroName } from './world.ts';
 import type { EndingScene, HubScene, Menu, MiniScene, ResultScene, StageScene, TalkScene, TowerScene, World } from './world.ts';
@@ -31,9 +35,19 @@ export const fmtTime = (f: number): string => {
   return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}.${Math.floor((s * 10) % 10)}`;
 };
 
+/** マウスで押せる所(画面座標)と、その番号。毎コマ、描きながら登録する */
+const hot: { x: number; y: number; w: number; h: number; n: number }[] = [];
+const press = (x: number, y: number, w: number, h: number, n: number): void => void hot.push({ x, y, w, h, n });
+export const hitAny = (): boolean => hot.length > 0;
+/** (x,y) にある物の番号。無ければ -1 */
+export const hitAt = (x: number, y: number): number => hot.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h)?.n ?? -1;
+
 export class GameView {
   plat = new PlatView();
   private demo = new Demo();
+  private siori = new SioriView();
+  /** 一時停止の間の、後ろの景色 */
+  private still: { cv: HTMLCanvasElement; px: number; lost: number; n: number } | null = null;
   private end = new EndView();
   private n = -1;
   coach: Coach;
@@ -42,6 +56,7 @@ export class GameView {
   }
 
   draw(v: View, w: World, prev: World): void {
+    hot.length = 0;
     if (w.n !== this.n) {
       this.n = w.n;
       this.plat = new PlatView();
@@ -54,7 +69,8 @@ export class GameView {
     const p = prev.n === w.n ? prev : w;
     const s = w.scene;
     const c = v.c;
-    switch (s.t) {
+    if (!w.pause) this.still = null;
+    if (!w.pause || !this.keepStill(v, w)) switch (s.t) {
       case 'hub': this.hub(v, w, s, p.scene as HubScene); break;
       case 'stage': this.stage(v, w, s, p.scene as StageScene); break;
       case 'tower': {
@@ -69,7 +85,11 @@ export class GameView {
       case 'ending': this.end.draw(v, w, s, p.scene as EndingScene, this.plat); break;
       default: break;
     }
-    if (w.pause) pause(v, w);
+    if (w.pause) {
+      this.takeStill(v, w);
+      hot.length = 0;
+      pause(v, w, this.siori, this.demo);
+    }
     if (w.call) {
       const t = w.call.t;
       const b = Math.min(3, Math.floor(t / CALL_BEAT));
@@ -91,6 +111,26 @@ export class GameView {
       const k = w.wipe.k + v.a;
       wipe(c, k <= WIPE_MID ? k / WIPE_MID : 1 + (k - WIPE_MID) / (WIPE_END - WIPE_MID));
     }
+  }
+
+  /** 止めている間は、止めた瞬間の絵を敷いたままにする(しおりの見本と、絵の仕組みを取り合わないように) */
+  private keepStill(v: View, w: World): boolean {
+    const q = this.still;
+    if (q && q.px === v.px && q.lost === lostNo && q.n === w.n) {
+      v.c.drawImage(q.cv, 0, 0, VIEW_W, VIEW_H);
+      return true;
+    }
+    return false;
+  }
+  /** いま描き上がった景色を写し取る */
+  private takeStill(v: View, w: World): void {
+    if (this.still && this.still.px === v.px && this.still.lost === lostNo && this.still.n === w.n) return;
+    const src = v.c.canvas;
+    const cv = document.createElement('canvas');
+    cv.width = src.width;
+    cv.height = src.height;
+    cv.getContext('2d')!.drawImage(src, 0, 0);
+    this.still = { cv, px: v.px, lost: lostNo, n: w.n };
   }
 
   private hub(v: View, w: World, s: HubScene, p: HubScene): void {
@@ -146,6 +186,7 @@ export class GameView {
     else if (s.menu.kind === 'board') board(v, w, s.menu);
     else {
       towerMenu(v, w);
+      press(150, 60, 660, 420, 0);
       ready(v, s.menu, VIEW_W / 2 + 20, 406);
     }
   }
@@ -218,7 +259,7 @@ export function backdrop(c: C2D, time: number, col: string = PAL.paper, line: st
 function talk(v: View, s: TalkScene): void {
   const c = v.c;
   backdrop(c, v.time, '#2a2440', '#3b3358');
-  const line = s.lines[s.i] ?? '';
+  const line = keyText(s.lines[s.i] ?? '');
   const chars = [...line];
   const n = Math.min(chars.length, Math.floor((s.k + v.a) / 2));
   const talking = n < chars.length;
@@ -285,6 +326,7 @@ function chapterMenu(v: View, w: World, m: Menu): void {
     const open = stageOpen(w.prog, d);
     const r = w.prog.stages[d.id];
     const on = onIt(v, m, i);
+    press(292, y - rowH / 2, 550, rowH, i);
     if (on) panel(c, 292, y - rowH / 2 + 2, 550, rowH - 4, { kind: 'wood', r: 9 });
     const col = on ? PAL.paperL : open ? PAL.ink : fade(PAL.ink, 0.35);
     text(c, d.boss ? '大' : d.id, 326, y, { size: 16, align: 'center', base: 'middle', color: col });
@@ -318,6 +360,7 @@ function fairMenu(v: View, w: World, m: Menu): void {
     const x = 90 + (i % 4) * 198;
     const y = 106 + Math.floor(i / 4) * 160;
     const on = onIt(v, m, i);
+    press(x, y, 186, 146, i);
     const r = w.prog.minis[d.id];
     c.save();
     if (on) {
@@ -365,11 +408,16 @@ function closet(v: View, w: World, m: Menu): void {
     if (!m.ready[i]) {
       keycap(c, '←', x - 100, 330, { align: 'center', size: 24 });
       keycap(c, '→', x + 100, 330, { align: 'center', size: 24 });
+      if (i === (v.me < 0 ? w.swap : v.me)) for (const k of [0, 1]) press(x + (k ? 100 : -100) - 20, 308, 40, 44, k);
     }
   }
   const next = HATS.find((h) => !hatOpen(w, h.id));
   text(c, next ? `おむすびの具 ${guTotal(w.prog)}個。あと${hatNeed(next.id) - guTotal(w.prog)}個で新しい衣装` : `おむすびの具 ${guTotal(w.prog)}個。衣装は全部そろった`, VIEW_W / 2, 378, { size: 16, align: 'center', base: 'middle', color: fade(PAL.ink, 0.75) });
-  hint(c, [[labels.A, 'これにする'], [labels.C, '役を入れ替える']], VIEW_W / 2, 412, { size: 22, align: 'center', color: PAL.ink });
+  const keys: [string, string][] = [[labels.A, 'これにする'], [labels.C, '役を入れ替える']];
+  const w0 = hint(c, keys, VIEW_W / 2, 412, { size: 22, align: 'center', color: PAL.ink });
+  const w1 = hint(c, keys.slice(0, 1), -999, 0, { size: 22 });
+  press(VIEW_W / 2 - w0 / 2 - 6, 396, w1 + 12, 32, 2);
+  press(VIEW_W / 2 - w0 / 2 + w1 + 8, 396, w0 - w1, 32, 3);
   ready(v, m, VIEW_W / 2 + 20, 450);
 }
 
@@ -423,7 +471,8 @@ function board(v: View, w: World, m: Menu): void {
   text(c, String(guTotal(w.prog)), 640, 418, { size: 24, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
   text(c, '無限塔', 758, 392, { size: 14, align: 'center', base: 'middle', color: fade(PAL.ink, 0.7) });
   text(c, w.prog.tower ? `${w.prog.tower}階` : '-', 758, 418, { size: 24, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
-  hint(c, [[labels.B, '戻る']], VIEW_W / 2, 468, { size: 22, align: 'center', color: PAL.ink });
+  text(c, 'この記録は、2人それぞれのブラウザに残ります。次につなぐと、良い方に合わせます', VIEW_W / 2, 445, { size: 13, align: 'center', base: 'middle', color: fade(PAL.ink, 0.65) });
+  hint(c, [[labels.B, '戻る']], VIEW_W / 2, 472, { size: 22, align: 'center', color: PAL.ink });
   c.restore();
 }
 
@@ -569,23 +618,62 @@ function result(v: View, w: World, s: ResultScene): void {
       const x = VIEW_W / 2 + (i - (n - 1) / 2) * 184 - 84;
       plate(c, items[i], x, 444, 168, 42, { sel: onIt(v, s, i) ? 1 : 0, t: v.time });
       marks(v, s, i, x + 160, 442);
+      press(x, 444, 168, 42, i);
     }
     splitNote(v, s, VIEW_W / 2, 412);
     ready(v, s, VIEW_W / 2 + 20, 514, '決めた');
   }
 }
 
-function pause(v: View, w: World): void {
+/** ミニゲームを止めている間は、しおりの代わりに遊び方を見せる */
+function howCard(v: View, s: MiniScene, d: MiniDef, demo: Demo): void {
+  const c = v.c;
+  const x = 306;
+  panel(c, x, 54, 628, 418, { kind: 'paper', r: 18 });
+  text(c, d.name, x + 28, 92, { size: 27, font: 'head', base: 'middle', color: PAL.ink, max: 560 });
+  demo.draw(v, d, s.first, x + 28, 126, 336);
+  d.how.slice(0, 3).forEach((q, i) => paragraph(c, q, x + 26, 348 + i * 40, 344, { size: 15, color: PAL.ink, lead: 1.25 }));
+  const mine: 0 | 1 = v.me === 1 ? 1 : 0;
+  if (!d.roles) roleCard(v, -1, { name: '2人とも同じ操作', keys: d.keys }, x + 386, 119, 222, true, demo.held[mine]);
+  else {
+    const a = d.roles[mine === s.first ? 0 : 1];
+    const b = d.roles[mine === s.first ? 1 : 0];
+    const h = roleCard(v, mine, a, x + 386, 119, 222, v.me >= 0, demo.held[mine]);
+    roleCard(v, (1 - mine) as 0 | 1, b, x + 386, 119 + h + 8, 222, false, demo.held[1 - mine]);
+  }
+}
+
+function pause(v: View, w: World, siori: SioriView, demo: Demo): void {
   const c = v.c;
   const p = w.pause!;
-  c.fillStyle = fade(PAL.ink, 0.55);
+  c.fillStyle = fade(PAL.ink, 0.6 * smooth(clamp((p.t + v.a) / 8, 0, 1)));
   c.fillRect(0, 0, VIEW_W, VIEW_H);
   const items = pauseItems(w);
+  const book = leaves(w);
+  const s = w.scene;
+  const how = s.t === 'mini' ? miniOf(s.id) : undefined;
   const h = 118 + items.length * 48;
   const y0 = (VIEW_H - h) / 2 - 10;
-  panel(c, 310, y0, 340, h, { kind: 'paper', r: 20 });
-  text(c, 'ひとやすみ', VIEW_W / 2, y0 + 42, { size: 30, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
-  text(c, `${v.names[p.by]} が止めた`, VIEW_W / 2, y0 + 74, { size: 15, align: 'center', base: 'middle', color: fade(PAL.ink, 0.6) });
-  items.forEach((s, i) => plate(c, s.name, 340, y0 + 94 + i * 48, 280, 40, { sel: i === p.sel ? 1 : 0, t: v.time, size: 19 }));
-  if (w.scene.t !== 'mini') keyBar(v, w, VIEW_H - 32, 1, true);
+  // しおりか遊び方があれば、項目は左へ寄せる
+  const side = book.length > 0 || !!how;
+  const wide = side ? 256 : 340;
+  const x0 = side ? 26 : 310;
+  panel(c, x0, y0, wide, h, { kind: 'paper', r: 20 });
+  text(c, 'ひとやすみ', x0 + wide / 2, y0 + 42, { size: 30, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
+  text(c, `${v.names[p.by]} が止めた`, x0 + wide / 2, y0 + 74, { size: 15, align: 'center', base: 'middle', color: fade(PAL.ink, 0.6), max: wide - 30 });
+  items.forEach((q, i) => {
+    const m = side ? 18 : 30;
+    plate(c, q.name, x0 + m, y0 + 94 + i * 48, wide - m * 2, 40, { sel: i === p.sel ? (p.on ? 0.4 : 1) : 0, t: v.time, size: 19 });
+    press(x0 + m, y0 + 94 + i * 48, wide - m * 2, 40, i);
+  });
+  if (how && s.t === 'mini') howCard(v, s, how, demo);
+  if (!book.length) return;
+  siori.draw(v, p, book, PICK_MOVE, PICK_PAGE, press);
+  const n = labels;
+  const keys: HintItem[] = p.on
+    ? [[[n.UP, n.DOWN], '動きを選ぶ'], ...(book.length > 1 ? [[[n.LEFT, n.RIGHT], 'ページ'] as HintItem] : []), [n.B, '戻る'], [n.START, 'つづける']]
+    : [[[n.UP, n.DOWN], 'えらぶ'], [n.A, '決める'], [n.RIGHT, 'しおりを見る'], [n.START, 'つづける']];
+  const bw = hint(c, keys, -9999, 0, { size: 22 });
+  panel(c, VIEW_W / 2 - bw / 2 - 18, VIEW_H - 47, bw + 36, 34, { kind: 'dark', r: 13 });
+  hint(c, keys, VIEW_W / 2, VIEW_H - 30, { size: 22, align: 'center', color: PAL.paperL });
 }

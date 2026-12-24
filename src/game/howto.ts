@@ -60,7 +60,7 @@ export class Demo {
     const k = cv.getContext('2d')!;
     k.setTransform(v.px, 0, 0, v.px, 0, 0);
     this.parts ??= createParts();
-    d.mode.draw({ ...v, c: k, a: this.acc, parts: this.parts, shake: () => {} }, this.s, this.prev);
+    d.mode.draw({ ...v, c: k, a: this.acc, parts: this.parts, shake: () => {}, demo: true }, this.s, this.prev);
     panel(c, x - 7, y - 7, w + 14, h + 14, { kind: 'dark', r: 16 });
     c.save();
     roundRect(c, x, y, w, h, 10);

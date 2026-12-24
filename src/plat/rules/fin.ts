@@ -85,6 +85,10 @@ function stepHands(k: Ctx, st: FinState): void {
       const tx = st.hold.x + (i ? 1 : -1) * st.hold.d;
       e.vx = (tx - e.x) * 0.1;
       e.vy = (st.hold.y - e.y) * 0.1;
+    } else if (e.t < 40) {
+      // 手になったら、まず左右へ分かれる(重なっていると、どちらが自分か分からない)
+      e.vx = (q.x + q.w * (i ? 0.76 : 0.24) - e.x) * 0.12;
+      e.vy = (q.y + q.h * 0.6 - e.y) * 0.12;
     } else if (e.numb > 0) {
       e.numb--;
       e.vx *= 0.86;

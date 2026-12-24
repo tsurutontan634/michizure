@@ -128,6 +128,8 @@ export const carriedBy = (s: PlatState, i: 0 | 1): -1 | 0 | 1 => {
   const z = sizeOf_(s);
   return z && z.car === 1 - i ? z.car : -1;
 };
+/** 大関の張り手が、来る・飛んでいる間。でか の B は、つかむより ふんばるを優先する */
+export const teComing = (s: PlatState): boolean => s.e.some((e) => !e.gone && (e.t === 'sz_tegata' || (e.t === 'sz_ozeki' && e.act === 'hari' && !e.st && e.sec === s.sec)));
 export function bigOn(s: PlatState, e: Ent): -1 | 0 | 1 {
   for (const i of [0, 1] as const) if (s.h[i].size === 1 && !s.h[i].gone && s.h[i].on === 2 && s.h[i].onId === e.id) return i;
   return -1;

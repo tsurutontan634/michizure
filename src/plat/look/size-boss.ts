@@ -2,7 +2,8 @@
 import { drawHero } from '../../art/hero.ts';
 import { PAL, fade } from '../../art/ink.ts';
 import { ON, TAU, circle, clamp, evilEye, face, flat, inner, lookAt, poly, put, putAt, rope, rr, sagPts, sin, slab, smooth, spr, tassel, wire } from '../../art/props/kit.ts';
-import { panel, text } from '../../art/ui.ts';
+import { keycap, panel, text } from '../../art/ui.ts';
+import { keyOf } from '../../game/labels.ts';
 import { HERO_H, T } from '../consts.ts';
 import { OZ } from '../ents/size-boss.ts';
 import { SIZE_BOX } from '../hero.ts';
@@ -79,6 +80,10 @@ function belly(c: C2D, e: Ent, k: LookCtx, y: number, s: number): void {
     c.arc(0, 0, rad, -TAU / 4, -TAU / 4 + TAU * clamp(u, 0, 1));
     c.stroke();
   }
+  // 中の人に、いま何をするか(外の人の画面にも出るので「押すな」と分かる)
+  const y0 = -r - 40;
+  if (h.size < 1) keycap(c, keyOf('C', i), -30, y0 - 7, { size: 24, align: 'center', hot: true, press: sin(k.time * 14) > 0 ? 0.6 : 0 });
+  text(c, h.size < 1 ? '太れ!' : 'そのまま!', h.size < 1 ? 18 : 0, y0, { size: 18, align: 'center', color: h.size < 1 ? PAL.paperL : PAL.goldL, stroke: PAL.ink });
   c.restore();
 }
 registerEntLook('sz_ozeki', (c, e, d, k, layer) => {

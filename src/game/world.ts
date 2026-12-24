@@ -157,6 +157,21 @@ export interface EndingScene {
 }
 export type Scene = TalkScene | HubScene | StageScene | MiniScene | TowerScene | ResultScene | EndingScene;
 
+/** 一時停止。左に項目、右にしおり(siori/) */
+export interface Pause {
+  by: 0 | 1;
+  /** 選んでいる項目 */
+  sel: number;
+  /** 止めてからのフレーム */
+  t: number;
+  /** 0=項目を選んでいる(しおりは勝手に進む) 1=しおりの中 */
+  on: 0 | 1;
+  /** しおりのページと、その中の動き(どちらも、いま見られる物の何番目か) */
+  pg: number;
+  mv: number;
+  /** その見本が始まってからのフレーム */
+  mt: number;
+}
 export interface World {
   f: number;
   rng: number;
@@ -175,7 +190,7 @@ export interface World {
   wipe: { k: number; to: Req } | null;
   /** せーの! t=経過、by=言った人、a=2人のAが「ハイ!」から何フレームずれたか(まだなら NO_TAP) */
   call: { t: number; by: 0 | 1; a: [number, number] } | null;
-  pause: { by: 0 | 1; sel: number } | null;
+  pause: Pause | null;
   /** 直前の結果発表で出た賞の名前 */
   aw: string[];
   /** 席ごとの、おでこの札(Look.fuda)。結果発表で貼り替える */
