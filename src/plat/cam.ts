@@ -18,19 +18,39 @@ export interface Cam {
 }
 export const newCam = (): Cam => ({ x: 0, y: 0, z: 1, lead: 0, shake: 0, ox: 0, oy: 0, fresh: true });
 
-export function updateCam(cam: Cam, s: PlatState, lv: Level, me: -1 | 0 | 1, pos: [[number, number], [number, number]], dt: number, time: number): void {
+/** カメラの狙い。章の仕組みが書き換えてよい */
+export interface CamAim {
+  x: number;
+  y: number;
+  z: number;
+  /** true なら、盤面の外が映ってもよい */
+  free: boolean;
+}
+
+export function updateCam(cam: Cam, s: PlatState, lv: Level, me: -1 | 0 | 1, pos: [[number, number], [number, number]], dt: number, time: number, tweak?: (t: CamAim) => void): void {
   const sec = lv.secs[s.sec];
+  const mode = sec?.cam ?? 'me';
   let z = sec?.zoom ?? 1;
   let fx: number;
   let fy: number;
+  let free = false;
   const [p, q] = pos;
-  if (me < 0) {
-    // 1台で2人: 両方が映るまで引く
+  if (mode === 'fix' || Array.isArray(mode)) {
+    // 決まった範囲を映したまま動かない
+    const r = Array.isArray(mode) ? { x: sec.x + mode[0] * T, y: sec.y + mode[1] * T, w: mode[2] * T, h: mode[3] * T } : sec;
+    z = clamp(Math.min(VIEW_W / r.w, VIEW_H / r.h), 0.45, 1.25);
+    fx = r.x + r.w / 2;
+    fy = r.y + r.h / 2;
+    free = true;
+  } else if (me < 0 || mode === 'both') {
+    // 2人とも映るまで引く
     const dx = Math.abs(p[0] - q[0]) + 280;
     const dy = Math.abs(p[1] - q[1]) + 220;
-    z = clamp(Math.min(z, VIEW_W / dx, VIEW_H / dy), 0.5, 1.1);
-    fx = (p[0] + q[0]) / 2;
-    fy = (p[1] + q[1]) / 2;
+    z = clamp(Math.min(z, VIEW_W / dx, VIEW_H / dy), 0.5, me < 0 ? 1.1 : 1);
+    const want = clamp((s.h[0].vx + s.h[1].vx) * 18, -110, 110);
+    cam.lead += (want - cam.lead) * (1 - Math.exp(-dt * 1.8));
+    fx = (p[0] + q[0]) / 2 + (me < 0 ? 0 : cam.lead);
+    fy = (p[1] + q[1]) / 2 - (me < 0 ? 0 : 16);
   } else {
     const i: 0 | 1 = me === 1 ? 1 : 0;
     const a = pos[i];
@@ -52,6 +72,14 @@ export function updateCam(cam: Cam, s: PlatState, lv: Level, me: -1 | 0 | 1, pos
     const far = Math.max(Math.abs(dx) / (VIEW_W * 0.8), Math.abs(dy) / (VIEW_H * 0.8));
     z *= clamp(1.06 - Math.max(0, far - 0.6) * 0.28, 0.82, 1);
   }
+  if (tweak) {
+    const a: CamAim = { x: fx, y: fy, z, free };
+    tweak(a);
+    fx = a.x;
+    fy = a.y;
+    z = a.z;
+    free = a.free;
+  }
   const kz = 1 - Math.exp(-dt * 2.4);
   cam.z = cam.fresh ? z : cam.z + (z - cam.z) * kz;
   // 盤面の外を映しすぎない
@@ -59,8 +87,10 @@ export function updateCam(cam: Cam, s: PlatState, lv: Level, me: -1 | 0 | 1, pos
   const hh = VIEW_H / 2 / cam.z;
   const W = lv.W * T;
   const H = lv.H * T;
-  fx = W <= hw * 2 ? W / 2 : clamp(fx, hw, W - hw);
-  fy = H <= hh * 2 ? H - hh + Math.max(0, (hh * 2 - H) * 0) : clamp(fy, hh - T * 2, H - hh);
+  if (!free) {
+    fx = W <= hw * 2 ? W / 2 : clamp(fx, hw, W - hw);
+    fy = H <= hh * 2 ? H - hh : clamp(fy, hh - T * 2, H - hh);
+  }
   if (cam.fresh || Math.abs(fx - cam.x) > VIEW_W * 2.2 || Math.abs(fy - cam.y) > VIEW_H * 2.6) {
     cam.x = fx;
     cam.y = fy;

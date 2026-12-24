@@ -35,7 +35,7 @@ export function asciiView(s: PlatState, o: { w?: number; h?: number; full?: bool
     for (let y = Math.floor(py / T); y <= Math.floor((py + ph - 1) / T); y++)
       for (let x = Math.floor(px / T); x <= Math.floor((px + pw - 1) / T); x++) if (g[y - y0]?.[x - x0] !== undefined) g[y - y0][x - x0] = ch;
   };
-  for (const e of s.e) if (e.t !== 'zone' && e.t !== 'logic' && e.t !== 'fan' && e.t !== 'rise' && e.t !== 'chase') put(e.x, e.y, Math.max(1, e.w), Math.max(1, e.h), ECH[e.t] ?? 'E');
+  for (const e of s.e) if (!e.off && e.t !== 'zone' && e.t !== 'logic' && e.t !== 'fan' && e.t !== 'rise' && e.t !== 'chase') put(e.x, e.y, Math.max(1, e.w), Math.max(1, e.h), ECH[e.t] ?? 'E');
   put(s.h[0].x + 8, s.h[0].y + 17, 8, 8, 'M');
   put(s.h[1].x + 8, s.h[1].y + 17, 8, 8, 'Z');
   const sec = lv.secs[s.sec];

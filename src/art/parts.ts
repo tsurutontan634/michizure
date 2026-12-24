@@ -126,9 +126,7 @@ interface Sprite {
   k: number; // 焼いた細かさ(実px/論理px)
   cw: number; // 1コマの画素数
   ch: number;
-  sx: number;
-  sy: number;
-  cols: number;
+  at: number[]; // コマごとの置き場所 x,y,x,y…
 }
 
 const shapes = new Map<string, Shape>();
@@ -148,11 +146,12 @@ function setTint(color: string, dark: string, light: string, deep: string): void
   tints.set(color, { main: color, dark, light, deep });
 }
 
-const PAGE_W = 2048;
+const PAGE = 2048;
 const PAGE_H = 1024;
 const sprites = new Map<Shape, Map<string, Sprite>>();
 const all: Sprite[] = [];
 let fresh: Sprite[] = []; // まだ焼いていないもの
+let sorted = true;
 let scale = 0; // 焼く細かさ(実px/論理px)
 let page: HTMLCanvasElement | null = null;
 let penX = 0;
@@ -165,10 +164,11 @@ function sprite(name: string, color: string): Sprite {
   if (!m) sprites.set(shape, (m = new Map()));
   let s = m.get(color);
   if (!s) {
-    s = { shape, tint: tintOf(color), page: null, k: 1, cw: 0, ch: 0, sx: 0, sy: 0, cols: 1 };
+    s = { shape, tint: tintOf(color), page: null, k: 1, cw: 0, ch: 0, at: [] };
     m.set(color, s);
     all.push(s);
     fresh.push(s);
+    sorted = false;
   }
   return s;
 }
@@ -177,29 +177,34 @@ function bakeSprite(s: Sprite): void {
   s.k = scale * (s.shape.res ?? 1);
   s.cw = Math.ceil(hw * 2 * s.k) + 2;
   s.ch = Math.ceil(hh * 2 * s.k) + 2;
-  s.cols = Math.max(1, Math.min(frames, Math.floor(PAGE_W / s.cw)));
-  const w = s.cw * s.cols;
-  const h = s.ch * Math.ceil(frames / s.cols);
-  if (penX + w > PAGE_W) {
-    penX = 0;
-    penY += rowH;
-    rowH = 0;
-  }
-  if (!page || penY + h > page.height) {
+  // コマを左から詰めて並べ、端まで来たら次の段へ。1つの形は必ず同じ紙におさめる
+  const place = (): boolean => {
+    s.at.length = 0;
+    for (let f = 0; f < frames; f++) {
+      if (penX + s.cw > PAGE) {
+        penX = 0;
+        penY += rowH;
+        rowH = 0;
+      }
+      if (!page || penY + s.ch > page.height) return false;
+      s.at.push(penX, penY);
+      penX += s.cw;
+      rowH = Math.max(rowH, s.ch);
+    }
+    return true;
+  };
+  if (!place()) {
     page = document.createElement('canvas');
-    page.width = Math.max(PAGE_W, w);
-    page.height = Math.max(PAGE_H, h);
+    page.width = PAGE;
+    page.height = Math.max(PAGE_H, s.ch * Math.ceil(frames / Math.max(1, Math.floor(PAGE / s.cw))));
     penX = penY = rowH = 0;
+    place();
   }
   s.page = page;
-  s.sx = penX;
-  s.sy = penY;
-  penX += w;
-  rowH = Math.max(rowH, h);
-  const g = page.getContext('2d')!;
+  const g = page!.getContext('2d')!;
   for (let f = 0; f < frames; f++) {
-    const x = s.sx + (f % s.cols) * s.cw;
-    const y = s.sy + Math.floor(f / s.cols) * s.ch;
+    const x = s.at[f * 2];
+    const y = s.at[f * 2 + 1];
     g.save();
     g.beginPath();
     g.rect(x, y, s.cw, s.ch);
@@ -216,27 +221,34 @@ function prepare(need: number): void {
   if (!scale || need > scale * 1.35 || need < scale * 0.4) {
     scale = need <= 1.1 ? 1.25 : need <= 1.7 ? 2 : need <= 2.3 ? 2.5 : need <= 3.2 ? 3.25 : 4;
     page = null;
+    for (const s of all) s.page = null;
     fresh = all.slice();
+    sorted = false;
   }
-  if (fresh.length) {
-    // 背の高い順に並べると、焼き場のすき間が減る
-    fresh.sort((p, q) => q.shape.hh * (q.shape.res ?? 1) - p.shape.hh * (p.shape.res ?? 1));
-    for (let i = 0; i < fresh.length; i++) bakeSprite(fresh[i]);
-    fresh.length = 0;
+  if (!fresh.length) return;
+  if (!sorted) {
+    // 背の高い順に並べると、すき間が減る(末尾から焼く)
+    fresh.sort((p, q) => p.shape.hh * (p.shape.res ?? 1) - q.shape.hh * (q.shape.res ?? 1));
+    sorted = true;
+  }
+  // まとめて焼くと画面が止まるので、1回の描画では 4ms まで。間に合わない形は、使うときにその場で焼く
+  const t = performance.now();
+  while (fresh.length && performance.now() - t < 4) {
+    const s = fresh.pop()!;
+    if (!s.page) bakeSprite(s);
   }
 }
 /** 粒の形を1つ、その場に描く(粒にしない飾りや、自分で描く粒の部品に) */
 export function drawShape(c: Ctx, name: string, color: string, x: number, y: number, size = 1, rot = 0, frame = 0): void {
   const s = sprite(name, color);
-  if (!s.page) {
-    if (!scale) scale = 2.5;
-    prepare(scale);
-  }
+  if (!scale) scale = 2.5;
+  if (!s.page) bakeSprite(s);
+  const i = (frame % s.shape.frames) * 2;
+  const co = (Math.cos(rot) * size) / s.k;
+  const si = (Math.sin(rot) * size) / s.k;
   c.save();
-  c.translate(x, y);
-  if (rot) c.rotate(rot);
-  c.scale(size / s.k, size / s.k);
-  c.drawImage(s.page!, s.sx + (frame % s.cols) * s.cw, s.sy + ((frame / s.cols) | 0) * s.ch, s.cw, s.ch, -s.cw / 2, -s.ch / 2, s.cw, s.ch);
+  c.transform(co, si, -si, co, x, y);
+  c.drawImage(s.page!, s.at[i], s.at[i + 1], s.cw, s.ch, -s.cw / 2, -s.ch / 2, s.cw, s.ch);
   c.restore();
 }
 
@@ -442,7 +454,7 @@ export function createParts(): PartsApi {
       const m = c.getTransform();
       const need = Math.sqrt(m.a * m.a + m.b * m.b);
       if (cold.length) warm();
-      if (fresh.length || !scale || need > scale * 1.35 || need < scale * 0.4) prepare(need);
+      prepare(need);
       const W = c.canvas.width;
       const H = c.canvas.height;
       if (m.b === 0 && m.a > 0) {
@@ -492,6 +504,7 @@ export function createParts(): PartsApi {
           continue;
         }
         const q = p.spr!;
+        if (!q.page) bakeSprite(q);
         const big = Math.max(q.shape.hw, q.shape.hh) * s * need * (1 + p.stretch * 3);
         if (px < -big || py < -big || px > W + big || py > H + big) continue;
         let sx = s;
@@ -513,7 +526,8 @@ export function createParts(): PartsApi {
         const si = Math.sin(rot);
         c.setTransform((m.a * co + m.c * si) * sx, (m.b * co + m.d * si) * sx, (m.c * co - m.a * si) * sy, (m.d * co - m.b * si) * sy, px, py);
         if (al !== alpha) c.globalAlpha = alpha = al;
-        c.drawImage(q.page!, q.sx + (f % q.cols) * q.cw, q.sy + ((f / q.cols) | 0) * q.ch, q.cw, q.ch, -q.cw / 2 / q.k, -q.ch / 2 / q.k, q.cw / q.k, q.ch / q.k);
+        f = (f % q.shape.frames) * 2;
+        c.drawImage(q.page!, q.at[f], q.at[f + 1], q.cw, q.ch, -q.cw / 2 / q.k, -q.ch / 2 / q.k, q.cw / q.k, q.ch / q.k);
       }
       c.setTransform(m);
       c.globalAlpha = ga;
@@ -591,7 +605,7 @@ const LUMPS = [
 const LATE = [0.35, 0.95, 0.6, 0.2, 0, 0.3, 0.75]; // 固まりごとの、消え始めの遅れ
 const PUFF_N = 10;
 function drawPuff(g: Ctx, f: number, t: Tint, v: 0 | 1): void {
-  const q = f / (PUFF_N - 0.6);
+  const q = f / (PUFF_N + 0.3);
   const lumps = (dx: number, dy: number, dr: number, color: string, lit: boolean): void => {
     g.fillStyle = color;
     g.beginPath();
@@ -614,8 +628,8 @@ function drawPuff(g: Ctx, f: number, t: Tint, v: 0 | 1): void {
   const h = smooth((q - 0.26) / 0.8);
   disc(g, '#000', lerp(7, 3.4, h) * (v ? 0.5 : 1), lerp(6, 3, h) * (v ? 1.2 : 1), h * 19);
 }
-registerShape('puff', { hw: 22, hh: 22, frames: PUFF_N, draw: (g, f, t) => drawPuff(g, f, t, 0) });
-registerShape('puff2', { hw: 22, hh: 22, frames: PUFF_N, draw: (g, f, t) => drawPuff(g, f, t, 1) });
+registerShape('puff', { hw: 22, hh: 22, frames: PUFF_N, res: 0.8, draw: (g, f, t) => drawPuff(g, f, t, 0) });
+registerShape('puff2', { hw: 22, hh: 22, frames: PUFF_N, res: 0.8, draw: (g, f, t) => drawPuff(g, f, t, 1) });
 
 // --- 一瞬の光 ---
 registerShape('flash', {
@@ -901,12 +915,12 @@ registerShape('sweat', {
 const FINGERS = [[-27, 27, 4.4], [-15.5, 46, 5.2], [-1, 60, 6], [14, 43, 5], [26.5, 29, 4.2]] as const;
 registerShape('crown', {
   // 水しぶきの冠。低い幕から指が伸び、先が玉になってちぎれる
-  hw: 45, hh: 40, frames: 9,
+  hw: 50, hh: 40, frames: 9, res: 0.8,
   draw(g, f, t) {
     const q = (f + 0.7) / 9;
     const rise = Math.sin(Math.min(1, q * 1.55) * Math.PI * 0.6);
     const fall = 1 - smooth((q - 0.46) / 0.5);
-    const wide = 0.6 + q * 0.62;
+    const wide = 0.62 + q * 0.5;
     const y0 = 37;
     const wall = (dx: number, top: number, thin: number, color: string): void => {
       g.fillStyle = color;
@@ -2184,6 +2198,7 @@ registerPart('coin', (k, x, y, a) => {
   p.g = 420;
   p.drag = 1.4;
   p.vf = 17;
+  p.top = true;
   p.size = 1.05;
   p.pop = 0.1;
   p.out = 0.14;
@@ -2392,7 +2407,7 @@ registerPart('boom', (k, x, y, a) => {
   const s = R / 60;
   k.glow(x, y, R * 2.1, PAL.orange, 0.5).front = true;
   k.flash(x, y, R * 1.15, PAL.goldL, 0.14);
-  k.ring(x, y, R * 1.3, PAL.paperL, 0.26, 11 * Math.sqrt(s));
+  k.ring(x, y, R * 1.3, PAL.paperL, 0.26, 11 * Math.sqrt(s)).d = TAU / 32; // ちぎれた輪が、花びらと重ならない向き
   // 菊の花びら。火の玉の後ろから伸びる
   for (let i = 0; i < 26; i++) {
     const outer = i < 16;

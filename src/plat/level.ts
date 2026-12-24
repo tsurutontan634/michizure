@@ -65,11 +65,24 @@ export interface Rules {
   [k: string]: any;
 }
 
-/** 部品の定義。t が種類。ほかの項目は種類ごとに違う */
+/**
+ * 部品の定義。t が種類。ほかの項目は種類ごとに違う。どの部品にも使える項目:
+ *   dx dy   文字の位置からのずれ(タイル)
+ *   see     0/1 = その人の画面にだけ見える(当たりは2人とも同じ)
+ *   only    0/1 = その人にだけ固い(もう片方は素通り)
+ *   pats    [0,2] = 区画の型がその番号のときだけ存在する
+ *   pos     [[dx,dy],…] = 型の番号ごとの位置のずれ(タイル)
+ */
 export interface EntDef {
   t: string;
   [k: string]: any;
 }
+/**
+ * 区画でのカメラ。
+ *   me=自分を追う(標準) both=2人の中点を2人とも同じ枠で見る fix=区画全体が入る所で動かない
+ *   [x,y,w,h]=区画の中のその範囲(タイル)を映して動かない
+ */
+export type CamMode = 'me' | 'both' | 'fix' | [number, number, number, number];
 /** 独自の文字に割り当てるタイル。see: 0/1 = その人の画面にだけ見える */
 export interface TileDef {
   as: string;
@@ -88,6 +101,11 @@ export interface SectionDef {
   shift?: number;
   /** この区画での画面の引き(1が標準、0.8で広く映る) */
   zoom?: number;
+  cam?: CamMode;
+  /** 型の数。灯籠からやり直すたびに、直前と違う型を選び直す(部品の pats と pos が変わる) */
+  pats?: number;
+  /** この区画だけの、章の仕組みへ渡す設定 */
+  opt?: Record<string, any>;
 }
 export interface StageDef {
   id: string; // 例 '1-3'
@@ -121,6 +139,9 @@ export interface Section {
   rules: Rules;
   hint: string;
   zoom: number;
+  cam: CamMode;
+  pats: number;
+  opt: Record<string, any>;
 }
 export interface Corner {
   x: number;
@@ -257,7 +278,7 @@ export function compileStage(def: StageDef): Level {
     if (!p2 && lan) p2 = { x: (lan as any).x + 18, y: (lan as any).y };
     if (!p1 || !p2) throw new LevelError(`${def.id} 区画${si + 1}: 出発点がない(1 と 2、または C を置く)`);
     if (si > 0 && !lan) throw new LevelError(`${def.id} 区画${si + 1}: 灯籠 C がない`);
-    secs.push({ i: si, x: o.x * T, y: o.y * T, w: g.w * T, h: g.h * T, spawn: [p1, p2], rules, hint: s.hint ?? '', zoom: s.zoom ?? 1 });
+    secs.push({ i: si, x: o.x * T, y: o.y * T, w: g.w * T, h: g.h * T, spawn: [p1, p2], rules, hint: s.hint ?? '', zoom: s.zoom ?? 1, cam: s.cam ?? 'me', pats: s.pats ?? 0, opt: s.opt ?? {} });
   });
 
   const lv: Level = { def, id: def.id, W, H, t, see, ents, secs, corners: new Map(), guCount: gu, hasSee };

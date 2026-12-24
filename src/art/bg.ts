@@ -1,5 +1,6 @@
 // 背景の枠組み。情景(scenes/<id>.ts)の層を1回だけ焼き、カメラに合わせてずらしながら奥から重ねる。
 // 座標は全部、画面(960x540)。カメラが引いても背景の大きさは変えない(遠くの物は、少し下がっても大きさが変わって見えない)。
+// 焼いた絵は、必ず実際の画素にそろえて貼る。端数でずらすと、絵を描く手間が10倍近くになり、切り絵の縁もにじむ。
 import { VIEW_H, VIEW_W } from '../core/types.ts';
 import type { Theme } from './theme.ts';
 import { SCENES } from './scenes/all.ts';
@@ -9,20 +10,17 @@ export type { BgCam } from './scenes/types.ts';
 
 type C2D = CanvasRenderingContext2D;
 
-/** 焼いた1層。上の何も描かれていない所は捨ててある */
+/** 焼いた1層。大きさは全部、焼いた絵の画素で数える */
 interface Sheet {
   l: SceneLayer;
   cv: HTMLCanvasElement;
-  pat: CanvasPattern;
-  /** 下端の1行だけを縦に伸ばしたもの。下端が見える高さまで登ったときに、画面の下まで埋める */
-  foot: CanvasPattern | null;
-  /** 焼いた範囲の上端(絵の座標、論理px) */
+  /** 絵全体の高さ。cv は上の何も描かれていない所(top 行)を捨ててある */
+  h: number;
   top: number;
-  /** ここから下は隙間なく不透明(絵の座標)。奥の層を描かずに済む */
+  /** この行から下は隙間なく不透明。奥の層を描かずに済む */
   full: number;
-  /** 焼いた絵の1画素が論理何pxか */
-  sx: number;
-  sy: number;
+  /** 下端の色。下端が見える高さまで登ったとき、画面の下まで埋める。色が1つでなければ、その1行を縦に伸ばす */
+  foot: string | HTMLCanvasElement | null;
 }
 interface Baked {
   theme: Theme;
@@ -34,19 +32,23 @@ interface Baked {
 
 // 4K でも、背景は 2 倍の細かさで足りる(主役より少し甘いくらいが、手前が引き立つ)
 const MAX_Q = 2;
-const KEEP = 2; // 覚えておく舞台の数。境内と今の舞台
+const KEEP = 2; // 覚えておく舞台の数。境内と、今の舞台
 let kept: Baked[] = [];
 let useNo = 0;
 let resizing = 0;
 
-/** 不透明さを行ごとに調べて、上の空きと、隙間なく塗られた行を見つける */
-function measure(cv: HTMLCanvasElement, h: number): { top: number; full: number } {
+const canvas = (w: number, h: number): HTMLCanvasElement => {
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, w);
+  cv.height = Math.max(1, h);
+  return cv;
+};
+
+/** 不透明さを行ごとに調べて、上の空き・隙間なく塗られた行・下端の色を見つける */
+function measure(cv: HTMLCanvasElement): { top: number; full: number; foot: string | null } {
   const w = Math.min(320, cv.width);
-  const n = Math.min(Math.ceil(h / 2), cv.height);
-  const t = document.createElement('canvas');
-  t.width = w;
-  t.height = n;
-  const k = t.getContext('2d')!;
+  const n = Math.max(2, Math.ceil(cv.height / 3));
+  const k = canvas(w, n).getContext('2d')!;
   k.imageSmoothingQuality = 'medium';
   k.drawImage(cv, 0, 0, w, n);
   const d = k.getImageData(0, 0, w, n).data;
@@ -63,158 +65,174 @@ function measure(cv: HTMLCanvasElement, h: number): { top: number; full: number 
     if (hi > 0) top = y;
     if (lo >= 254 && full === y + 1) full = y;
   }
-  const s = h / n;
-  // 縮めて調べているので、境目は1行ぶん控えめに見る
-  return { top: Math.max(0, Math.floor((top - 1) * s)), full: full >= n ? Infinity : Math.min(h, (full + 1) * s) };
+  const s = cv.height / n;
+  const o = (n - 1) * w * 4;
+  let even = true;
+  for (let i = o; i < o + w * 4 && even; i++) even = Math.abs(d[i] - d[o + (i & 3)]) <= 2;
+  return {
+    // 縮めて調べているので、境目は控えめに見る
+    top: Math.max(0, Math.floor((top - 1) * s)),
+    full: full >= n ? Infinity : full === 0 ? 0 : Math.min(cv.height, Math.ceil((full + 1) * s)),
+    foot: even ? `rgb(${d[o]},${d[o + 1]},${d[o + 2]})` : null,
+  };
 }
 
-function bakeLayer(c: C2D, l: SceneLayer, theme: Theme, q: number): Sheet {
-  let cv = document.createElement('canvas');
-  cv.width = Math.max(1, Math.round(l.w * q));
-  cv.height = Math.max(1, Math.round(l.h * q));
+function bakeLayer(l: SceneLayer, theme: Theme, q: number): Sheet {
+  let cv = canvas(Math.round(l.w * q), Math.round(l.h * q));
   const k = cv.getContext('2d')!;
-  const sx = l.w / cv.width;
-  const sy = l.h / cv.height;
-  k.scale(1 / sx, 1 / sy);
+  k.scale(cv.width / l.w, cv.height / l.h);
   k.lineJoin = k.lineCap = 'round';
   l.draw(k, l.w, l.h, theme);
-  let { top, full } = measure(cv, l.h);
-  let foot: CanvasPattern | null = null;
-  if (l.repeatY) {
-    top = 0;
-    full = Infinity;
-  } else {
-    if (full < l.h) {
-      const row = document.createElement('canvas');
-      row.width = cv.width;
-      row.height = 1;
-      row.getContext('2d')!.drawImage(cv, 0, cv.height - 2, cv.width, 1, 0, 0, cv.width, 1);
-      foot = c.createPattern(row, 'repeat');
+  const h = cv.height;
+  if (l.repeatY) return { l, cv, h, top: 0, full: Infinity, foot: null };
+  const m = measure(cv);
+  let foot: Sheet['foot'] = null;
+  if (m.full < h) {
+    foot = m.foot;
+    if (!foot) {
+      foot = canvas(cv.width, 1);
+      foot.getContext('2d')!.drawImage(cv, 0, 1 - h);
     }
-    const cut = Math.floor(top / sy);
-    if (cut > 24) {
-      const small = document.createElement('canvas');
-      small.width = cv.width;
-      small.height = Math.max(1, cv.height - cut);
-      small.getContext('2d')!.drawImage(cv, 0, -cut);
-      cv.width = cv.height = 0;
-      cv = small;
-      top = cut * sy;
-    } else top = 0;
   }
-  return { l, cv, pat: c.createPattern(cv, l.repeatY ? 'repeat' : 'repeat-x')!, foot, top, full, sx, sy };
+  let top = 0;
+  if (m.top > 24) {
+    top = m.top;
+    const small = canvas(cv.width, h - top);
+    small.getContext('2d')!.drawImage(cv, 0, -top);
+    cv.width = cv.height = 0; // 大きい絵は、すぐに手放す
+    cv = small;
+  }
+  return { l, cv, h, top, full: m.full, foot };
 }
 
 function drop(b: Baked): void {
-  for (const s of b.sheets) s.cv.width = s.cv.height = 0; // 大きい絵は、すぐに手放す
+  for (const s of b.sheets) s.cv.width = s.cv.height = 0;
 }
-function bakedFor(c: C2D, theme: Theme, px: number): Baked | null {
+function bakedFor(theme: Theme, px: number): Baked | null {
   const scene = SCENES[theme.bgKey];
   if (!scene) return null;
   const q = Math.min(MAX_Q, px);
   let b = kept.find((k) => k.theme === theme);
   // 窓の大きさを変えている最中は毎回焼き直さず、落ち着いてから焼く
-  if (b && Math.abs(b.q - q) > 0.001 && ++resizing > 20) {
-    drop(b);
-    kept = kept.filter((k) => k !== b);
-    b = undefined;
-  }
-  if (!b) {
-    if (!kept.some((k) => k.scene === scene)) clearStamps();
-    b = { theme, scene, q, sheets: scene.layers.map((l) => bakeLayer(c, l, theme, q)), use: 0 };
-    kept.push(b);
-    if (kept.length > KEEP) {
-      kept.sort((p, r) => r.use - p.use);
-      const fresh = kept.pop()!; // 新しいものは use が 0 なので最後に来る
-      drop(kept.pop()!);
-      kept.push(fresh);
+  if (b && Math.abs(b.q - q) > 1e-4) {
+    if (++resizing > 12) {
+      drop(b);
+      kept = kept.filter((k) => k !== b);
+      b = undefined;
     }
+  } else resizing = 0;
+  if (!b) {
+    resizing = 0;
+    clearStamps();
+    while (kept.length >= KEEP) {
+      kept.sort((p, r) => r.use - p.use);
+      drop(kept.pop()!);
+    }
+    b = { theme, scene, q, sheets: scene.layers.map((l) => bakeLayer(l, theme, q)), use: 0 };
+    kept.push(b);
   }
-  if (Math.abs(b.q - q) <= 0.001) resizing = 0;
   b.use = ++useNo;
   stampScale(b.q);
   return b;
 }
 
-let sky: { key: string; g: CanvasGradient } | null = null;
-function fillSky(c: C2D, cols: readonly string[], y1: number): void {
-  const key = cols.join();
+// 空は、幅1画素の帯に塗ってから横に伸ばす(大きなグラデーションを毎回塗らない)
+let sky: { key: string; cv: HTMLCanvasElement } | null = null;
+function fillSky(c: C2D, cols: readonly string[], W: number, H: number, y1: number): void {
+  const key = `${H}/${cols.join()}`;
   if (sky?.key !== key) {
-    const g = c.createLinearGradient(0, 0, 0, VIEW_H);
+    const cv = sky?.cv.height === H ? sky.cv : canvas(1, H);
+    const k = cv.getContext('2d', { alpha: false })!;
+    const g = k.createLinearGradient(0, 0, 0, H);
     cols.forEach((s, i) => g.addColorStop(cols.length < 2 ? 0 : i / (cols.length - 1), s));
-    sky = { key, g };
+    k.fillStyle = g;
+    k.fillRect(0, 0, 1, H);
+    sky = { key, cv };
   }
-  c.fillStyle = sky.g;
-  c.fillRect(0, 0, VIEW_W, y1);
-}
-
-const M = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
-function put(c: C2D, p: CanvasPattern, s: Sheet, x: number, y: number, y0: number, y1: number): void {
-  if (y1 <= y0) return;
-  M.a = s.sx;
-  M.d = s.sy;
-  M.e = x;
-  M.f = y;
-  p.setTransform(M);
-  c.fillStyle = p;
-  c.fillRect(0, y0, VIEW_W, y1 - y0);
+  c.drawImage(sky.cv, 0, 0, 1, y1, 0, 0, W, y1);
 }
 
 /** 画面座標(960x540)で呼ばれる。空 → 層(奥から) → 動くもの の順に描く */
 export function drawBackground(c: C2D, theme: Theme, cam: BgCam, time: number, px: number): void {
-  const b = bakedFor(c, theme, px);
+  const b = bakedFor(theme, px);
+  const m = c.getTransform();
+  const k = m.a; // 論理1px が、いま実際の何画素か
+  const W = Math.ceil(VIEW_W * k);
+  const H = Math.ceil(VIEW_H * k);
+  const ox = Math.round(m.e);
+  const oy = Math.round(m.f);
+  c.setTransform(1, 0, 0, 1, ox, oy);
   if (!b) {
-    fillSky(c, theme.sky, VIEW_H);
+    fillSky(c, theme.sky, W, H, H);
+    c.setTransform(m);
     return;
   }
+  const { sheets, scene } = b;
+  const n = sheets.length;
   const cx = cam.x + cam.w / 2 - VIEW_W / 2;
   const up = Math.max(0, cam.H - cam.y - cam.h); // 世界の底から、どれだけ登ったか
-  const n = b.sheets.length;
   // 手前から見ていき、奥の層のうち隠れて見えない行は描かない
   const ys: number[] = [];
   const cuts: number[] = [];
-  let floor = VIEW_H;
+  let floor = H;
   for (let i = n - 1; i >= 0; i--) {
-    const { l, full } = b.sheets[i];
-    const y = l.bottom - l.h + up * (l.depthY ?? l.depth / 2);
-    ys[i] = y;
+    const { l, full } = sheets[i];
+    ys[i] = Math.round((l.bottom - l.h + up * (l.depthY ?? l.depth / 2)) * k);
     cuts[i] = floor;
-    if (y + full < floor) floor = Math.max(0, y + full);
+    if (full !== Infinity) floor = Math.max(0, Math.min(floor, ys[i] + Math.ceil(full * (k / b.q))));
   }
-  if (floor > 0) fillSky(c, b.scene.sky?.(cam, theme) ?? theme.sky, floor);
+  if (floor > 0) fillSky(c, scene.sky?.(cam, theme) ?? theme.sky, W, H, floor);
   for (let i = 0; i < n; i++) {
-    const s = b.sheets[i];
-    const { l } = s;
+    const { l, cv, h, top, foot } = sheets[i];
+    // 焼いた細かさと画面がそろっていれば e は 1。そろっていないときも、1枚の幅は必ず整数の画素にして継ぎ目を防ぐ
+    const e = Math.abs(k / b.q - 1) < 1e-4 ? 1 : k / b.q;
+    const tw = e === 1 ? cv.width : Math.round(cv.width * e);
+    const th = Math.round(h * e);
     const y = ys[i];
-    const scroll = cx * l.depth - (l.drift ?? 0) * time;
-    const x = -(((scroll % l.w) + l.w) % l.w);
-    if (l.repeatY) put(c, s.pat, s, x, y, 0, cuts[i]);
-    else {
-      const end = y + l.h;
-      put(c, s.pat, s, x, y + s.top, Math.max(0, y + s.top), Math.min(cuts[i], end));
-      if (s.foot && end < cuts[i]) put(c, s.foot, s, x, 0, Math.max(0, end - s.sy), cuts[i]);
+    const scroll = Math.round((cx * l.depth - (l.drift ?? 0) * time) * k);
+    const n0 = Math.floor(scroll / tw);
+    const n1 = Math.floor((scroll + W - 1) / tw);
+    const v0 = l.repeatY ? Math.floor(-y / th) : 0;
+    const v1 = l.repeatY ? Math.floor((cuts[i] - 1 - y) / th) : 0;
+    for (let v = v0; v <= v1; v++) {
+      const y0 = y + v * th;
+      const a = Math.max(0, y0 + Math.floor(top * e));
+      const z = Math.min(cuts[i], y0 + th);
+      if (z <= a) continue;
+      const sy = Math.max(0, (a - y0) / e - top);
+      const sh = Math.min(cv.height - sy, (z - a) / e);
+      for (let j = n0; j <= n1; j++) {
+        const x = j * tw - scroll;
+        c.drawImage(cv, 0, sy, cv.width, sh, x, a, tw, z - a);
+        if (foot && y0 + th < cuts[i] && typeof foot !== 'string') c.drawImage(foot, 0, 0, cv.width, 1, x, y0 + th, tw, cuts[i] - y0 - th);
+      }
+    }
+    if (typeof foot === 'string' && y + th < cuts[i]) {
+      c.fillStyle = foot;
+      c.fillRect(0, Math.max(0, y + th), W, cuts[i] - Math.max(0, y + th));
     }
     if (!l.live) continue;
     // 隣の1枚にはみ出した物が画面の端で急に消えないよう、少し外まで見る
-    const m = 160;
-    const n0 = Math.floor((scroll - m) / l.w);
-    const n1 = Math.floor((scroll + VIEW_W + m) / l.w);
-    const v0 = l.repeatY ? Math.floor((-y - m) / l.h) : 0;
-    const v1 = l.repeatY ? Math.floor((VIEW_H - y + m) / l.h) : 0;
-    for (let v = v0; v <= v1; v++) {
-      const ty = y + v * l.h;
-      if (ty > VIEW_H || ty + l.h < -m) continue;
-      for (let h = n0; h <= n1; h++) {
+    const pad = Math.round(160 * k);
+    const a0 = Math.floor((scroll - pad) / tw);
+    const a1 = Math.floor((scroll + W + pad) / tw);
+    const b0 = l.repeatY ? Math.floor((-y - pad) / th) : 0;
+    const b1 = l.repeatY ? Math.floor((H + pad - y) / th) : 0;
+    for (let v = b0; v <= b1; v++) {
+      const y0 = y + v * th;
+      if (y0 > H || y0 + th < -pad) continue;
+      for (let j = a0; j <= a1; j++) {
         c.save();
-        c.translate(h * l.w - scroll, ty);
-        l.live(c, time, theme, h + v * 7);
+        c.setTransform(k, 0, 0, k, ox + j * tw - scroll, oy + y0);
+        l.live(c, time, theme, j + v * 7);
         c.restore();
       }
     }
   }
-  if (b.scene.live) {
+  c.setTransform(m);
+  if (scene.live) {
     c.save();
-    b.scene.live(c, cam, time, theme);
+    scene.live(c, cam, time, theme);
     c.restore();
   }
 }

@@ -4,7 +4,7 @@ import { CLEAR_HOLD, T } from './consts.ts';
 import { TL, getLevel } from './level.ts';
 import type { EntDef } from './level.ts';
 import { controlHero, findEnt, moveHero } from './hero.ts';
-import { killHero, placeHeroes, saveCp, startRules, stepDead } from './flow.ts';
+import { killHero, makeEnt, placeHeroes, rollPattern, saveCp, startRules, stepDead } from './flow.ts';
 import { heroX, heroesSolid, overlap, riding, setSolids, touchTile } from './phys.ts';
 import { ENTS, RULES } from './reg.ts';
 import type { Ctx } from './reg.ts';
@@ -44,17 +44,16 @@ export function initPlat(id: string, seed: number): PlatState {
   const lv = getLevel(id);
   const s: PlatState = {
     id, f: 0, rng: seed >>> 0, t: 0, h: [null as any, null as any], e: [], nid: 1, sig: {},
-    rules: { ...lv.secs[0].rules }, flip: 0, rope: null, sec: 0, $cp: null, dead: null, clearT: 0, over: 0,
+    rules: { ...lv.secs[0].rules }, flip: 0, pat: lv.secs.map((q) => (q.pats > 1 ? -1 : 0)), swap: 0, rope: null, sec: 0, $cp: null, dead: null, clearT: 0, over: 0,
     deaths: 0, gu: 0, guCp: 0, shakeT: 0, st: newStats(), x: {},
   };
-  lv.ents.forEach((d, di) => {
-    const ty = ENTS[d.t];
-    if (!ty) throw new Error(`${id}: 部品 '${d.t}' は登録されていない`);
-    const e: Ent = { t: d.t, id: s.nid++, x: d.x, y: d.y, w: T, h: T, solid: 0, d: di, sec: d.sec, ...(ty.make?.(d as any, lv) ?? {}) };
-    s.e.push(e);
-  });
-  placeHeroes(s);
   const k = makeCtx(s, [] as any, NO_FX);
+  lv.ents.forEach((d, di) => {
+    if (!ENTS[d.t]) throw new Error(`${id}: 部品 '${d.t}' は登録されていない`);
+    s.e.push(makeEnt(k, di, s.nid++));
+  });
+  lv.secs.forEach((q) => rollPattern(k, q.i));
+  placeHeroes(s);
   startRules(k);
   saveCp(s);
   return s;
@@ -97,7 +96,7 @@ export function stepPlat(s: PlatState, pads: Pads, fx: Fx): void {
   const sig: Record<string, number> = {};
   for (const e of s.e) {
     const ty = ENTS[e.t];
-    if (ty.on && ty.on(e, k)) {
+    if (ty.on && !e.off && ty.on(e, k)) {
       const ch = k.def(e).ch ?? e.ch;
       if (ch !== undefined) sig[ch] = (sig[ch] ?? 0) + 1;
     }
@@ -108,13 +107,15 @@ export function stepPlat(s: PlatState, pads: Pads, fx: Fx): void {
   const n = s.e.length;
   for (let j = 0; j < n; j++) {
     const e = s.e[j];
-    if (!e.gone) ENTS[e.t].step?.(e, k);
+    if (!e.gone && !e.off) ENTS[e.t].step?.(e, k);
   }
   setSolids(s);
 
   // 主役
-  controlHero(0, pads[0], k);
-  controlHero(1, pads[1], k);
+  for (const key in s.rules) if (s.rules[key]) RULES[key]?.pre?.(k);
+  for (const key in s.rules) if (s.rules[key] && RULES[key]?.pad) k.pads = [RULES[key].pad!(0, k.pads[0], k), RULES[key].pad!(1, k.pads[1], k)];
+  controlHero(0, k.pads[0], k);
+  controlHero(1, k.pads[1], k);
   for (const key in s.rules) if (s.rules[key]) RULES[key]?.force?.(k);
   // 乗られている方を先に動かす
   if (s.h[0].on === 3 && riding(s, 0)) {
@@ -142,7 +143,7 @@ export function stepPlat(s: PlatState, pads: Pads, fx: Fx): void {
   for (let j = 0; j < s.e.length; j++) {
     const e = s.e[j];
     const f = ENTS[e.t].touch;
-    if (!f || e.gone) continue;
+    if (!f || e.gone || e.off) continue;
     for (let i = 0; i < 2; i++) {
       const h = s.h[i];
       if (!h.gone && !e.gone && overlap(h, e)) f(e, h, i as 0 | 1, k);
@@ -178,7 +179,7 @@ export function stepPlat(s: PlatState, pads: Pads, fx: Fx): void {
   // ゴール: 2人とも鳥居の中
   if (!s.dead) {
     let m = 0;
-    for (const e of s.e) if (e.t === 'goal') m |= e.in;
+    for (const e of s.e) if (e.t === 'goal' && !e.off) m |= e.in;
     if (m === 3) {
       if (++s.clearT >= CLEAR_HOLD) {
         s.over = 1;

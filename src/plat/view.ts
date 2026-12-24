@@ -19,7 +19,7 @@ import { DEAD_LINK, HERO_H, HERO_W, T } from './consts.ts';
 import { SIZE_K, fullH } from './hero.ts';
 import { getLevel } from './level.ts';
 import type { EntDef, Level } from './level.ts';
-import { ENT_LOOK, RULE_LOOK } from './look.ts';
+import { ENT_LOOK, HIDDEN_LOOK, RULE_LOOK } from './look.ts';
 import type { LookCtx } from './look.ts';
 import type { Hero, PlatState } from './state.ts';
 import './look/all.ts';
@@ -51,6 +51,7 @@ export class PlatView {
   private hint = { s: '', at: -99 };
   private sec = -1;
   private lastF = -1;
+  private mir = false;
   hud = true;
 
   private load(s: PlatState, v: View): void {
@@ -109,8 +110,23 @@ export class PlatView {
       return { x: lerp(p.x, n.x, a) + this.off[i][0], y: lerp(p.y, n.y, a) + this.off[i][1] };
     }) as LookCtx['at'];
     const mid = (i: 0 | 1): [number, number] => [at[i].x + s.h[i].w / 2, at[i].y + s.h[i].h / 2];
-    updateCam(this.cam, s, lv, v.me, [mid(0), mid(1)], v.dt, v.time);
     const cam = this.cam;
+    // やられた瞬間からやり直すまでは、隠れていた物を両方の画面に見せる(だれが言わなかったか分かるように)
+    const k: LookCtx = {
+      v, s, prev: same ? prev : s, lv, theme: this.theme, time: v.time, me: v.me, px: v.px, cam, at,
+      eye: s.dead ? -1 : v.me,
+      sx: (x) => {
+        const q = (x - cam.x) * cam.z;
+        return VIEW_W / 2 + (this.mir ? -q : q);
+      },
+      sy: (y) => (y - cam.y) * cam.z + VIEW_H / 2,
+      mir: false,
+    };
+    const rules = Object.keys(s.rules).filter((q) => s.rules[q] && RULE_LOOK[q]).map((q) => RULE_LOOK[q]);
+    updateCam(cam, s, lv, v.me, [mid(0), mid(1)], v.dt, v.time, (t) => {
+      for (const r of rules) r.cam?.(t, k);
+    });
+    this.mir = k.mir = rules.some((r) => r.mirror?.(k));
     if (s.flip !== this.flip) {
       this.flip = s.flip;
       this.flipAt = v.time;
@@ -121,7 +137,6 @@ export class PlatView {
       if (h) this.hint = { s: h, at: v.time };
     }
 
-    const k: LookCtx = { v, s, prev: same ? prev : s, lv, theme: this.theme, time: v.time, me: v.me, px: v.px, cam, at };
     const hw = VIEW_W / 2 / cam.z;
     const hh = VIEW_H / 2 / cam.z;
     const x0 = cam.x - hw - 8;
@@ -129,23 +144,33 @@ export class PlatView {
     const x1 = cam.x + hw + 8;
     const y1 = cam.y + hh + 8;
     const bgc = { x: cam.x - hw, y: cam.y - hh, w: hw * 2, h: hh * 2, W: lv.W * T, H: lv.H * T };
+    const flipX = () => {
+      if (!this.mir) return;
+      c.translate(VIEW_W, 0);
+      c.scale(-1, 1);
+    };
 
     c.save();
+    flipX();
     drawBackground(c, this.theme, bgc, v.time, v.px);
     c.restore();
 
     c.save();
+    flipX();
     c.translate(VIEW_W / 2 + cam.ox, VIEW_H / 2 + cam.oy);
     c.scale(cam.z, cam.z);
     c.translate(-cam.x, -cam.y);
-    const ts = { flip: s.flip, flipT: v.time - this.flipAt, me: v.me, see: !!s.rules.see, time: v.time };
+    const ts = { flip: s.flip, flipT: v.time - this.flipAt, me: k.eye < 0 ? k.eye : (((k.eye as number) ^ s.swap) as 0 | 1), see: !!s.rules.see, time: v.time };
     const ents = (layer: 'back' | 'mid' | 'front') => {
       for (const e of s.e) {
-        if (e.wide !== 1 && e.tall !== 1 && e.t !== 'laser' && (e.x > x1 + 60 || e.x + e.w < x0 - 60 || e.y > y1 + 60 || e.y + e.h < y0 - 60)) continue;
+        if (e.off || (e.wide !== 1 && e.tall !== 1 && e.t !== 'laser' && (e.x > x1 + 60 || e.x + e.w < x0 - 60 || e.y > y1 + 60 || e.y + e.h < y0 - 60))) continue;
         const d = e.d >= 0 ? lv.ents[e.d] : NO_DEF;
         // 相方にしか見えないもの
         const see = d.see ?? e.see;
-        if (see !== undefined && v.me >= 0 && see !== v.me) continue;
+        if (see !== undefined && k.eye >= 0 && (see ^ s.swap) !== k.eye) {
+          HIDDEN_LOOK[e.t]?.(c, e, d, k, layer);
+          continue;
+        }
         const f = ENT_LOOK[e.t];
         if (f) f(c, e, d, k, layer);
         else PROPS[e.t]?.(c, e, d, k as PropCtx, layer);
@@ -155,20 +180,27 @@ export class PlatView {
     ents('back');
     this.terrain!.draw(c, x0, y0, x1, y1, ts);
     ents('mid');
-    for (const key in s.rules) if (s.rules[key]) RULE_LOOK[key]?.back?.(c, k);
+    for (const r of rules) r.back?.(c, k);
     // 乗られている方を先に描く。自分は手前
     const order: (0 | 1)[] = v.me === 0 ? [1, 0] : [0, 1];
     for (const i of order) this.hero(c, k, i);
-    for (const key in s.rules) if (s.rules[key]) RULE_LOOK[key]?.front?.(c, k);
+    for (const r of rules) r.front?.(c, k);
     ents('front');
     this.terrain!.drawFront(c, x0, y0, x1, y1, ts);
     v.parts.draw(c, 'front');
-    for (const i of order) this.overHead(c, k, i);
     c.restore();
 
     c.save();
+    flipX();
     drawAir(c, this.theme, bgc, v.time, v.px);
     c.restore();
+    for (const r of rules)
+      if (r.screen) {
+        c.save();
+        r.screen(c, k);
+        c.restore();
+      }
+    for (const i of order) this.overHead(c, k, i);
     if (this.hud) this.drawHud(c, k);
   }
 
@@ -257,17 +289,17 @@ export class PlatView {
     const q = k.at[i];
     const t = (90 - h.emoT) / 60;
     const up = h.g === 1 ? q.y - 8 : q.y + h.h + 8;
-    bubble(c, q.x + h.w / 2, up, EMOTE[h.emo]?.s ?? '', { who: i, tail: h.g === 1 ? 'down' : 'up', k: clamp(t * 7, 0, 1), alpha: clamp(h.emoT / 14, 0, 1) });
+    bubble(c, k.sx(q.x + h.w / 2), k.sy(up), EMOTE[h.emo]?.s ?? '', { who: i, tail: h.g === 1 ? 'down' : 'up', k: clamp(t * 7, 0, 1), alpha: clamp(h.emoT / 14, 0, 1) });
   }
 
   private drawHud(c: C2D, k: LookCtx): void {
-    const { s, v, lv, cam } = k;
+    const { s, v, lv } = k;
     // 相方が画面の外にいるとき、いる方向を示す
     if (v.me >= 0 && !s.h[1 - v.me].gone && !s.dead) {
       const o = (1 - v.me) as 0 | 1;
       const m = s.h[o];
-      const sx = (k.at[o].x + m.w / 2 - cam.x) * cam.z + VIEW_W / 2;
-      const sy = (k.at[o].y + m.h / 2 - cam.y) * cam.z + VIEW_H / 2;
+      const sx = k.sx(k.at[o].x + m.w / 2);
+      const sy = k.sy(k.at[o].y + m.h / 2);
       if (sx < -6 || sx > VIEW_W + 6 || sy < -6 || sy > VIEW_H + 6) {
         const ex = clamp(sx, 40, VIEW_W - 40);
         const ey = clamp(sy, 74, VIEW_H - 44);
@@ -326,12 +358,13 @@ export class PlatView {
       text(c, this.hint.s, VIEW_W / 2, VIEW_H - 43, { size: 18, align: 'center', base: 'middle', color: PAL.ink });
       c.globalAlpha = 1;
     }
+    for (const e of s.e) if (e.hud && !e.off) ENT_LOOK[e.t]?.(c, e, e.d >= 0 ? lv.ents[e.d] : NO_DEF, k, 'hud');
     for (const key in s.rules) if (s.rules[key]) RULE_LOOK[key]?.hud?.(c, k);
   }
 
   /** 世界座標が、画面の左右どのあたりか(-1〜1)。音の左右に使う */
   pan(x: number): number {
-    return clamp(((x - this.cam.x) * this.cam.z) / (VIEW_W / 2), -1.4, 1.4);
+    return clamp((((x - this.cam.x) * this.cam.z) / (VIEW_W / 2)) * (this.mir ? -1 : 1), -1.4, 1.4);
   }
   /** 画面の外にどれだけ離れているか。0=画面内 1=聞こえないほど遠い */
   far(x: number, y: number): number {

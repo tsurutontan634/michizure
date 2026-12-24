@@ -19,6 +19,7 @@ export class Bot {
   s: PlatState;
   i: 0 | 1;
   lv: Level;
+  sec: number;
   /** 今の区画の左上(タイル)。列と行は区画の地図と同じ数え方(左上が 0,0) */
   ox = 0;
   oy = 0;
@@ -28,6 +29,7 @@ export class Bot {
   constructor(s: PlatState, i: 0 | 1, sec: number, jit = 0, seed = 1) {
     this.s = s;
     this.i = i;
+    this.sec = sec;
     this.jit = jit;
     this.r = (seed * 7919 + i * 104729 + sec * 1299709 + 1) >>> 0;
     this.lv = getLevel(s.id);
@@ -43,6 +45,8 @@ export class Bot {
   get mateCol(): number { return (this.mate.x + this.mate.w / 2) / T - this.ox; }
   get mateRow(): number { return (this.mate.g === 1 ? this.mate.y + this.mate.h : this.mate.y) / T - this.oy; }
   get ground(): boolean { return this.me.on !== 0; }
+  /** この区画の、今の型の番号 */
+  get pat(): number { return this.s.pat[this.sec] ?? 0; }
   /** 種類 t の部品のうち n 番目 */
   ent(t: string, n = 0): Ent { return this.s.e.filter((e) => e.t === t)[n]; }
   /** 信号 ch を出している部品の数 */

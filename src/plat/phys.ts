@@ -12,7 +12,7 @@ export const hit = { kind: 0 as 0 | 1 | 2 | 3, tile: 0, ent: null as Ent | null 
 let solids: Ent[] = [];
 export function setSolids(s: PlatState): void {
   solids = [];
-  for (const e of s.e) if (e.solid && !e.gone) solids.push(e);
+  for (const e of s.e) if (e.solid && !e.gone && !e.off) solids.push(e);
 }
 export const getSolids = (): Ent[] => solids;
 
@@ -36,7 +36,8 @@ function skipEnt(b: Body, e: Ent): boolean {
   if ((b as any) === e) return true;
   const h = b as any as Hero;
   if (h.hold !== undefined && h.hold === e.id) return true;
-  if (e.passFor !== undefined && e.passFor === (b as any).who) return true;
+  // 片方にだけ固い部品
+  if (e.only !== undefined && h.who !== undefined && e.only !== h.who) return true;
   // 相手がこの体に乗っている・持っている部品
   if ((b as any).id !== undefined && e.ownerId === (b as any).id) return true;
   return false;

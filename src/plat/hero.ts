@@ -12,8 +12,9 @@ import { RULES } from './reg.ts';
 import type { Ctx } from './reg.ts';
 import type { Ent, Hero, PlatState } from './state.ts';
 
-export function newHero(x: number, footY: number, g: 1 | -1): Hero {
+export function newHero(x: number, footY: number, g: 1 | -1, who: 0 | 1): Hero {
   return {
+    who,
     x: x - HERO_W / 2, y: g === 1 ? footY - HERO_H : footY - T, w: HERO_W, h: HERO_H,
     vx: 0, vy: 0, g, on: 0, onId: -1,
     face: 1, coy: 0, buf: 0, air: 0, jumped: 0, drop: 0, wall: 0, grab: 0, grabId: -1, hold: -1,
@@ -61,6 +62,36 @@ export function setHeight(s: PlatState, lv: Level, i: 0 | 1, nh: number): boolea
   if (h.g === 1) h.y -= d;
   h.h = nh;
   return true;
+}
+
+/**
+ * 体の幅と高さを変える。足の位置と体の中心は保ち、壁に当たるなら横へずらす。
+ * 入る場所がなければ何もせず false。
+ */
+export function setBody(s: PlatState, lv: Level, i: 0 | 1, nw: number, nh: number): boolean {
+  const h = s.h[i];
+  if (nw === h.w && nh === h.h) return true;
+  const keep = { x: h.x, y: h.y, w: h.w, h: h.h };
+  const cx = h.x + h.w / 2;
+  const foot = h.g === 1 ? h.y + h.h : h.y;
+  const put = (x: number, f: number): boolean => {
+    h.w = nw;
+    h.h = nh;
+    h.x = x;
+    h.y = h.g === 1 ? f - nh : f;
+    return isFree(s, lv, h, h);
+  };
+  if (put(cx - nw / 2, foot)) return true;
+  // 横にずらす → 足を少し浮かせる、の順に場所を探す
+  const reach = Math.abs(nw - keep.w) / 2 + 2;
+  for (let up = 0; up <= Math.max(0, nh - keep.h) + 2; up += 4)
+    for (let d = 0; d <= reach; d += 2)
+      for (const sg of [1, -1]) if (put(cx - nw / 2 + sg * d, foot - h.g * up)) return true;
+  h.x = keep.x;
+  h.y = keep.y;
+  h.w = keep.w;
+  h.h = keep.h;
+  return false;
 }
 
 const DUCK_K = 0.62;
@@ -117,11 +148,21 @@ export function controlHero(i: 0 | 1, pad: Pad, k: Ctx): void {
   for (const key in s.rules) if (s.rules[key] && RULES[key]?.control) ownB = !!RULES[key].control!(i, h, p, k) || ownB;
   let mr = 1;
   let mj = 1;
+  let mgu = 1;
+  let mgd = 1;
+  let mac = 1;
+  let mdc = 1;
+  let cap = MAX_FALL;
   for (const key in s.rules)
     if (s.rules[key] && RULES[key]?.mul) {
       const m = RULES[key].mul!(i, h, k);
-      mr *= m.run;
-      mj *= m.jump;
+      mr *= m.run ?? 1;
+      mj *= m.jump ?? 1;
+      mgu *= m.gu ?? 1;
+      mgd *= m.gd ?? 1;
+      mac *= m.acc ?? 1;
+      mdc *= m.dec ?? 1;
+      if (m.cap !== undefined) cap = m.cap;
     }
 
   if (!ownB) baseB(i, h, p, k);
@@ -146,9 +187,9 @@ export function controlHero(i: 0 | 1, pad: Pad, k: Ctx): void {
       s.st.dist[i] += Math.abs(h.vx);
     } else {
       const ctl = h.noAir > 0 ? 0.25 : 1;
-      if (want === 0) h.vx = approach(h.vx, 0, DEC_A * ctl);
-      else if (sign(h.vx) === sign(want) && Math.abs(h.vx) > Math.abs(want)) h.vx = approach(h.vx, want, DEC_A * 0.4 * ctl);
-      else h.vx = approach(h.vx, want, ACC_A * ctl);
+      if (want === 0) h.vx = approach(h.vx, 0, DEC_A * ctl * mdc);
+      else if (sign(h.vx) === sign(want) && Math.abs(h.vx) > Math.abs(want)) h.vx = approach(h.vx, want, DEC_A * 0.4 * ctl * mdc);
+      else h.vx = approach(h.vx, want, ACC_A * ctl * mac);
     }
   } else h.vx = 0;
   h.slip = 0;
@@ -212,10 +253,10 @@ export function controlHero(i: 0 | 1, pad: Pad, k: Ctx): void {
   // 重力
   if (h.grab === 0) {
     const up = h.vy * h.g < 0;
-    let gr = up ? GRAV_UP : GRAV_DN;
+    let gr = up ? GRAV_UP * mgu : GRAV_DN * mgd;
     if (!h.on && Math.abs(h.vy) < 1 && p.held & BTN.A) gr *= 0.6; // 頂点で少しだけ浮く
     h.vy += gr * h.g;
-    if (h.vy * h.g > MAX_FALL) h.vy = MAX_FALL * h.g;
+    if (h.vy * h.g > cap) h.vy = cap * h.g;
   } else h.vy = 0;
 }
 
@@ -327,6 +368,7 @@ export function moveHero(i: 0 | 1, k: Ctx): void {
   const h = s.h[i];
   if (h.gone) return;
   if (h.pushT > 0) h.pushT--;
+  for (const key in s.rules) if (s.rules[key] && RULES[key]?.move?.(i, h, k)) return;
   if (h.grab === 0) {
     // 横
     const want = h.vx;

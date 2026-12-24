@@ -17,6 +17,7 @@ export interface Body {
 }
 
 export interface Hero extends Body {
+  who: 0 | 1;
   face: 1 | -1;
   coy: number; // コヨーテ残り
   buf: number; // 先行入力残り
@@ -56,6 +57,8 @@ export interface Ent {
   solid: 0 | 1 | 2;
   /** 消えた(次のフレームで取り除かれる) */
   gone?: 0 | 1;
+  /** 今の型では存在しない(残っているが、動かず、当たらず、描かれない) */
+  off?: 0 | 1;
   [k: string]: any;
 }
 
@@ -97,6 +100,10 @@ export interface PlatState {
   sig: Record<string, number>;
   rules: Rules;
   flip: 0 | 1; // 0=朱が実体 1=青緑が実体
+  /** 区画ごとの、今の型の番号 */
+  pat: number[];
+  /** 1 なら、see の受け持ち(だれに見えるか)が2人で逆になっている */
+  swap: 0 | 1;
   rope: RopeState | null;
   sec: number; // 今の灯籠(復活地点)の区画
   /** 灯籠がともった瞬間の部品など。$ で始まるので複製されない */

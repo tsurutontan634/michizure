@@ -1,17 +1,49 @@
 // 灯籠(チェックポイント)、道連れ、復活、クリア
-import { clone } from '../core/state.ts';
+import { clone, rndInt } from '../core/state.ts';
 import type { Fx } from '../core/types.ts';
 import { DEAD_LINK, DEAD_TIME, T } from './consts.ts';
 import { getLevel } from './level.ts';
 import type { Rules } from './level.ts';
 import { newHero } from './hero.ts';
-import { RULES } from './reg.ts';
+import { ENTS, RULES } from './reg.ts';
 import type { Ctx } from './reg.ts';
-import type { PlatState } from './state.ts';
+import type { Ent, PlatState } from './state.ts';
+
+/** 地図の定義から部品の値を作る。区画に型があれば、その番号の位置に置く */
+export function makeEnt(k: Ctx, di: number, id: number): Ent {
+  const d = k.lv.ents[di];
+  const n = k.s.pat[d.sec] ?? 0;
+  const q = d.pos ? d.pos[n % d.pos.length] : null;
+  const at = q ? { ...d, x: d.x + q[0] * T, y: d.y + q[1] * T } : d;
+  const e: Ent = { t: d.t, id, x: at.x, y: at.y, w: T, h: T, solid: 0, d: di, sec: d.sec, ...(ENTS[d.t].make?.(at as any, k.lv) ?? {}) };
+  if (d.only !== undefined) e.only = d.only;
+  if (d.pats) {
+    e.off = d.pats.includes(n) ? 0 : 1;
+    if (e.off) e.solid = 0;
+  }
+  return e;
+}
+/** 区画 si の型を選び直し、その区画の部品を置き直す。直前と同じ型は選ばない */
+export function rollPattern(k: Ctx, si: number): void {
+  const { s, lv } = k;
+  const n = lv.secs[si].pats;
+  if (n <= 1) return;
+  const old = s.pat[si];
+  let p = rndInt(s, old < 0 ? n : n - 1);
+  if (old >= 0 && p >= old) p++;
+  s.pat[si] = p;
+  for (let j = 0; j < s.e.length; j++) {
+    const e = s.e[j];
+    if (e.d < 0 || e.sec !== si) continue;
+    const d = lv.ents[e.d];
+    if (d.pats || d.pos) s.e[j] = makeEnt(k, e.d, e.id);
+    ENTS[e.t].pattern?.(s.e[j], p, k);
+  }
+}
 
 /** 今の部品の状態を、復活用に取っておく */
 export function saveCp(s: PlatState): void {
-  s.$cp = clone({ e: s.e, nid: s.nid, flip: s.flip, rules: s.rules, x: s.x });
+  s.$cp = clone({ e: s.e, nid: s.nid, flip: s.flip, rules: s.rules, x: s.x, swap: s.swap });
   s.guCp = s.gu;
 }
 
@@ -47,7 +79,7 @@ export function placeHeroes(s: PlatState): void {
   const sp = lv.secs[s.sec].spawn;
   for (let i = 0; i < 2; i++) {
     const g = s.rules.sky && i === 1 ? -1 : 1;
-    const h = newHero(sp[i].x, sp[i].y, g as 1 | -1);
+    const h = newHero(sp[i].x, sp[i].y, g as 1 | -1, i as 0 | 1);
     h.pol = i === 0 ? 1 : -1;
     // 区画の右側にいるなら左を向く
     if (sp[i].x > sp[1 - i].x && sp[i].x - sp[1 - i].x < T * 4 && s.sec === 0) h.face = -1;
@@ -70,6 +102,7 @@ export function killHero(k: Ctx, i: 0 | 1, why: string): void {
     if (s.dead.t === 0 && s.dead.who !== i) s.dead.who = 2; // 同じ瞬間に2人とも
     return;
   }
+  for (const key in s.rules) if (s.rules[key] && RULES[key]?.save?.(i, why, k)) return;
   s.dead = { t: 0, who: i, why, x: cx, y: cy };
   // 押し出された直後の落下は、押した側のせい
   if (h.pushT > 0) {
@@ -103,12 +136,14 @@ export function respawn(k: Ctx): void {
   s.flip = c.flip;
   s.rules = c.rules;
   s.x = c.x;
+  s.swap = c.swap;
   s.sig = {};
   s.rope = null;
   s.gu = s.guCp;
   s.dead = null;
   s.clearT = 0;
   s.deaths++;
+  rollPattern(k, s.sec);
   placeHeroes(s);
   startRules(k);
   fx('respawn', s.h[0].x + 13, s.h[0].y + 17, 0);
