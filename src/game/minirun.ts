@@ -3,7 +3,7 @@ import { BTN } from '../core/types.ts';
 import type { Fx, Pads } from '../core/types.ts';
 import { rndInt } from '../core/state.ts';
 import { miniOf } from '../mini/index.ts';
-import { go, stick } from './director.ts';
+import { fairReq, go, stick } from './director.ts';
 import { betterScore } from './world.ts';
 import type { MiniRec, ResultScene, World } from './world.ts';
 
@@ -30,7 +30,7 @@ export function stepMini(w: World, pads: Pads, fx: Fx): void {
           if (s.ready[i]) s.ready[i] = 0;
           else {
             fx('ui_back');
-            go(w, { t: 'hub', at: 'fair' });
+            go(w, fairReq(s.id));
             return;
           }
         }
@@ -86,7 +86,7 @@ function finish(w: World): void {
   w.progN++;
   const res: ResultScene = {
     t: 'result', kind: 'mini', id: s.id, k: 0, medal: r.medal, best: best ? 1 : 0, time: 0, deaths: 0, score: r.score, winner: r.winner,
-    gu: gain, guMax: 0, blame: [0, 0], awards: def?.awards?.(r) ?? [], sel: 0, ready: [0, 0],
+    gu: gain, guMax: 0, blame: [0, 0], awards: def?.awards?.(r) ?? [], at: [0, 0], ready: [0, 0],
   };
   stick(w, r.winner >= 0 ? ((1 - r.winner) as 0 | 1) : -1, 2);
   w.scene = res;

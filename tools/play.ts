@@ -98,10 +98,10 @@ export class Player {
   choose(n: number): void {
     const menu = () => (this.w.scene.t === 'hub' ? this.w.scene.menu : null);
     const cols = menu()?.kind === 'fair' ? 4 : 1;
-    for (let k = 0; k < 40 && menu() && menu()!.sel !== n; k++) {
-      const d = n - menu()!.sel;
+    for (let k = 0; k < 40 && menu() && menu()!.at[0] !== n; k++) {
+      const d = n - menu()!.at[0];
       if (cols === 1) this.tap(d > 0 ? 'D' : 'U', '');
-      else if (Math.floor(n / cols) !== Math.floor(menu()!.sel / cols)) this.tap(d > 0 ? 'D' : 'U', '');
+      else if (Math.floor(n / cols) !== Math.floor(menu()!.at[0] / cols)) this.tap(d > 0 ? 'D' : 'U', '');
       else this.tap(d > 0 ? 'R' : 'L', '');
     }
     this.tap('A', '');
@@ -267,7 +267,7 @@ export class Player {
     if (s.t !== 'result') throw new Error('結果画面ではない');
     const n = (RESULT_ITEMS[s.kind] as readonly string[]).indexOf(name);
     this.idle(100 + s.awards.length * 46 + 30);
-    for (let k = 0; k < 6 && s.sel !== n; k++) this.tap('R', '');
+    for (let k = 0; k < 6 && s.at[0] !== n; k++) this.tap('R', '');
     this.tap('A', '');
     this.tap('', 'A');
     for (let k = 0; k < 60 && this.w.scene === s; k++) this.step();

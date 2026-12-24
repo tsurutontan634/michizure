@@ -1,5 +1,5 @@
 // 縁日の舞台の絵で、2つの拍ゲーム(餅つき・まねっこ太鼓)が共用する物。紙を切った形、見物人、提灯、太い腕。
-import { PAL, bake, fade, hash, mix } from '../art/ink.ts';
+import { PAL, bake, fade, hash, mix, whenLost } from '../art/ink.ts';
 import { text } from '../art/ui.ts';
 import type { View } from '../core/types.ts';
 
@@ -87,6 +87,7 @@ export function burst(c: C2D, x: number, y: number, r0: number, n: number, col: 
 
 // ---- 見物人(影絵) ----
 const people = new Map<string, HTMLCanvasElement>();
+whenLost(() => people.clear());
 const W = 110;
 const H = 170;
 /** 影絵の人をひとり焼く。kind 0〜5、up=両手を上げる */

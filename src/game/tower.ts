@@ -88,7 +88,7 @@ function toResult(w: World): void {
   const medal = towerMedal(sc.top);
   w.scene = {
     t: 'result', kind: 'tower', id: '', k: 0, medal, best: sc.top > sc.best ? 1 : 0, time: 0, deaths: sc.cut[0] + sc.cut[1], score: sc.top, winner: -1,
-    gu: Math.max(0, medal - towerMedal(sc.best)), guMax: 0, old: sc.best, blame: [sc.cut[0], sc.cut[1]], awards: platAwards(sc.s.st, w.aw), sel: 0, ready: [0, 0],
+    gu: Math.max(0, medal - towerMedal(sc.best)), guMax: 0, old: sc.best, blame: [sc.cut[0], sc.cut[1]], awards: platAwards(sc.s.st, w.aw), at: [0, 0], ready: [0, 0],
   };
   w.aw = w.scene.awards.map((a) => a.name);
   w.n++;

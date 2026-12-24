@@ -3,7 +3,7 @@ import { registerSfx } from '../../audio/index.ts';
 import type { SynthKit } from '../../audio/index.ts';
 import { drawFace } from '../../art/hero.ts';
 import type { HeroAct, HeroMood } from '../../art/hero.ts';
-import { PAL, bake, fade, hash, mix } from '../../art/ink.ts';
+import { PAL, bake, fade, hash, mix, whenLost } from '../../art/ink.ts';
 import { drawMusubi } from '../../art/musubi.ts';
 import type { MusubiMood } from '../../art/musubi.ts';
 import { registerPart } from '../../art/parts.ts';
@@ -31,6 +31,7 @@ const hump = (t: number): number => (t <= 0 || t >= 1 ? 0 : sin(t * Math.PI));
 
 // ───────── 動かない絵 ─────────
 let ground: HTMLCanvasElement | null = null;
+whenLost(() => (ground = null));
 let groundPx = 0;
 /** 地面と泥の池。下の 170px */
 function drawGround(v: View): void {
@@ -111,6 +112,7 @@ const pl = (...p: number[]) => (c: C2D) => {
   c.closePath();
 };
 const guests = new Map<string, HTMLCanvasElement>();
+whenLost(() => guests.clear());
 /** 祭りに来た動物たち。k=種類、team=うちわの色、yell=口を開けている */
 function guest(k: number, team: number, yell: boolean, px: number): HTMLCanvasElement {
   const key = `${k}|${team}|${yell}|${px}`;

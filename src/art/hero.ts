@@ -1,7 +1,7 @@
 // 主役2人の絵。骨組み(からだの中心・手・足)を動作ごとに計算し、色紙を重ねるように描く。
 // 状態は持たない。揺れや遅れは、経過秒と速度と位置だけから作る(同じ引数なら必ず同じ絵になる)。
 import type { Look } from '../core/types.ts';
-import { PAL, bake, begin, deco, fade, flat, inlay, limb, line, mix, oval, paint, pattern, pen, shape, solid, stamp, tube } from './ink.ts';
+import { PAL, bake, begin, deco, fade, flat, inlay, limb, line, mix, oval, paint, pattern, pen, shape, solid, stamp, tube, whenLost } from './ink.ts';
 import { musubiPass } from './musubi.ts';
 import { text } from './ui.ts';
 import type { MusubiMood } from './musubi.ts';
@@ -841,6 +841,7 @@ function drawFaceParts(rot: number): void {
 // ---- 頭の飾り ----
 // 座標は頭のてっぺんが原点、x が前、y が下。おでこの線は y=+3〜+7、目の上は y=+7 あたり
 let glowCv: HTMLCanvasElement | null = null;
+whenLost(() => (glowCv = null));
 /** 提灯の明かり。ぼかしは重いので1回だけ焼く */
 function glow(): HTMLCanvasElement {
   glowCv ??= bake(64, 64, 2, (k) => {

@@ -70,8 +70,9 @@ function lessonsOf(id: string, ch: number, sec: number): readonly Lesson[] {
   return l;
 }
 
-interface Slot { l: Lesson | null; t: number; ok: number; still: number }
-const slot = (): Slot => ({ l: null, t: 0, ok: -1, still: 0 });
+/** low: 札を足の側に出す(頭の側には、看板や灯籠があることが多い) */
+interface Slot { l: Lesson | null; t: number; ok: number; still: number; low: boolean }
+const slot = (): Slot => ({ l: null, t: 0, ok: -1, still: 0, low: true });
 /** 出している札の範囲(画面座標)。1台で2人のとき、2枚が重ならないようにする */
 interface Box { x: number; y: number; w: number }
 /** 何秒立ち止まったら、キーの一覧を出すか */
@@ -158,11 +159,13 @@ export class Coach {
     for (const id of keys) kw += keyWidth(c, names[id], size) + gap;
     const wide = kw + 5 + textWidth(c, l.say, { size: 17, weight: 800 }) + 34;
     const z = k.cam.z;
-    const mate = k.s.h[1 - i];
-    const under = mate.on === 3 && !mate.gone; // 相方が頭に乗っているときは、足の下に出す
     const x = clamp(k.sx(k.at[i].x + h.w / 2), wide / 2 + 10, VIEW_W - wide / 2 - 10);
-    const up = h.g === 1 !== under;
-    let y = clamp(up ? k.sy(k.at[i].y) - 34 : k.sy(k.at[i].y) + h.h * z + 34, 74, VIEW_H - 30);
+    if (h.on) o.low = h.on !== 3; // 相方の頭に乗っている間は、相方を隠さない
+    const top = k.sy(k.at[i].y) - 34;
+    const foot = k.sy(k.at[i].y) + h.h * z + 34;
+    // 足の側が画面の下の一言や、上の表示にかかるなら、頭の側へ
+    const up = h.g === 1 ? !o.low || foot > VIEW_H - 92 : o.low && top > 96;
+    let y = clamp(up ? top : foot, 74, VIEW_H - 30);
     const b = this.box;
     if (b && Math.abs(b.y - y) < 44 && Math.abs(b.x - x) < (b.w + wide) / 2 + 6) y = b.y + (up ? -46 : 46);
     this.box = { x, y, w: wide };

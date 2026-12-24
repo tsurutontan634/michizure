@@ -6,7 +6,7 @@ import { T } from '../plat/consts.ts';
 import { TL, isSolidCode } from '../plat/level.ts';
 import type { Level } from '../plat/level.ts';
 import type { Theme } from './theme.ts';
-import { PAL, addRoundRect, fade, hash, mix, pattern, rgba, roundRect } from './ink.ts';
+import { PAL, addRoundRect, brushOf, fade, hash, mix, pattern, rgba, roundRect } from './ink.ts';
 
 export interface TerrainState {
   /** 0 のとき FLIP_R、1 のとき FLIP_B が実体 */
@@ -1824,7 +1824,7 @@ function strip(px: number, p: number, n: number, h: number, f: (c: C2) => void):
   const cv = document.createElement('canvas');
   cv.width = Math.round(p * px) * n; // 1周期を整数の幅にして、くり返しの境目に線を出さない
   cv.height = Math.round(h * px);
-  const c = cv.getContext('2d')!;
+  const c = brushOf(cv);
   c.scale(cv.width / w, cv.height / h);
   // 端をまたぐ形がつながるように、両隣のぶんも描く
   for (let i = -1; i <= n; i++) {
@@ -2298,7 +2298,7 @@ function seaOf(th: Theme, px: number): Sea {
     lamp = document.createElement('canvas');
     lamp.width = GLOW_W * 2 + 1;
     lamp.height = GLOW_H;
-    const c = lamp.getContext('2d')!;
+    const c = brushOf(lamp);
     for (let x = 0; x < lamp.width; x++) {
       const e = 1 - Math.abs(x - GLOW_W) / GLOW_W;
       const k = e * e * (3 - 2 * e);
@@ -2566,7 +2566,7 @@ export function createTerrain(lv: Level, theme: Theme, px: number): Terrain {
     if (!cv) {
       cv = document.createElement('canvas');
       cv.width = cv.height = Math.round((T + TP * 2) * tagQ);
-      const c = cv.getContext('2d')!;
+      const c = brushOf(cv);
       c.scale(tagQ, tagQ);
       c.translate(TP, TP);
       tag(c, blue, on, mask, day);
@@ -2608,7 +2608,7 @@ export function createTerrain(lv: Level, theme: Theme, px: number): Terrain {
     return k;
   };
   function* work(cv: HTMLCanvasElement, k: Chunk, see: number, w: Win): Generator<undefined, void> {
-    const c = cv.getContext('2d')!;
+    const c = brushOf(cv);
     c.setTransform(px, 0, 0, px, -k.x, -k.y);
     const b = bkOf(c, theme, P, w, codes[see], skin);
     yield;
@@ -2636,7 +2636,7 @@ export function createTerrain(lv: Level, theme: Theme, px: number): Terrain {
     const cv = document.createElement('canvas');
     cv.width = k.w;
     cv.height = k.h;
-    const c = cv.getContext('2d')!;
+    const c = brushOf(cv);
     c.drawImage(k.cv!, 0, 0);
     c.globalCompositeOperation = 'source-atop';
     c.globalAlpha = 0.42;

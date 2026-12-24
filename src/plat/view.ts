@@ -5,7 +5,7 @@ import { clamp, lerp } from '../core/dmath.ts';
 import { drawAir, drawBackground } from '../art/bg.ts';
 import { drawFace, drawHero } from '../art/hero.ts';
 import type { HeroMood, HeroPose } from '../art/hero.ts';
-import { PAL, fade } from '../art/ink.ts';
+import { PAL, fade, lostNo } from '../art/ink.ts';
 import { PROPS, beginProps } from '../art/props.ts';
 import type { PropCtx } from '../art/props.ts';
 import { createTerrain } from '../art/terrain.ts';
@@ -53,6 +53,7 @@ export class PlatView {
   private tipAt = -1;
   private sec = -1;
   private lastF = -1;
+  private lostNo = -1;
   private mir = false;
   hud = true;
   /** 最後に描いたときの様子。上に重ねる案内が、主役の位置を知るために使う */
@@ -60,7 +61,8 @@ export class PlatView {
 
   private load(s: PlatState, v: View): void {
     const lv = getLevel(s.id);
-    if (lv !== this.lv || v.px !== this.terrainPx) {
+    if (lv !== this.lv || v.px !== this.terrainPx || this.lostNo !== lostNo) {
+      this.lostNo = lostNo;
       this.terrain?.dispose();
       this.theme = getTheme(lv.def.theme);
       this.terrain = createTerrain(lv, this.theme, v.px);

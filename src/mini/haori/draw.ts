@@ -1,5 +1,5 @@
 // 縁日「二人羽織」の部品の絵: 顔・具・丼・手・羽織
-import { PAL, bake, fade, hash, mix } from '../../art/ink.ts';
+import { PAL, bake, fade, hash, mix, whenLost } from '../../art/ink.ts';
 import { clamp, smooth } from '../../core/dmath.ts';
 import { text } from '../../art/ui.ts';
 import { SPOTS, U } from './core.ts';
@@ -463,6 +463,7 @@ function mouth(c: C2D, o: FaceArg, dark: string): void {
 
 // ───────── 羽織と手 ─────────
 let coat: HTMLCanvasElement | null = null;
+whenLost(() => (coat = null));
 let coatPx = 0;
 /** 2人をすっぽり包む羽織。960x330、上が肩 */
 export function haori(c: C2D, px: number, x: number, y: number): void {

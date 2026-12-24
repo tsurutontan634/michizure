@@ -3,6 +3,7 @@ import { makePad } from '../core/pad.ts';
 import { BTN } from '../core/types.ts';
 import type { Fx, Pad, Pads, Sim } from '../core/types.ts';
 import { rndInt } from '../core/state.ts';
+import { MINIS } from '../mini/index.ts';
 import { getLevel, hasStage } from '../plat/level.ts';
 import { initPlat, stepPlat, skipSection } from '../plat/step.ts';
 import { respawnNow } from '../plat/flow.ts';
@@ -11,6 +12,7 @@ import { chapterOpen, nextStage, openChapters, pastChapters, stageOpen, stagesOf
 import { endingScene, stepEnding } from './ending.ts';
 import { stepHub } from './hub.ts';
 import { stepMini } from './minirun.ts';
+import { stepPick } from './pick.ts';
 import { makeTower, redoFloor, stepTower } from './tower.ts';
 import { NO_TAP, newWorld } from './world.ts';
 import type { Menu, Person, Progress, Req, ResultScene, Scene, World } from './world.ts';
@@ -56,7 +58,7 @@ export function makeScene(w: World, r: Req): Scene {
       s.x.fin = w.prog.seen.ending ? 1 : 0;
       s.x.dango = [0, 1, 2].map((j) => (w.prog.seen['dango' + j] ? 1 : 0)); // 結び直しでズレた所
       s.x.tower = towerOpen(w.prog) ? 1 : 0;
-      return { t: 'hub', s, menu: null };
+      return { t: 'hub', s, menu: r.menu ? { kind: r.menu.kind, ch: 0, at: [r.menu.at, r.menu.at], k: 0, ready: [0, 0] } : null };
     }
   }
 }
@@ -221,7 +223,7 @@ function toStageResult(w: World): void {
   w.progN++;
   const res: ResultScene = {
     t: 'result', kind: 'stage', id: sc.id, k: 0, medal, best: best as 0 | 1, time: s.t, deaths: s.deaths, score: 0, winner: -1,
-    gu: s.gu, guMax: lv.guCount, blame: [s.st.blame[0], s.st.blame[1]], awards: platAwards(s.st, w.aw), sel: 0, ready: [0, 0],
+    gu: s.gu, guMax: lv.guCount, blame: [s.st.blame[0], s.st.blame[1]], awards: platAwards(s.st, w.aw), at: [0, 0], ready: [0, 0],
   };
   w.aw = res.awards.map((a) => a.name);
   const [a, b] = s.st.blame;
@@ -236,6 +238,8 @@ export function stick(w: World, hero: -1 | 0 | 1, kind: number): void {
   if (hero >= 0) w.fuda[hero ^ w.swap] = kind;
 }
 
+/** 屋台の一覧を開いた境内。カーソルは、いま遊んでいた屋台に合わせておく */
+export const fairReq = (id: string): Req => ({ t: 'hub', at: 'fair', menu: { kind: 'fair', at: Math.max(0, MINIS.findIndex((m) => m.id === id)) } });
 export const RESULT_ITEMS = { stage: ['つぎへ', 'もう一回', '境内へ'], mini: ['もう一回', 'ほかの屋台', '境内へ'], tower: ['もう一回', '境内へ', '境内へ'] } as const;
 
 function stepResult(w: World, pads: Pads, fx: Fx): void {
@@ -257,26 +261,11 @@ function stepResult(w: World, pads: Pads, fx: Fx): void {
   }
   const items = RESULT_ITEMS[s.kind];
   const n = s.kind === 'tower' ? 2 : items.length;
-  pads.forEach((p, i) => {
-    const d = (p.pressed & (BTN.DOWN | BTN.RIGHT) ? 1 : 0) - (p.pressed & (BTN.UP | BTN.LEFT) ? 1 : 0);
-    if (d) {
-      s.sel = (s.sel + d + n) % n;
-      s.ready = [0, 0];
-      fx('ui_move');
-    }
-    if (p.pressed & BTN.A && !s.ready[i]) {
-      s.ready[i] = 1;
-      fx('ui_ok');
-    }
-    if (p.pressed & BTN.B && s.ready[i]) {
-      s.ready[i] = 0;
-      fx('ui_back');
-    }
-  });
-  if (!(s.ready[0] && s.ready[1]) || w.wipe) return;
+  const sel = stepPick(s, pads, { move: (q, p) => (q + (p.pressed & (BTN.DOWN | BTN.RIGHT) ? 1 : 0) - (p.pressed & (BTN.UP | BTN.LEFT) ? 1 : 0) + n) % n }, fx);
+  if (sel < 0 || w.wipe) return;
   if (s.kind === 'stage') {
-    if (s.sel === 1) go(w, { t: 'stage', id: s.id });
-    else if (s.sel === 2) go(w, { t: 'hub', at: homeGate(w) });
+    if (sel === 1) go(w, { t: 'stage', id: s.id });
+    else if (sel === 2) go(w, { t: 'hub', at: homeGate(w) });
     else {
       const d = getLevel(s.id).def;
       const nx = nextStage(s.id);
@@ -285,9 +274,9 @@ function stepResult(w: World, pads: Pads, fx: Fx): void {
       go(w, to);
     }
   } else if (s.kind === 'mini') {
-    if (s.sel === 0) go(w, { t: 'mini', id: s.id });
-    else go(w, { t: 'hub', at: 'fair' });
-  } else if (s.sel === 0) go(w, { t: 'tower' });
+    if (sel === 0) go(w, { t: 'mini', id: s.id });
+    else go(w, sel === 1 ? fairReq(s.id) : { t: 'hub', at: 'fair' });
+  } else if (sel === 0) go(w, { t: 'tower' });
   else go(w, { t: 'hub', at: 'tower' });
 }
 
@@ -353,7 +342,7 @@ export const director: Sim<World> = {
 };
 
 /** 章の一覧で選んだステージを始める */
-export function startFromMenu(w: World, m: Menu): void {
-  const d = stagesOf(m.ch)[m.sel];
+export function startFromMenu(w: World, m: Menu, n: number): void {
+  const d = stagesOf(m.ch)[n];
   if (d && chapterOpen(w.prog, m.ch) && stageOpen(w.prog, d)) go(w, stageReq(w, d.id));
 }

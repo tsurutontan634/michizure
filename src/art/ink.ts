@@ -172,12 +172,67 @@ export function fade(color: string, alpha: number): string {
 }
 
 // ---- 焼き置き ----
+/**
+ * true なら、焼き置きを CPU で描かせる。場面の変わり目に一度にたくさん焼いても、GPU に負担がかからない。
+ * ふだんは false(速い)。焼き置きを一度でも失った端末では true にし、次に開いたときも覚えておく(client.ts)
+ */
+let calm = false;
+export function calmBake(on: boolean): void {
+  calm = on;
+}
+/** 焼き置き用の canvas の筆 */
+export const brushOf = (cv: HTMLCanvasElement, alpha = true): CanvasRenderingContext2D => cv.getContext('2d', { alpha, willReadFrequently: calm })!;
+
+// ブラウザは、GPU を立て直すときに、それまでの canvas を全部まっさらにすることがある。
+// 焼き置きを使い続けると、空・地面・顔だけが抜けて、画面が真っ黒や真っ白のまま戻らない。
+// そこで、焼き置きを覚えておく所は、忘れ方を whenLost に登録する。失われたら全部忘れて、次に使うときに焼き直す。
+const forgets: (() => void)[] = [];
+/** 失われた回数。場面ごとに作る物(地形)は、これが変わったら作り直す */
+export let lostNo = 0;
+export function whenLost(forget: () => void): void {
+  forgets.push(forget);
+}
+export function forgetBaked(): void {
+  lostNo++;
+  for (const f of forgets) f();
+}
+/** 見張りの小さな canvas。[CPU に置いた物, 焼き置きと同じ所に置いた物] */
+let guard: [CanvasRenderingContext2D, CanvasRenderingContext2D] | null = null;
+/**
+ * 焼き置きがまだ残っているか。小さな見張りの中身で確かめる(失われたと知らせてこないブラウザもある)。
+ * deep なら、焼き置きと同じ所に置いた物まで見る。GPU からの読み戻しで少し待つので、場面の変わり目だけにする
+ */
+export function bakedAlive(deep = false): boolean {
+  if (!guard) {
+    const mk = (cpu: boolean): CanvasRenderingContext2D => {
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 2;
+      const c = cv.getContext('2d', { willReadFrequently: cpu })!;
+      c.fillRect(0, 0, 2, 2);
+      return c;
+    };
+    guard = [mk(true), mk(calm)];
+  }
+  const [a, b] = guard;
+  let n = 0;
+  try {
+    if (deep) {
+      a.clearRect(0, 0, 2, 2);
+      a.drawImage(b.canvas, 0, 0);
+    }
+    n = a.getImageData(0, 0, 1, 1).data[3];
+  } catch {
+    // 失われている間は読めないことがある
+  }
+  if (!n) guard = null;
+  return n > 0;
+}
 /** 論理サイズ w×h の canvas を px 倍の細かさで作り、draw で1回だけ描く。貼るときは drawImage(cv, x, y, w, h) */
 export function bake(w: number, h: number, px: number, draw: (c: CanvasRenderingContext2D) => void): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = Math.max(1, Math.ceil(w * px));
   cv.height = Math.max(1, Math.ceil(h * px));
-  const c = cv.getContext('2d')!;
+  const c = brushOf(cv);
   c.scale(cv.width / w, cv.height / h);
   draw(c);
   return cv;
@@ -194,6 +249,7 @@ export function hash(a: number, b = 0): number {
 // ---- 和柄 ----
 export type PatternKind = 'seigaiha' | 'asanoha' | 'ichimatsu';
 const patterns = new Map<string, CanvasPattern>();
+whenLost(() => patterns.clear());
 /**
  * 和柄のくり返し塗り。地は透明で、柄だけを color で描く。scale=1 のとき1つの柄がおよそ16px。
  * 同じ引数なら作り置きを返すので、毎フレーム呼んでよい。
@@ -213,7 +269,7 @@ export function pattern(c: CanvasRenderingContext2D, kind: PatternKind, color: s
   const cv = document.createElement('canvas');
   cv.width = cw;
   cv.height = ch;
-  const k = cv.getContext('2d')!;
+  const k = brushOf(cv);
   k.scale(cw / w, ch / h);
   k.fillStyle = k.strokeStyle = color;
   if (kind === 'ichimatsu') {
@@ -287,6 +343,10 @@ export const pen = {
   lx: -0.55,
   ly: -0.83,
 };
+/** 描いている途中でつまずいたとき、筆を最初の状態へ戻す */
+export function resetPen(): void {
+  Object.assign(pen, { edge: 0, edgeCol: '#fffcf3', lx: -0.55, ly: -0.83 });
+}
 /** いまの道が、台紙の縁の分だけ先に太らせてあるか。太らせて塗る方が、太い線でなぞるより軽い */
 let grown = false;
 
@@ -458,6 +518,10 @@ export function line(d: string, col: string, w: number, edged = false): void {
 // ---- 焼き印 ----
 const stamps = new Map<string, HTMLCanvasElement>();
 let stampArea = 0;
+whenLost(() => {
+  stamps.clear();
+  stampArea = 0;
+});
 /**
  * 動かない絵を1回だけ焼き、あとは貼る。左上 (x0,y0)、大きさ w×h の範囲を、いまの変換のまま描く。
  * density は1単位が画面の何画素か。約12%刻みに丸めるので、ゆっくり拡大しても毎フレーム焼き直さない。

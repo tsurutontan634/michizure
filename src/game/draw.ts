@@ -6,7 +6,8 @@ import { drawFace, drawHero } from '../art/hero.ts';
 import { HATS } from '../art/hats.ts';
 import { drawMusubi } from '../art/musubi.ts';
 import { PAL, fade, pattern } from '../art/ink.ts';
-import { callout, hint, keyWidth, keycap, medal, panel, paragraph, plate, text, vtext, wipe } from '../art/ui.ts';
+import { callout, hint, keyWidth, keycap, medal, panel, paragraph, plate, text, textWidth, vtext, wipe } from '../art/ui.ts';
+import { trimSprites } from '../art/props/kit.ts';
 import { PlatView } from '../plat/view.ts';
 import { getLevel } from '../plat/level.ts';
 import { MINIS, fmtScore, miniOf } from '../mini/index.ts';
@@ -18,6 +19,8 @@ import { gateAt, hatNeed, hatOpen } from './hub.ts';
 import { Demo, roleCard } from './howto.ts';
 import { keyOf, labels } from './labels.ts';
 import { COUNT_BEAT } from './minirun.ts';
+import { split } from './pick.ts';
+import type { Pick2 } from './pick.ts';
 import { towerHud, towerMenu, towerResult } from './towerview.ts';
 import { NO_TAP, heroName } from './world.ts';
 import type { EndingScene, HubScene, Menu, MiniScene, ResultScene, StageScene, TalkScene, TowerScene, World } from './world.ts';
@@ -44,6 +47,7 @@ export class GameView {
       this.plat = new PlatView();
       this.coach.reset();
       v.parts.clear();
+      trimSprites();
     }
     v.names = [heroName(w, 0), heroName(w, 1)];
     v.looks = ([w.swap, 1 - w.swap] as (0 | 1)[]).map((i) => ({ ...w.who[i].look, fuda: w.fuda[i] })) as [Look, Look];
@@ -69,7 +73,18 @@ export class GameView {
     if (w.call) {
       const t = w.call.t;
       const b = Math.min(3, Math.floor(t / CALL_BEAT));
-      callout(c, 3 - b, b < 3 ? (t % CALL_BEAT) / CALL_BEAT : (t - CALL_GO) / 44);
+      const k = b < 3 ? (t % CALL_BEAT) / CALL_BEAT : (t - CALL_GO) / 40;
+      // 数は、2人の頭の上に小さく出す。目を主役から離さずに合わせられるように
+      const x = s.t === 'stage' || s.t === 'tower' || (s.t === 'hub' && !s.menu) ? this.plat.ctx : null;
+      const on = x ? ([0, 1] as const).filter((i) => !x.s.h[i].gone) : [];
+      const pts = on.map((i): [number, number] => {
+        const h = x!.s.h[i];
+        return [x!.sx(x!.at[i].x + h.w / 2), h.g === 1 ? x!.sy(x!.at[i].y) - 30 : x!.sy(x!.at[i].y + h.h) + 30];
+      });
+      // 並んで立っているときは、まん中に1つだけ
+      if (pts.length > 1 && Math.abs(pts[0][0] - pts[1][0]) < 72 && Math.abs(pts[0][1] - pts[1][1]) < 40) pts.splice(0, 2, [(pts[0][0] + pts[1][0]) / 2, Math.min(pts[0][1], pts[1][1])]);
+      for (const [X, Y] of pts) if (X > -20 && X < VIEW_W + 20) callout(c, 3 - b, k, clamp(X, 34, VIEW_W - 34), clamp(Y, 66, VIEW_H - 24));
+      if (!pts.length) callout(c, 3 - b, k);
       if (s.t !== 'mini' && s.t !== 'ending') tapGap(v, w);
     }
     if (w.wipe) {
@@ -177,13 +192,13 @@ function tapGap(v: View, w: World): void {
   const c = v.c;
   const q = smooth(clamp((k - 4) / 7, 0, 1));
   c.save();
-  c.translate(VIEW_W / 2, 112);
-  c.scale(1.5 - q * 0.5, 1.5 - q * 0.5);
+  c.translate(VIEW_W / 2, 116);
   c.globalAlpha = q * clamp((CALL_END - t - v.a) / 14, 0, 1);
   const hit = gap <= 4;
-  panel(c, -150, -25, 300, 50, { kind: hit ? 'wood' : 'paper', r: 12 });
-  if (hit) text(c, 'ぴったり!', 0, 1, { size: 27, font: 'head', align: 'center', base: 'middle', color: PAL.gold });
-  else text(c, `${v.names[late]} が ${(gap / 60).toFixed(2)}秒おそい`, 0, 1, { size: 20, align: 'center', base: 'middle', color: gap > 15 ? (late ? PAL.zureD : PAL.michiD) : PAL.ink, max: 280 });
+  const s = hit ? 'ぴったり!' : `${v.names[late]} が ${(gap / 60).toFixed(2)}秒おそい`;
+  const W = Math.min(260, textWidth(c, s, { size: 15 }) + 30);
+  panel(c, -W / 2, -14, W, 28, { kind: hit ? 'wood' : 'paper', r: 9 });
+  text(c, s, 0, 1, { size: 15, align: 'center', base: 'middle', color: hit ? PAL.gold : gap > 15 ? (late ? PAL.zureD : PAL.michiD) : PAL.ink, max: W - 16 });
   c.restore();
 }
 
@@ -226,6 +241,30 @@ function ready(v: View, m: { ready: [number, number] }, x: number, y: number, wo
   }
 }
 
+/** 自分のカーソルが i にあるか(1台で2人なら、どちらかの) */
+const onIt = (v: View, q: Pick2, i: number): boolean => (v.me < 0 ? q.at[0] === i || q.at[1] === i : q.at[v.me as 0 | 1] === i);
+/** だれのカーソルが i にあるか。(x,y) から左へ顔を並べ、決めた人には印を付ける */
+function marks(v: View, q: Pick2, i: number, x: number, y: number): void {
+  const c = v.c;
+  let n = 0;
+  for (const w of [1, 0] as const) {
+    if (q.at[w] !== i) continue;
+    const X = x - n++ * 29;
+    c.fillStyle = q.ready[w] ? (w ? PAL.zure : PAL.michi) : PAL.paperL;
+    c.strokeStyle = PAL.ink;
+    c.lineWidth = 2.5;
+    c.beginPath();
+    c.arc(X, y, 13.5, 0, 7);
+    c.fill();
+    c.stroke();
+    drawFace(c, w, X, y, 10, q.ready[w] ? 'happy' : 'normal');
+  }
+}
+/** 2人が別々の物で決めたとき */
+function splitNote(v: View, q: Pick2, x: number, y: number): void {
+  if (split(q)) hint(v.c, [[labels.A, '意見が割れた! 押すと相方に合わせる']], x, y, { size: 19, align: 'center', color: PAL.michiD });
+}
+
 function chapterMenu(v: View, w: World, m: Menu): void {
   const c = v.c;
   const ch = chapterOf(m.ch);
@@ -245,7 +284,7 @@ function chapterMenu(v: View, w: World, m: Menu): void {
     const y = 172 + i * rowH;
     const open = stageOpen(w.prog, d);
     const r = w.prog.stages[d.id];
-    const on = i === m.sel;
+    const on = onIt(v, m, i);
     if (on) panel(c, 292, y - rowH / 2 + 2, 550, rowH - 4, { kind: 'wood', r: 9 });
     const col = on ? PAL.paperL : open ? PAL.ink : fade(PAL.ink, 0.35);
     text(c, d.boss ? '大' : d.id, 326, y, { size: 16, align: 'center', base: 'middle', color: col });
@@ -259,7 +298,9 @@ function chapterMenu(v: View, w: World, m: Menu): void {
       for (let b = 0; b < g; b++) if (r.gu & (1 << b)) got++;
       if (g) text(c, `具${got}/${g}`, 832, y, { size: 13, align: 'right', base: 'middle', color: got === g ? PAL.gold : col });
     }
+    marks(v, m, i, 290, y);
   });
+  splitNote(v, m, 560, 440);
   ready(v, m, VIEW_W / 2 + 60, 468);
   hint(c, [[labels.A, '決める'], [labels.B, '戻る']], 126, 420, { size: 20, color: PAL.ink });
   c.restore();
@@ -276,7 +317,7 @@ function fairMenu(v: View, w: World, m: Menu): void {
   MINIS.forEach((d, i) => {
     const x = 90 + (i % 4) * 198;
     const y = 106 + Math.floor(i / 4) * 160;
-    const on = i === m.sel;
+    const on = onIt(v, m, i);
     const r = w.prog.minis[d.id];
     c.save();
     if (on) {
@@ -300,8 +341,10 @@ function fairMenu(v: View, w: World, m: Menu): void {
     text(c, d.kind === 'coop' ? '協力' : '対決', x + 136, y + 58, { size: 14, align: 'center', base: 'middle', color: d.kind === 'coop' ? (on ? PAL.zureL : PAL.zureD) : on ? PAL.michiL : PAL.michiD });
     medal(c, x + 136, y + 84, 14, clamp(r?.medal ?? 0, 0, 3) as 0 | 1 | 2 | 3);
     text(c, !r ? '' : d.kind === 'vs' ? `${r.wins[0]} - ${r.wins[1]}` : r.best < 0 ? '-' : fmtScore(d, r.best), x + 136, y + 116, { size: 15, align: 'center', base: 'middle', color: col, max: 84 });
+    marks(v, m, i, x + 176, y + 6);
     c.restore();
   });
+  splitNote(v, m, VIEW_W / 2, 438);
   if (!MINIS.length) text(c, '準備中', VIEW_W / 2, 280, { size: 28, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
   hint(c, [[labels.A, '遊ぶ'], [labels.B, '戻る']], 100, 470, { size: 20, color: PAL.ink });
   ready(v, m, VIEW_W / 2 + 190, 470);
@@ -522,7 +565,12 @@ function result(v: View, w: World, s: ResultScene): void {
   if (open) {
     const items = RESULT_ITEMS[s.kind];
     const n = s.kind === 'tower' ? 2 : items.length;
-    for (let i = 0; i < n; i++) plate(c, items[i], VIEW_W / 2 + (i - (n - 1) / 2) * 184 - 84, 444, 168, 42, { sel: i === s.sel ? 1 : 0, t: v.time });
+    for (let i = 0; i < n; i++) {
+      const x = VIEW_W / 2 + (i - (n - 1) / 2) * 184 - 84;
+      plate(c, items[i], x, 444, 168, 42, { sel: onIt(v, s, i) ? 1 : 0, t: v.time });
+      marks(v, s, i, x + 160, 442);
+    }
+    splitNote(v, s, VIEW_W / 2, 412);
     ready(v, s, VIEW_W / 2 + 20, 514, '決めた');
   }
 }

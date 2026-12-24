@@ -1,11 +1,12 @@
 // 川下りの絵の部品。動かない物は焼いて使い回す
-import { PAL, bake, fade, hash, mix, pattern } from '../../art/ink.ts';
+import { PAL, bake, fade, hash, mix, pattern, whenLost } from '../../art/ink.ts';
 
 export type C2 = CanvasRenderingContext2D;
 export const T = 38; // 1タイルの大きさ(px)
 const TAU = Math.PI * 2;
 
 const shelf = new Map<string, HTMLCanvasElement>();
+whenLost(() => shelf.clear());
 /** 中央を (0,0) にした絵を焼いて、(x,y) に貼る */
 export function spr(c: C2, px: number, key: string, w: number, h: number, x: number, y: number, draw: (k: C2) => void): void {
   const id = `${key}@${px}`;

@@ -1,5 +1,5 @@
 // 二人三脚の絵
-import { PAL, bake, fade, hash, mix } from '../../art/ink.ts';
+import { PAL, bake, fade, hash, mix, whenLost } from '../../art/ink.ts';
 import { drawShape } from '../../art/parts.ts';
 import { text } from '../../art/ui.ts';
 import { clamp, lerp, smooth } from '../../core/dmath.ts';
@@ -115,6 +115,7 @@ function folk(c: C2, x: number, y: number, i: number, up: boolean, s: number): v
   c.restore();
 }
 let crowd: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
+whenLost(() => (crowd = null));
 let crowdPx = 0;
 export function people(v: View, camX: number, y: number, up: boolean, bob: number): void {
   if (!crowd || crowdPx !== v.px) {

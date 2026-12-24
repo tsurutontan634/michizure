@@ -39,7 +39,7 @@ export interface Award {
 }
 /** 次に移る場面の指定 */
 export type Req =
-  | { t: 'hub'; at?: string }
+  | { t: 'hub'; at?: string; menu?: { kind: 'fair'; at: number } }
   | { t: 'stage'; id: string }
   | { t: 'mini'; id: string }
   | { t: 'tower'; next?: 1 }
@@ -56,7 +56,8 @@ export interface TalkScene {
 export interface Menu {
   kind: 'chapter' | 'fair' | 'tower' | 'closet' | 'board';
   ch: number;
-  sel: number;
+  /** それぞれのカーソル(pick.ts) */
+  at: [number, number];
   k: number;
   ready: [number, number];
 }
@@ -120,7 +121,8 @@ export interface ResultScene {
   old?: number;
   blame: [number, number];
   awards: Award[];
-  sel: number;
+  /** それぞれのカーソル(pick.ts) */
+  at: [number, number];
   ready: [number, number];
 }
 /** エンディング。中身は ending.ts */

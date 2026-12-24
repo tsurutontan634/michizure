@@ -18,8 +18,12 @@ export interface Cam {
   soil: number;
   /** 最初の1回は滑らせずに合わせる */
   fresh: boolean;
+  /** 自分が画面の外へ出たので、決まった映し方をやめて自分を追っている */
+  loose: boolean;
+  /** 外に出ている(追っている間は、中へ戻っている)秒数 */
+  outT: number;
 }
-export const newCam = (): Cam => ({ x: 0, y: 0, z: 1, lead: 0, shake: 0, ox: 0, oy: 0, soil: 0, fresh: true });
+export const newCam = (): Cam => ({ x: 0, y: 0, z: 1, lead: 0, shake: 0, ox: 0, oy: 0, soil: 0, fresh: true, loose: false, outT: 0 });
 
 /** カメラの狙い。章の仕組みが書き換えてよい */
 export interface CamAim {
@@ -28,6 +32,8 @@ export interface CamAim {
   z: number;
   /** true なら、盤面の外が映ってもよい */
   free: boolean;
+  /** true なら、わざと別の所を見せている(自分が画面の外へ出ても追わない) */
+  show?: boolean;
 }
 
 /** 地面の下に見せる土の厚み */
@@ -120,6 +126,34 @@ export function updateCam(cam: Cam, s: PlatState, lv: Level, me: -1 | 0 | 1, pos
     fy = a.y;
     z = a.z;
     free = a.free;
+    if (a.show) cam.outT = 0;
+  }
+  // 部屋の決まった範囲を映しているときに、前の部屋へ戻るなどして外へ出たら、その人を追う。
+  // (どんな映し方の部屋でも、自分がどこにいるか分からなくなることを無くす)
+  const who = (me < 0 ? [0, 1] : [me]).filter((i) => !s.h[i].gone);
+  if (who.length && !s.dead && !s.clearT && !cam.fresh) {
+    const hw = VIEW_W / 2 / z;
+    const hh = VIEW_H / 2 / z;
+    const cx = free ? fx : lv.W * T <= hw * 2 ? (lv.W * T) / 2 : clamp(fx, hw, lv.W * T - hw);
+    const cy = free ? fy : lv.H * T <= hh * 2 ? lv.H * T - hh : clamp(fy, hh - T * 2, lv.H * T - hh);
+    const over = who.map((i) => [Math.abs(pos[i][0] - cx) - hw, Math.abs(pos[i][1] - cy) - hh]);
+    const side = over.some((o) => o[0] > -2);
+    const out = side || over.some((o) => o[1] > 8);
+    const home = over.every((o) => o[0] < -14 && o[1] < -2);
+    cam.outT = (cam.loose ? home : out) ? cam.outT + dt : 0;
+    if (cam.outT > (cam.loose ? 0.25 : side ? 0.1 : 0.5)) {
+      cam.loose = !cam.loose;
+      cam.outT = 0;
+    }
+  }
+  if (cam.loose && who.length) {
+    const xs = who.map((i) => pos[i][0]);
+    const ys = who.map((i) => pos[i][1]);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    fx = (x0 + x1) / 2;
+    fy = (y0 + y1) / 2 - 24;
+    z = clamp(Math.min(VIEW_W / (x1 - x0 + 280), VIEW_H / (y1 - y0 + 220)), 0.4, 1);
+    free = false;
   }
   const kz = 1 - Math.exp(-dt * 2.4);
   cam.z = cam.fresh ? z : cam.z + (z - cam.z) * kz;

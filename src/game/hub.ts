@@ -8,6 +8,7 @@ import { stepPlat } from '../plat/step.ts';
 import { MINIS } from '../mini/index.ts';
 import { chapterOpen, guTotal, stageOpen, stagesOf, towerOpen } from './chapters.ts';
 import { go, startFromMenu } from './director.ts';
+import { stepPick } from './pick.ts';
 import type { HubScene, Menu, World } from './world.ts';
 
 /** 2人がいる鳥居。片方だけなら who に入っている人だけのビット */
@@ -52,11 +53,11 @@ export function stepHub(w: World, pads: Pads, fx: Fx): void {
     const st = stagesOf(g.ch);
     let sel = st.findIndex((d) => !w.prog.stages[d.id]);
     if (sel < 0) sel = 0;
-    s.menu = { kind: 'chapter', ch: g.ch, sel, k: 0, ready: [0, 0] };
+    s.menu = { kind: 'chapter', ch: g.ch, at: [sel, sel], k: 0, ready: [0, 0] };
   } else if (g.to === 'tower' && !towerOpen(w.prog)) {
     fx('ui_error');
     return;
-  } else s.menu = { kind: g.to as Menu['kind'], ch: 0, sel: 0, k: 0, ready: [0, 0] };
+  } else s.menu = { kind: g.to as Menu['kind'], ch: 0, at: [0, 0], k: 0, ready: [0, 0] };
   fx('ui_ok');
 }
 
@@ -76,39 +77,23 @@ function stepMenu(w: World, s: HubScene, m: Menu, pads: Pads, fx: Fx): void {
   }
   const n = m.kind === 'chapter' ? stagesOf(m.ch).length : m.kind === 'fair' ? MINIS.length : 1;
   const cols = m.kind === 'fair' ? 4 : 1;
-  for (let i = 0; i < 2; i++) {
-    const p = pads[i];
-    let d = 0;
-    if (p.pressed & BTN.LEFT) d = cols > 1 ? -1 : 0;
-    if (p.pressed & BTN.RIGHT) d = cols > 1 ? 1 : 0;
-    if (p.pressed & BTN.UP) d = -cols;
-    if (p.pressed & BTN.DOWN) d = cols;
-    if (d && n > 1) {
-      let q = m.sel + d;
+  if (m.k <= 6) return;
+  const n0 = stepPick(m, pads, {
+    move: (from, p) => {
+      const d = p.pressed & BTN.UP ? -cols : p.pressed & BTN.DOWN ? cols : cols > 1 ? (p.pressed & BTN.RIGHT ? 1 : 0) - (p.pressed & BTN.LEFT ? 1 : 0) : 0;
+      if (!d || n < 2) return from;
+      let q = from + d;
       if (q < 0) q += Math.ceil(n / cols) * cols;
       if (q >= n) q = d === 1 || cols === 1 ? 0 : q % cols;
-      m.sel = Math.min(n - 1, q);
-      m.ready = [0, 0];
-      fx('ui_move');
-    }
-    if (p.pressed & BTN.B) {
-      if (m.ready[i]) m.ready[i] = 0;
-      else s.menu = null;
-      fx('ui_back');
-      if (!s.menu) return;
-    }
-    if (p.pressed & BTN.A && m.k > 6 && !m.ready[i]) {
-      if (m.kind === 'chapter' && !stageOpen(w.prog, stagesOf(m.ch)[m.sel])) {
-        fx('ui_error');
-        continue;
-      }
-      m.ready[i] = 1;
-      fx('ui_ok');
-    }
-  }
-  if (!(m.ready[0] && m.ready[1])) return;
-  if (m.kind === 'chapter') startFromMenu(w, m);
-  else if (m.kind === 'fair' && MINIS[m.sel]) go(w, { t: 'mini', id: MINIS[m.sel].id });
+      return Math.min(n - 1, q);
+    },
+    ok: (q) => m.kind !== 'chapter' || stageOpen(w.prog, stagesOf(m.ch)[q]),
+    back: true,
+  }, fx);
+  if (n0 === -2) s.menu = null;
+  if (n0 < 0) return;
+  if (m.kind === 'chapter') startFromMenu(w, m, n0);
+  else if (m.kind === 'fair' && MINIS[n0]) go(w, { t: 'mini', id: MINIS[n0].id });
   else if (m.kind === 'tower') go(w, { t: 'tower' });
   else s.menu = null;
 }

@@ -1,7 +1,7 @@
 // 川下りの画面。中央に川、左右に2人の大写し
 import { drawFace } from '../../art/hero.ts';
 import { registerPart } from '../../art/parts.ts';
-import { PAL, bake, fade, hash, mix, pattern, roundRect } from '../../art/ink.ts';
+import { PAL, bake, fade, hash, mix, pattern, roundRect, whenLost } from '../../art/ink.ts';
 import { bubble, keycap, panel, text, wipe } from '../../art/ui.ts';
 import { registerSfx } from '../../audio/index.ts';
 import type { View } from '../../core/types.ts';
@@ -625,6 +625,7 @@ function kappas(v: View, s: Kawa, b: Pose, t: number): void {
 
 // ---- 洞窟の闇 ----
 let edge: HTMLCanvasElement | null = null;
+whenLost(() => (edge = null));
 /** 自分の側だけが見える。境目は舟の真ん中 */
 function dark(v: View, b: Pose, t: number): void {
   const k = ease((b.y - 270) / 5) * (1 - ease((b.y - 349) / 4));

@@ -2,6 +2,7 @@
 // 座標は全部、画面(960x540)。カメラが引いても背景の大きさは変えない(遠くの物は、少し下がっても大きさが変わって見えない)。
 // 焼いた絵は、必ず実際の画素にそろえて貼る。端数でずらすと、絵を描く手間が10倍近くになり、切り絵の縁もにじむ。
 import { VIEW_H, VIEW_W } from '../core/types.ts';
+import { brushOf, whenLost } from './ink.ts';
 import type { Theme } from './theme.ts';
 import { SCENES } from './scenes/all.ts';
 import { clearStamps, stampScale } from './scenes/kit.ts';
@@ -36,6 +37,10 @@ const KEEP = 2; // 覚えておく舞台の数。境内と、今の舞台
 let kept: Baked[] = [];
 let useNo = 0;
 let resizing = 0;
+whenLost(() => {
+  kept = [];
+  sky = null;
+});
 
 const canvas = (w: number, h: number): HTMLCanvasElement => {
   const cv = document.createElement('canvas');
@@ -48,7 +53,7 @@ const canvas = (w: number, h: number): HTMLCanvasElement => {
 function measure(cv: HTMLCanvasElement): { top: number; full: number; foot: string | null } {
   const w = Math.min(320, cv.width);
   const n = Math.max(2, Math.ceil(cv.height / 3));
-  const k = canvas(w, n).getContext('2d')!;
+  const k = brushOf(canvas(w, n));
   k.imageSmoothingQuality = 'medium';
   k.drawImage(cv, 0, 0, w, n);
   const d = k.getImageData(0, 0, w, n).data;
@@ -79,7 +84,7 @@ function measure(cv: HTMLCanvasElement): { top: number; full: number; foot: stri
 
 function bakeLayer(l: SceneLayer, theme: Theme, q: number): Sheet {
   let cv = canvas(Math.round(l.w * q), Math.round(l.h * q));
-  const k = cv.getContext('2d')!;
+  const k = brushOf(cv);
   k.scale(cv.width / l.w, cv.height / l.h);
   k.lineJoin = k.lineCap = 'round';
   l.draw(k, l.w, l.h, theme);
@@ -91,14 +96,14 @@ function bakeLayer(l: SceneLayer, theme: Theme, q: number): Sheet {
     foot = m.foot;
     if (!foot) {
       foot = canvas(cv.width, 1);
-      foot.getContext('2d')!.drawImage(cv, 0, 1 - h);
+      brushOf(foot).drawImage(cv, 0, 1 - h);
     }
   }
   let top = 0;
   if (m.top > 24) {
     top = m.top;
     const small = canvas(cv.width, h - top);
-    small.getContext('2d')!.drawImage(cv, 0, -top);
+    brushOf(small).drawImage(cv, 0, -top);
     cv.width = cv.height = 0; // 大きい絵は、すぐに手放す
     cv = small;
   }
@@ -142,7 +147,7 @@ function fillSky(c: C2D, cols: readonly string[], W: number, H: number, y1: numb
   const key = `${H}/${cols.join()}`;
   if (sky?.key !== key) {
     const cv = sky?.cv.height === H ? sky.cv : canvas(1, H);
-    const k = cv.getContext('2d', { alpha: false })!;
+    const k = brushOf(cv, false);
     const g = k.createLinearGradient(0, 0, 0, H);
     cols.forEach((s, i) => g.addColorStop(cols.length < 2 ? 0 : i / (cols.length - 1), s));
     k.fillStyle = g;

@@ -1,6 +1,6 @@
 // 縁日「餅つき・ぺったん阿吽」。1人がつき、1人が返す。調子がよいほど速くなり、ズレると手をつく。
 import { registerSfx } from '../audio/index.ts';
-import { PAL, bake, fade, mix } from '../art/ink.ts';
+import { PAL, bake, fade, mix, whenLost } from '../art/ink.ts';
 import { registerPart } from '../art/parts.ts';
 import { text } from '../art/ui.ts';
 import { clamp, lerp, smooth } from '../core/dmath.ts';
@@ -32,6 +32,7 @@ const font = (c: CanvasRenderingContext2D) => (s: string, x: number, y: number, 
   text(c, s, x, y, { size, font: 'head', align: 'center', base: 'middle', color: col });
 };
 let props: { px: number; usu: HTMLCanvasElement; kine: HTMLCanvasElement; mat: HTMLCanvasElement } | null = null;
+whenLost(() => (props = null));
 function art(px: number) {
   if (props?.px === px) return props;
   return (props = {

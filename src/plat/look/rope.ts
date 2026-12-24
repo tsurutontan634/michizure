@@ -139,6 +139,7 @@ registerRuleLook('rope', {
     t.x = (x0 + x1) / 2;
     t.y = row[0].y - 40;
     t.z = 960 / (x1 - x0);
+    t.show = true;
   },
   front(c, k) {
     const { s } = k;

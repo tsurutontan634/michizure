@@ -1,6 +1,6 @@
 // 文字と枠。紙・木・のれんの部品で、題名・一時停止・結果などの画面を組み立てる。
 // 影は左上からの光で、右下へずらした平らな面だけで付ける(ぼかしは使わない。重いうえに切り絵に見えなくなる)。
-import { PAL, addRoundRect, bake, fade, hash, mix, pattern, roundRect } from './ink.ts';
+import { PAL, addRoundRect, bake, fade, hash, mix, pattern, roundRect, whenLost } from './ink.ts';
 import type { Who } from '../core/types.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -379,6 +379,7 @@ interface Baked {
   use: number;
 }
 const baked = new Map<string, Baked>();
+whenLost(() => baked.clear());
 let useNo = 0;
 const PAD = 16; // 影や飾りがはみ出す余白
 
@@ -420,6 +421,7 @@ function cached(c: Ctx, key: string, x: number, y: number, w: number, h: number,
 // ======== 紙・木・布の肌 ========
 
 let washiP: CanvasPattern | null = null;
+whenLost(() => (washiP = null));
 /** 和紙の繊維。地は透明 */
 function washi(c: Ctx): CanvasPattern {
   if (washiP) return washiP;
@@ -1513,162 +1515,35 @@ export function wipe(c: Ctx, k: number, o: { color?: string } = {}): void {
 
 // ======== せーの! ========
 
-const CALL = [
-  { base: PAL.gold, dark: PAL.orange, deep: PAL.redD, burst: PAL.red, burstD: PAL.redD },
-  { base: PAL.gold, dark: PAL.orange, deep: PAL.woodX, burst: PAL.purple, burstD: PAL.purpleD },
-  { base: PAL.zureL, dark: PAL.zure, deep: PAL.zureX, burst: PAL.zureD, burstD: PAL.zureX },
-  { base: PAL.michiL, dark: PAL.michi, deep: PAL.michiX, burst: PAL.michiD, burstD: PAL.michiX },
-] as const;
-
-/** ぎざぎざの爆発形 */
-function burst(c: Ctx, n: number, r0: number, r1: number, rot: number, seed: number): void {
-  c.beginPath();
-  for (let i = 0; i < n * 2; i++) {
-    const a = rot + (i / (n * 2)) * TAU;
-    const r = i % 2 ? r0 * (0.94 + hash(i, seed) * 0.12) : r1 * (0.82 + hash(i, seed) * 0.3);
-    c.lineTo(Math.cos(a) * r * 1.12, Math.sin(a) * r * 0.92);
-  }
-  c.closePath();
-}
-
+const CALL = [PAL.gold, PAL.goldL, PAL.zureL, PAL.michiL] as const;
 /**
  * せーの! の合図。n は 3 2 1、0 で「ハイ!」。k はその数字の中での進み 0〜1。
- * 真ん中にどんと出たあと、すぐ上へ退いて小さくなる(数えている間も、自分たちの足元が見えるように)
+ * (x,y) に小さな札で出す。何度使っても目が疲れず、足元も隠さないように、光らせたり画面いっぱいに出したりしない
  */
-export function callout(c: Ctx, n: number, k: number): void {
+export function callout(c: Ctx, n: number, k: number, x = 480, y = 104): void {
   if (!(k >= 0 && k < 1)) return;
   const go = n <= 0;
-  const q = CALL[Math.max(0, Math.min(3, Math.round(n)))];
-  const cx = 480;
-  const inn = clamp01(k / (go ? 0.15 : 0.13));
-  const lift = go ? smooth((k - 0.42) / 0.2) : smooth((k - 0.26) / 0.18);
-  const gone = go ? smooth((k - 0.8) / 0.18) : smooth((k - 0.88) / 0.12);
-  const cy = lerp(go ? 238 : 226, 98, lift);
+  const pop = 1 + (1 - clamp01(k / 0.16)) * 0.22;
   c.save();
-  // 画面の縁から飛び出す紙の三角(集中線)
-  const spikes = outBack(k / 0.16, 2.4) * (1 - smooth((k - 0.34) / 0.36));
-  if (spikes > 0.01) {
-    const N = go ? 30 : 24;
-    for (let i = 0; i < N; i++) {
-      const a = ((i + hash(i, n) * 0.6) / N) * TAU;
-      const len = (go ? 330 : 215 + (3 - n) * 30) * (0.62 + hash(i, n + 7) * 0.6) * spikes;
-      const wd = (go ? 0.085 : 0.062) * (0.6 + hash(i, n + 3) * 0.8);
-      // 横長の画面に合わせた楕円の外側から、中心へ向けて
-      c.beginPath();
-      c.moveTo(cx + Math.cos(a - wd) * 647, 270 + Math.sin(a - wd) * 475);
-      c.lineTo(cx + Math.cos(a) * (660 - len) * 0.98, 270 + Math.sin(a) * (660 - len) * 0.72);
-      c.lineTo(cx + Math.cos(a + wd) * 647, 270 + Math.sin(a + wd) * 475);
-      c.closePath();
-      c.fillStyle = i % 3 === 0 ? q.dark : i % 3 === 1 ? q.base : PAL.paperL;
-      c.fill();
-    }
-  }
-  if (go) {
-    // 紙吹雪の輪。中心から外へ飛び散って落ちる
-    const fly = easeOut(k / 0.7);
-    const small = 1 - smooth((k - 0.62) / 0.34);
-    for (let i = 0; i < 40; i++) {
-      const a = (i / 40) * TAU + hash(i, 5);
-      const r = 90 + (190 + hash(i, 1) * 290) * fly;
-      const s = (8 + hash(i, 2) * 11) * small;
-      const t = a + k * (6 + hash(i, 3) * 9);
-      c.save();
-      c.translate(cx + Math.cos(a) * r * 1.15, 250 + Math.sin(a) * r * 0.8 + k * k * 150);
-      c.rotate(t);
-      c.scale(1, Math.cos(t * 2.3) * 0.8 + 0.2);
-      c.fillStyle = i % 5 === 0 ? PAL.michi : i % 5 === 1 ? PAL.zure : i % 5 === 2 ? PAL.gold : i % 5 === 3 ? PAL.paperL : PAL.pink;
-      if (i % 3) c.fillRect(-s, -s * 0.55, s * 2, s * 1.1);
-      else {
-        c.beginPath();
-        c.arc(0, 0, s * 0.8, 0, TAU);
-        c.fill();
-      }
-      c.restore();
-    }
-  }
-  const s = lerp(go ? 2.1 : 2.5, 1, outBack(inn, 1.4)) * lerp(1, 0.52, lift) * (1 - gone);
-  if (s <= 0.01) {
-    c.restore();
-    return;
-  }
-  const thump = 1 + Math.sin(clamp01((k - 0.13) / 0.16) * Math.PI) * 0.06;
-  c.translate(cx, cy);
-  c.rotate((go ? 0 : (n % 2 ? -1 : 1) * 0.09) * (1 - inn) * 4);
-  c.scale(s * thump, s * (2 - thump));
-  // 数字の後ろの爆発形。数字より一瞬遅れて開く
-  const bs = outBack((k - 0.03) / 0.12, 2) / Math.max(0.6, lerp(go ? 2.1 : 2.5, 1, outBack(inn, 1.4)));
-  const R = go ? 238 : 168;
-  if (bs > 0.02) {
-    c.save();
-    c.scale(bs, bs);
-    c.translate(8, 11);
-    burst(c, 15, R * 0.74, R * 1.05, n, n + 1);
-    c.fillStyle = PAL.shadow;
-    c.fill();
-    c.translate(-8, -11);
-    burst(c, 15, R * 0.74, R * 1.05, n, n + 1);
-    c.fillStyle = PAL.paperL;
-    c.fill();
-    // 「ハイ!」は左が朱、右が青緑。2人の色が合わさる
-    for (let half = 0; half < (go ? 2 : 1); half++) {
-      c.save();
-      if (half) {
-        c.beginPath();
-        c.moveTo(46, -300);
-        c.lineTo(400, -300);
-        c.lineTo(400, 300);
-        c.lineTo(-46, 300);
-        c.clip();
-      }
-      burst(c, 15, R * 0.66, R * 0.93, n, n + 1);
-      c.fillStyle = half ? PAL.zure : q.burst;
-      c.fill();
-      burst(c, 15, R * 0.5, R * 0.7, n + 0.2, n + 5);
-      c.fillStyle = half ? PAL.zureD : q.burstD;
-      c.fill();
-      c.restore();
-    }
-    c.restore();
-  }
-  // 打ち付ける瞬間だけ、白い影絵で見せる(半透明で出すと、重ねた縁が透けて濁る)
-  const slam = inn < 0.42;
-  const face: GlyphOpt = slam
-    ? { color: PAL.paperL, stroke: PAL.paperL, strokeW: 9, edge: q.burst, edgeW: 5 }
-    : { color: q.base, cut: q.dark, stroke: PAL.paperL, strokeW: 9, edge: PAL.ink, edgeW: 8, shadow: fade(PAL.ink, 0.55), shadowD: 9 };
+  c.globalAlpha *= 1 - smooth((k - (go ? 0.7 : 0.88)) / (go ? 0.3 : 0.12));
+  c.translate(x, y);
+  c.scale(pop, pop);
+  c.strokeStyle = PAL.ink;
+  c.lineWidth = 3;
+  c.fillStyle = CALL[Math.max(0, Math.min(3, Math.round(n)))];
+  c.beginPath();
+  if (go) c.roundRect(-31, -15, 62, 30, 11);
+  else c.arc(0, 0, 16, 0, TAU);
+  c.fill();
+  c.stroke();
+  text(c, go ? 'ハイ!' : String(n), 0, go ? 1 : 0.5, { size: go ? 19 : 21, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
   if (!go) {
-    drawGlyph(c, String(n), 0, -6, 262, { ...face, rot: -0.05 });
-    // 何の合図かを示す札
-    c.rotate(-0.04);
-    c.translate(0, 134);
-    c.scale(clamp01(bs), clamp01(bs));
-    notch(c, -96 + 4, -26 + 6, 192, 52, 10);
-    c.fillStyle = PAL.shadow;
-    c.fill();
-    notch(c, -96, -26, 192, 52, 10);
-    c.fillStyle = PAL.paper;
-    c.fill();
-    c.strokeStyle = q.burst;
-    c.lineWidth = 2.4;
-    notch(c, -90, -20, 180, 40, 9);
+    // 次の数までの残り
+    c.strokeStyle = PAL.paperL;
+    c.lineWidth = 3;
+    c.beginPath();
+    c.arc(0, 0, 20.5, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - k));
     c.stroke();
-    drawGlyph(c, 'せ', -57, 1, 40, { color: PAL.ink });
-    drawGlyph(c, 'ー', -16, 1, 40, { color: PAL.ink });
-    drawGlyph(c, 'の', 25, 1, 40, { color: PAL.ink });
-    drawGlyph(c, '!', 57, 1, 40, { color: PAL.ink });
-  } else {
-    const put = (i: number, layer: GlyphLayer): void => {
-      const wait = i * 0.045;
-      const pop = outBack((k - wait) / 0.17, 3);
-      if (pop <= 0.02) return;
-      const hop = Math.abs(Math.sin(clamp01((k - 0.18 - wait) / 0.26) * Math.PI)) * 24;
-      drawGlyph(c, 'ハイ!'[i], i === 0 ? -138 : i === 1 ? 72 : 212, (i === 0 ? 6 : i === 1 ? -6 : 0) - hop, 232 * pop, { ...face, rot: (i === 0 ? -0.1 : i === 1 ? 0.05 : 0.12) + (1 - pop) * 0.5 }, layer);
-    };
-    if (!slam) for (let i = 0; i < 3; i++) put(i, 'shadow');
-    for (let i = 0; i < 3; i++) put(i, 'edge');
-    for (let i = 0; i < 3; i++) {
-      put(i, 'stroke');
-      put(i, 'fill');
-    }
   }
   c.restore();
 }

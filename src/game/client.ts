@@ -3,7 +3,7 @@ import { VIEW_H, VIEW_W } from '../core/types.ts';
 import type { View, Who } from '../core/types.ts';
 import { clone } from '../core/state.ts';
 import { audio } from '../audio/index.ts';
-import { PAL } from '../art/ink.ts';
+import { PAL, bakedAlive, calmBake, forgetBaked, resetPen } from '../art/ink.ts';
 import { createParts } from '../art/parts.ts';
 import { loadFonts, panel, text, textWidth, wipe } from '../art/ui.ts';
 import { RollbackSession, LocalSession } from '../net/rollback.ts';
@@ -17,6 +17,7 @@ import { ask } from './front.ts';
 import type { Page } from './front.ts';
 import { handleFx, musicOf } from './fx.ts';
 import { Input, readLayout } from './input.ts';
+import { Quality } from './quality.ts';
 import { load, save } from './store.ts';
 import type { Saved } from './store.ts';
 import { AwayPage, RoomPage, SettingsPage, TitlePage } from './title.ts';
@@ -26,6 +27,22 @@ import type { Person, Req, World } from './world.ts';
 /** 版。組み立てのときに中身から作った番号に置き換わる(tools/build.mjs) */
 export const BUILD = '__MZ_BUILD__';
 const STEP = 1000 / 60;
+/** 焼き置きの絵を失ったことのある端末か(lostPictures) */
+const CALM = 'michizure.calm';
+const remembered = (): boolean => {
+  try {
+    return localStorage.getItem(CALM) === '1';
+  } catch {
+    return false;
+  }
+};
+const remember = (): void => {
+  try {
+    localStorage.setItem(CALM, '1');
+  } catch {
+    // 保存できない設定のブラウザでは、毎回ふつうの焼き方から始まる
+  }
+};
 /** 相方の応答がこれだけ(フレーム)途切れたら、待ちの札を出す */
 const AWAY_WAIT = 50;
 
@@ -43,7 +60,14 @@ export class Client {
   front: Page | null = null;
   /** 盤面の上に重ねる画面(設定・相方待ち) */
   over: Page | null = null;
+  /** 描くのが追いつかない端末では、画素数を落とす */
+  readonly quality = new Quality();
   private away = 0;
+  private trips = 0;
+  private drawn = 0;
+  private sceneN = -1;
+  /** 焼き置きを念入りに確かめるコマ */
+  private deepAt = 30;
   private last = 0;
   private acc = 0;
   private shakeTo = 0;
@@ -72,6 +96,9 @@ export class Client {
     this.input.onAny = () => audio.unlock();
     this.applySettings();
     window.addEventListener('resize', () => this.fit());
+    calmBake(remembered());
+    canvas.addEventListener('contextrestored', () => this.lostPictures());
+    document.addEventListener('visibilitychange', () => (this.deepAt = this.drawn + 2)); // 別の窓から戻ってきたとき
     window.addEventListener('hashchange', () => this.onHash());
     // 遊んでいる途中で、うっかりタブを閉じないように
     window.addEventListener('beforeunload', (e) => {
@@ -99,7 +126,8 @@ export class Client {
     const k = Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H);
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     // 4K でも重くならないように、描く画素数に上限を置く
-    const px = Math.max(0.5, Math.min(k * dpr, 2.7));
+    const best = Math.max(0.5, Math.min(k * dpr, 2.7));
+    const px = Math.max(Math.min(best, 0.9), best * this.quality.k);
     this.canvas.style.width = `${Math.round(VIEW_W * k)}px`;
     this.canvas.style.height = `${Math.round(VIEW_H * k)}px`;
     this.canvas.width = Math.round(VIEW_W * px);
@@ -305,6 +333,7 @@ export class Client {
     if (this.manual) return;
     let dt = this.last ? now - this.last : STEP;
     this.last = now;
+    if (this.quality.frame(dt)) this.fit();
     if (dt > 250) dt = 250; // 裏に回っていた分は、通信側が追いつかせる
     // 60Hz の画面では、時計の細かな揺れを無視して1描画1フレームにそろえる
     if (Math.abs(dt - STEP) < 1.6) dt = STEP;
@@ -316,7 +345,25 @@ export class Client {
       n++;
     }
     if (n === 8) this.acc = 0;
-    this.draw(dt / 1000, Math.max(0, Math.min(1, this.acc / STEP)));
+    try {
+      this.draw(dt / 1000, Math.max(0, Math.min(1, this.acc / STEP)));
+    } catch (e) {
+      this.broken(e);
+    }
+  }
+
+  /** 焼き置きの絵がブラウザに消された。全部捨てて描き直し、この端末では次から GPU に負担をかけない焼き方にする */
+  private lostPictures(): void {
+    calmBake(true);
+    remember();
+    forgetBaked();
+  }
+
+  /** 描いている途中でつまずいたら、筆の状態を最初に戻して、次のコマから描き直す(1回の失敗で画面が壊れたままにしない) */
+  private broken(e: unknown): void {
+    if (this.trips++ < 5) console.error(e);
+    this.canvas.width = this.canvas.width; // 切り抜きや変形の積み残しも、まとめて消える
+    resetPen();
   }
 
   draw(dt: number, a: number): void {
@@ -328,8 +375,19 @@ export class Client {
     c.setTransform(v.px, 0, 0, v.px, 0, 0);
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-over';
-    v.parts.update(v.dt);
+    // 何かが描けなかったときも、前のコマの残像が積もらないように、毎回まっさらにする
+    c.fillStyle = '#1d1a2b';
+    c.fillRect(0, 0, VIEW_W, VIEW_H);
     const s = this.session;
+    // 焼き置きの絵が消えていないかを見張る。場面が変わった直後は、念入りに
+    const scene = s?.ready ? s.world.n : -1;
+    if (scene !== this.sceneN) {
+      this.sceneN = scene;
+      this.deepAt = this.drawn + 24;
+    }
+    const deep = ++this.drawn === this.deepAt;
+    if ((deep || this.drawn % 12 === 0) && !bakedAlive(deep)) this.lostPictures();
+    v.parts.update(v.dt);
     if (this.front) {
       v.me = -1;
       v.looks = [this.saved.me.look, { hat: 0, color: 0 }];

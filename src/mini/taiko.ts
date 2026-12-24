@@ -1,6 +1,6 @@
 // 縁日「まねっこ太鼓・売り太鼓に買い太鼓」。相方がその場で作ったリズムを、そのまま打ち返す。
 import { registerSfx } from '../audio/index.ts';
-import { PAL, bake, fade, hash, mix } from '../art/ink.ts';
+import { PAL, bake, fade, hash, mix, whenLost } from '../art/ink.ts';
 import { registerPart } from '../art/parts.ts';
 import { bubble, keycap, text, vtext } from '../art/ui.ts';
 import { clamp, lerp, smooth } from '../core/dmath.ts';
@@ -39,6 +39,7 @@ const cellX = (i: number) => CX + ((i % BAR) - 3.5) * CW;
 const cellY = (i: number) => SY + 14 + CH / 2 + Math.floor(i / BAR) * CH;
 
 let props: { px: number; drum: HTMLCanvasElement; stage: HTMLCanvasElement } | null = null;
+whenLost(() => (props = null));
 function art(px: number) {
   if (props?.px === px) return props;
   return (props = {

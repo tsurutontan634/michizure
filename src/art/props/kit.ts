@@ -2,7 +2,7 @@
 // 動かない形は最初に1回だけ焼き、毎フレームは貼るだけにする。形を描く関数(slab rope など)は、焼くときに spr の中で呼ぶ。
 import type { EntDef, Level } from '../../plat/level.ts';
 import type { Ent, PlatState } from '../../plat/state.ts';
-import { PAL, addRoundRect, bake, fade, hash, mix, pen } from '../ink.ts';
+import { PAL, addRoundRect, bake, brushOf, fade, hash, mix, pen, whenLost } from '../ink.ts';
 import type { Theme } from '../theme.ts';
 
 export type C2D = CanvasRenderingContext2D;
@@ -70,6 +70,18 @@ let res = 0;
 const store = new Map<string, Spr>();
 const texts = new Set<string>();
 let listening = false;
+/** 焼いてある画素の合計 */
+let area = 0;
+function drop(): void {
+  store.clear();
+  texts.clear();
+  area = 0;
+}
+whenLost(drop);
+/** 場面の変わり目(のれんの裏)に呼ぶ。たまりすぎていたら捨てる。何時間も遊ぶと、全部の章の絵が残るため */
+export function trimSprites(max = 40e6): void {
+  if (area > max) drop();
+}
 
 /** 焼く細かさを決める。画面の大きさが変わったら全部焼き直す */
 export function useRes(px: number): void {
@@ -77,8 +89,7 @@ export function useRes(px: number): void {
   const q = Math.min(4, Math.max(2, px * 1.4));
   if (Math.abs(q - res) < 0.01) return;
   res = q;
-  store.clear();
-  texts.clear();
+  drop();
 }
 
 /** 切り絵の筆を用意して draw を呼ぶ。edge があれば、先に台紙のふちを描く */
@@ -119,7 +130,7 @@ export function spr(key: string, x0: number, y0: number, x1: number, y1: number,
     cut(c, draw, o);
   });
   if (o.tone) {
-    const c = cv.getContext('2d')!;
+    const c = brushOf(cv);
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'source-atop';
     c.fillStyle = o.tone;
@@ -131,7 +142,7 @@ export function spr(key: string, x0: number, y0: number, x1: number, y1: number,
     cv = document.createElement('canvas');
     cv.width = src.width;
     cv.height = src.height;
-    const c = cv.getContext('2d')!;
+    const c = brushOf(cv);
     const q = src.width / w;
     c.drawImage(src, 1.3 * q, 2.2 * q);
     c.globalCompositeOperation = 'source-in';
@@ -141,10 +152,8 @@ export function spr(key: string, x0: number, y0: number, x1: number, y1: number,
     c.drawImage(src, 0, 0);
   }
   s = { cv, x: x0, y: y0, w, h };
-  if (store.size > 500) {
-    store.clear();
-    texts.clear();
-  }
+  if (store.size > 500) drop();
+  area += cv.width * cv.height;
   store.set(key, s);
   if (o.text) {
     texts.add(key);

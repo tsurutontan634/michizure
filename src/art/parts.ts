@@ -3,7 +3,7 @@
 // ・粒は最初に作った分を使い回す。遊んでいる途中で新しく作らないので、ごみ集めで引っかからない。
 // ・薄くするだけの消え方は紙に見えない。煙は虫食いに、紙は裏返りながら、火の粉は縮んで消す。
 import type { PartsApi } from '../core/types.ts';
-import { PAL, fade, mix } from './ink.ts';
+import { PAL, brushOf, fade, mix, whenLost } from './ink.ts';
 import { bow } from './ui.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -201,7 +201,7 @@ function bakeSprite(s: Sprite): void {
     place();
   }
   s.page = page;
-  const g = page!.getContext('2d')!;
+  const g = brushOf(page!);
   for (let f = 0; f < frames; f++) {
     const x = s.at[f * 2];
     const y = s.at[f * 2 + 1];
@@ -216,14 +216,19 @@ function bakeSprite(s: Sprite): void {
     g.restore();
   }
 }
+/** 焼いた粒を全部忘れて、次の描画から焼き直す */
+function rebake(): void {
+  page = null;
+  for (const s of all) s.page = null;
+  fresh = all.slice();
+  sorted = false;
+}
+whenLost(rebake);
 /** 必要な細かさに合わせて焼く。カメラの寄り引きくらいでは焼き直さない */
 function prepare(need: number): void {
   if (!scale || need > scale * 1.35 || need < scale * 0.4) {
     scale = need <= 1.1 ? 1.25 : need <= 1.7 ? 2 : need <= 2.3 ? 2.5 : need <= 3.2 ? 3.25 : 4;
-    page = null;
-    for (const s of all) s.page = null;
-    fresh = all.slice();
-    sorted = false;
+    rebake();
   }
   if (!fresh.length) return;
   if (!sorted) {

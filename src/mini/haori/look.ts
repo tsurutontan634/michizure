@@ -1,6 +1,6 @@
 // 縁日「二人羽織」の画面と音。顔の人は卓の全部が見え、手の人は羽織の中のまっ暗やみ。
 import { registerSfx } from '../../audio/index.ts';
-import { PAL, bake, fade, hash } from '../../art/ink.ts';
+import { PAL, bake, fade, hash, whenLost } from '../../art/ink.ts';
 import { registerPart } from '../../art/parts.ts';
 import { keycap, panel, progress, stamp, text } from '../../art/ui.ts';
 import { clamp, lerp, smooth } from '../../core/dmath.ts';
@@ -397,6 +397,7 @@ function lids(v: View, s: State): void {
 
 // ───────── 手の人の画面: 羽織の中 ─────────
 let cave: HTMLCanvasElement | null = null;
+whenLost(() => (cave = null));
 let cavePx = 0;
 function inside(v: View, s: State, p: State, a: number): void {
   const c = v.c;

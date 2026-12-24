@@ -1,6 +1,6 @@
 // 切り絵の下ごしらえ。情景(scenes/*.ts)が共通で使う、形の作り方と塗り方。
 // 焼くときに使う物は凝ってよい。毎フレーム使ってよいのは stamp / halo / wrap だけ。
-import { hash, pattern } from '../ink.ts';
+import { brushOf, hash, pattern, whenLost } from '../ink.ts';
 import type { PatternKind } from '../ink.ts';
 
 type C2D = CanvasRenderingContext2D;
@@ -246,6 +246,7 @@ export function fog(c: C2D, w: number, y: number, col: string, seed: number, h =
 // ---- 毎フレーム使う物の作り置き ----
 const stamps = new Map<string, HTMLCanvasElement>();
 let stampQ = 1;
+whenLost(() => stamps.clear());
 /** 枠組み(bg.ts)が呼ぶ。作り置きの細かさを画面に合わせる */
 export function stampScale(q: number): void {
   if (Math.abs(q - stampQ) < 0.001) return;
@@ -262,7 +263,7 @@ export function stamp(key: string, w: number, h: number, draw: (c: C2D) => void)
     cv = document.createElement('canvas');
     cv.width = Math.max(1, Math.ceil(w * stampQ));
     cv.height = Math.max(1, Math.ceil(h * stampQ));
-    const c = cv.getContext('2d')!;
+    const c = brushOf(cv);
     c.scale(cv.width / w, cv.height / h);
     c.lineJoin = c.lineCap = 'round';
     draw(c);
