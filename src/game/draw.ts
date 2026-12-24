@@ -6,11 +6,11 @@ import { drawFace, drawHero } from '../art/hero.ts';
 import { HATS } from '../art/hats.ts';
 import { drawMusubi } from '../art/musubi.ts';
 import { PAL, fade, pattern } from '../art/ink.ts';
-import { callout, hint, keycap, medal, panel, paragraph, text, vtext, wipe } from '../art/ui.ts';
+import { callout, hint, keycap, medal, panel, paragraph, plate, text, vtext, wipe } from '../art/ui.ts';
 import { PlatView } from '../plat/view.ts';
 import { getLevel } from '../plat/level.ts';
 import { MINIS, miniOf } from '../mini/index.ts';
-import { CALL_BEAT, PAUSE_ITEMS, RESULT_ITEMS, WIPE_END, WIPE_MID } from './director.ts';
+import { CALL_BEAT, RESULT_ITEMS, WIPE_END, WIPE_MID, pauseItems } from './director.ts';
 import { chapterDone, chapterOf, chapterOpen, guTotal, stageOpen, stagesOf } from './chapters.ts';
 import { gateAt, hatNeed, hatOpen } from './hub.ts';
 import { COUNT_BEAT } from './minirun.ts';
@@ -255,8 +255,8 @@ function closet(v: View, w: World, m: Menu): void {
   for (const i of [0, 1] as const) {
     const x = i ? 640 : 320;
     const look = v.looks[i];
-    drawHero(c, { who: i, x, y: 300, face: i ? -1 : 1, scale: 3.6, act: m.ready[i] ? 'cheer' : 'idle', t: v.time, vx: 0, vy: 0, mood: m.ready[i] ? 'happy' : 'normal', outfit: look });
-    text(c, v.names[i], x, 150, { size: 20, align: 'center', base: 'middle', color: i ? PAL.zureD : PAL.michiD });
+    drawHero(c, { who: i, x, y: 304, face: i ? -1 : 1, scale: 3.2, act: m.ready[i] ? 'cheer' : 'idle', t: v.time, vx: 0, vy: 0, mood: m.ready[i] ? 'happy' : 'normal', outfit: look });
+    text(c, v.names[i], x, 136, { size: 20, align: 'center', base: 'middle', color: i ? PAL.zureD : PAL.michiD });
     const h = HATS.find((q) => q.id === look.hat) ?? HATS[0];
     text(c, h.name, x, 330, { size: 20, align: 'center', base: 'middle', color: PAL.ink });
     if (!m.ready[i]) {
@@ -300,79 +300,87 @@ function mini(v: View, w: World, s: MiniScene, p: MiniScene): void {
   else if (s.phase === 'end') text(c, 'そこまで!', VIEW_W / 2, VIEW_H / 2, { size: 84, font: 'head', align: 'center', base: 'middle', color: PAL.gold, stroke: PAL.ink, strokeW: 9, alpha: clamp(s.k / 8, 0, 1) });
 }
 
+/** 結果発表。左右に2人、まん中に記録。賞は本人の上に1枚ずつ貼られていく */
 function result(v: View, w: World, s: ResultScene): void {
   const c = v.c;
   backdrop(c, v.time);
   const k = s.k + v.a;
   const d = s.kind === 'stage' ? getLevel(s.id).def : null;
   const title = d ? d.name : s.kind === 'mini' ? miniOf(s.id)?.name ?? '' : '無限塔';
-  text(c, title, VIEW_W / 2, 48, { size: 34, font: 'head', align: 'center', base: 'middle', color: PAL.ink, max: 700 });
+  const lose = s.kind === 'mini' && s.winner >= 0 ? 1 - s.winner : -1;
+  // 2人
+  for (const i of [0, 1] as const) {
+    const x = i ? 806 : 154;
+    drawHero(c, { who: i, x, y: 426, face: i ? -1 : 1, scale: 3.3, act: lose === i ? 'sad' : 'cheer', t: v.time + i * 0.3, vx: 0, vy: 0, mood: lose === i ? 'dizzy' : 'happy', outfit: v.looks[i] });
+    text(c, v.names[i], x, 446, { size: 19, align: 'center', base: 'middle', color: i ? PAL.zureD : PAL.michiD });
+  }
+  // まん中の札
+  panel(c, 300, 22, 360, s.kind === 'stage' ? 330 : 250, { kind: 'paper', r: 20 });
+  text(c, title, VIEW_W / 2, 58, { size: 29, font: 'head', align: 'center', base: 'middle', color: PAL.ink, max: 330 });
   if (s.kind === 'stage') {
-    const rows: [string, string][] = [['時間', fmtTime(s.time) + (s.best ? '  最速!' : '')], ['道連れ', `${s.deaths}回`]];
+    if (k > 70) medal(c, VIEW_W / 2, 128, 40 * (1 + Math.max(0, 0.7 - (k - 70) / 12)), clamp(s.medal, 0, 3) as 0 | 1 | 2 | 3);
+    const rows: [string, string][] = [['時間', fmtTime(s.time)], ['道連れ', `${s.deaths}回`]];
     if (s.guMax) {
       let g = 0;
       for (let b = 0; b < s.guMax; b++) if (s.gu & (1 << b)) g++;
       rows.push(['具', `${g} / ${s.guMax}`]);
     }
     rows.forEach(([a, b], i) => {
-      text(c, a, 330, 100 + i * 34, { size: 19, base: 'middle', color: fade(PAL.ink, 0.65) });
-      text(c, b, 430, 100 + i * 34, { size: 24, base: 'middle', color: PAL.ink });
+      const y = 196 + i * 30;
+      text(c, a, 390, y, { size: 17, align: 'right', base: 'middle', color: fade(PAL.ink, 0.62) });
+      text(c, b, 412, y, { size: 22, base: 'middle', color: PAL.ink });
+      if (i === 0 && s.best && k > 90) text(c, '新記録!', 566, y, { size: 17, font: 'head', align: 'center', base: 'middle', color: PAL.michi });
     });
-    if (k > 70) medal(c, 250, 134, 44 * (1 + Math.max(0, 0.6 - (k - 70) / 14)), clamp(s.medal, 0, 3) as 0 | 1 | 2 | 3);
     // どちらのせいか
     const tot = s.blame[0] + s.blame[1];
     const f = tot ? s.blame[0] / tot : 0.5;
     const g = 0.5 + (f - 0.5) * smooth(clamp((k - 40) / 50, 0, 1));
+    const y = 312;
+    text(c, tot ? 'どちらのせい?' : '1回も落ちなかった', VIEW_W / 2, 289, { size: 14, align: 'center', base: 'middle', color: fade(PAL.ink, 0.7) });
+    c.fillStyle = PAL.ink;
+    c.fillRect(336, y - 13, 288, 28);
     c.fillStyle = PAL.michi;
-    c.fillRect(620, 118, 220 * g, 26);
+    c.fillRect(339, y - 10, 282 * g, 22);
     c.fillStyle = PAL.zure;
-    c.fillRect(620 + 220 * g, 118, 220 * (1 - g), 26);
-    text(c, '道連れにした割合', 730, 98, { size: 15, align: 'center', base: 'middle', color: fade(PAL.ink, 0.7) });
-    text(c, `${s.blame[0]}`, 630, 131, { size: 18, base: 'middle', color: PAL.paperL });
-    text(c, `${s.blame[1]}`, 830, 131, { size: 18, align: 'right', base: 'middle', color: PAL.paperL });
+    c.fillRect(339 + 282 * g, y - 10, 282 * (1 - g), 22);
+    if (s.blame[0]) text(c, String(s.blame[0]), 348, y + 1, { size: 17, base: 'middle', color: PAL.paperL });
+    if (s.blame[1]) text(c, String(s.blame[1]), 612, y + 1, { size: 17, align: 'right', base: 'middle', color: PAL.paperL });
+  } else if (s.winner >= 0) {
+    text(c, v.names[s.winner as 0 | 1], VIEW_W / 2, 134, { size: 38, font: 'head', align: 'center', base: 'middle', color: s.winner ? PAL.zureD : PAL.michiD, max: 330 });
+    text(c, 'の勝ち!', VIEW_W / 2, 184, { size: 30, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
+    const r = w.prog.minis[s.id];
+    if (r) text(c, `通算 ${r.wins[0]} 勝 ${r.wins[1]} 敗`, VIEW_W / 2, 234, { size: 17, align: 'center', base: 'middle', color: fade(PAL.ink, 0.7) });
   } else {
     const md = miniOf(s.id);
-    if (s.winner >= 0) text(c, `${v.names[s.winner as 0 | 1]} の勝ち!`, VIEW_W / 2, 140, { size: 44, font: 'head', align: 'center', base: 'middle', color: s.winner ? PAL.zureD : PAL.michiD, max: 800 });
-    else {
-      text(c, `${s.score}${md?.unit ?? '階'}`, VIEW_W / 2, 140, { size: 56, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
-      if (s.best) text(c, '新記録!', VIEW_W / 2 + 190, 118, { size: 24, font: 'head', align: 'center', base: 'middle', color: PAL.michi });
-      if (k > 70 && s.medal) medal(c, VIEW_W / 2 - 210, 138, 40, clamp(s.medal, 0, 3) as 0 | 1 | 2 | 3);
-    }
+    text(c, `${s.score}${md?.unit ?? '階'}`, VIEW_W / 2, 126, { size: 52, font: 'head', align: 'center', base: 'middle', color: PAL.ink, max: 330 });
+    if (s.medal && k > 70) medal(c, VIEW_W / 2, 206, 38 * (1 + Math.max(0, 0.7 - (k - 70) / 12)), clamp(s.medal, 0, 3) as 0 | 1 | 2 | 3);
+    if (s.best && k > 90) text(c, '新記録!', VIEW_W / 2 + 112, 90, { size: 20, font: 'head', align: 'center', base: 'middle', color: PAL.michi });
   }
-  const lose = s.kind === 'mini' && s.winner >= 0 ? 1 - s.winner : -1;
-  for (const i of [0, 1] as const) {
-    const x = i ? 720 : 240;
-    drawHero(c, { who: i, x, y: 392, face: i ? -1 : 1, scale: 3, act: lose === i ? 'sad' : 'cheer', t: v.time + i * 0.3, vx: 0, vy: 0, mood: lose === i ? 'dizzy' : 'happy', outfit: v.looks[i] });
-    text(c, v.names[i], x, 412, { size: 17, align: 'center', base: 'middle', color: i ? PAL.zureD : PAL.michiD });
-  }
+  // 賞
   s.awards.forEach((a, i) => {
     const t = k - (100 + i * 46);
     if (t < 0) return;
     const q = smooth(clamp(t / 12, 0, 1));
     const nth = s.awards.slice(0, i).filter((b) => b.who === a.who).length;
-    const x = (a.who ? 720 : 240) + (a.who ? 1 : -1) * 0;
-    const y = 206 + nth * 58;
+    const x = a.who ? 806 : 154;
+    const y = 60 + nth * 66;
     c.save();
     c.translate(x, y);
-    c.scale(1 + (1 - q) * 0.7, 1 + (1 - q) * 0.7);
+    c.rotate((nth % 2 ? 0.02 : -0.025) * (a.who ? -1 : 1));
+    c.scale(1 + (1 - q) * 0.8, 1 + (1 - q) * 0.8);
     c.globalAlpha = q;
-    panel(c, -170, -25, 340, 50, { kind: a.who ? 'dark' : 'wood', r: 10 });
-    text(c, a.name, 0, -9, { size: 21, font: 'head', align: 'center', base: 'middle', color: PAL.gold, max: 320 });
-    text(c, a.why, 0, 13, { size: 13, align: 'center', base: 'middle', color: PAL.paperL, max: 320 });
+    panel(c, -132, -28, 264, 56, { kind: a.who ? 'dark' : 'wood', r: 10 });
+    text(c, a.name, 0, -9, { size: 21, font: 'head', align: 'center', base: 'middle', color: PAL.gold, max: 246 });
+    text(c, a.why, 0, 14, { size: 13, align: 'center', base: 'middle', color: PAL.paperL, max: 246 });
     c.restore();
   });
   const open = k > 100 + s.awards.length * 46 + 10;
   if (open) {
     const items = RESULT_ITEMS[s.kind];
     const n = s.kind === 'tower' ? 2 : items.length;
-    for (let i = 0; i < n; i++) {
-      const x = VIEW_W / 2 + (i - (n - 1) / 2) * 190;
-      panel(c, x - 88, 440, 176, 44, { kind: i === s.sel ? 'wood' : 'paper', r: 12 });
-      text(c, items[i], x, 462, { size: 21, align: 'center', base: 'middle', color: i === s.sel ? PAL.paperL : PAL.ink });
-    }
-    ready(v, s, VIEW_W / 2 + 20, 512, '決めた');
+    for (let i = 0; i < n; i++) plate(c, items[i], VIEW_W / 2 + (i - (n - 1) / 2) * 184 - 84, 444, 168, 42, { sel: i === s.sel ? 1 : 0, t: v.time });
+    ready(v, s, VIEW_W / 2 + 20, 514, '決めた');
   }
-  void w;
 }
 
 function pause(v: View, w: World): void {
@@ -380,13 +388,11 @@ function pause(v: View, w: World): void {
   const p = w.pause!;
   c.fillStyle = fade(PAL.ink, 0.55);
   c.fillRect(0, 0, VIEW_W, VIEW_H);
-  panel(c, 310, 130, 340, 280, { kind: 'paper', r: 20 });
-  text(c, 'ひとやすみ', VIEW_W / 2, 172, { size: 30, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
-  text(c, `${v.names[p.by]} が止めた`, VIEW_W / 2, 206, { size: 15, align: 'center', base: 'middle', color: fade(PAL.ink, 0.6) });
-  PAUSE_ITEMS.forEach((s, i) => {
-    const y = 252 + i * 50;
-    const label = i === 1 && w.scene.t === 'mini' ? '最初からやり直す' : s;
-    if (i === p.sel) panel(c, 340, y - 21, 280, 42, { kind: 'wood', r: 10 });
-    text(c, label, VIEW_W / 2, y, { size: 20, align: 'center', base: 'middle', color: i === p.sel ? PAL.paperL : PAL.ink });
-  });
+  const items = pauseItems(w);
+  const h = 118 + items.length * 48;
+  const y0 = (VIEW_H - h) / 2 - 10;
+  panel(c, 310, y0, 340, h, { kind: 'paper', r: 20 });
+  text(c, 'ひとやすみ', VIEW_W / 2, y0 + 42, { size: 30, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
+  text(c, `${v.names[p.by]} が止めた`, VIEW_W / 2, y0 + 74, { size: 15, align: 'center', base: 'middle', color: fade(PAL.ink, 0.6) });
+  items.forEach((s, i) => plate(c, s.name, 340, y0 + 94 + i * 48, 280, 40, { sel: i === p.sel ? 1 : 0, t: v.time, size: 19 }));
 }

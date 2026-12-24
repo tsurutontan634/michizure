@@ -50,6 +50,13 @@ export function makeScene(w: World, r: Req): Scene {
   }
 }
 
+/** 遊び始めの場面。まだ何もしていなければ、境内を通らずに最初のステージから */
+export function firstReq(w: World): Req {
+  if (Object.keys(w.prog.stages).length || w.prog.open) return { t: 'hub' };
+  const first = stagesOf(0)[0];
+  return first ? stageReq(w, first.id) : { t: 'hub' };
+}
+
 /** ステージを始める。初めてなら、先にムスビさまの一言をはさむ */
 export function stageReq(w: World, id: string): Req {
   const d = getLevel(id).def;
@@ -68,14 +75,22 @@ function setScene(w: World, r: Req): void {
   w.pause = null;
 }
 
-const canPause = (w: World): boolean => w.scene.t === 'stage' || w.scene.t === 'mini' || w.scene.t === 'tower';
+const canPause = (w: World): boolean => w.scene.t === 'stage' || w.scene.t === 'mini' || w.scene.t === 'tower' || (w.scene.t === 'hub' && !w.scene.menu);
 
-export const PAUSE_ITEMS = ['つづける', '灯籠からやり直す', '境内へもどる'] as const;
+/** 一時停止で選べるもの。設定と「題名へ」は、選んだ本人の画面だけの用事 */
+export function pauseItems(w: World): { id: 'go' | 'redo' | 'set' | 'hub' | 'leave'; name: string }[] {
+  const s = w.scene;
+  if (s.t === 'hub') return [{ id: 'go', name: 'つづける' }, { id: 'set', name: '設定' }, { id: 'leave', name: '題名へもどる' }];
+  const redo = s.t === 'mini' ? '最初からやり直す' : s.t === 'tower' ? 'この階からやり直す' : '灯籠からやり直す';
+  return [{ id: 'go', name: 'つづける' }, { id: 'redo', name: redo }, { id: 'set', name: '設定' }, { id: 'hub', name: '境内へもどる' }];
+}
 
 function stepPause(w: World, pads: Pads, fx: Fx): void {
   const p = w.pause!;
-  const n = PAUSE_ITEMS.length;
-  for (const pad of pads) {
+  const items = pauseItems(w);
+  const n = items.length;
+  for (let i = 0; i < 2; i++) {
+    const pad = pads[i];
     if (pad.pressed & BTN.UP) {
       p.sel = (p.sel + n - 1) % n;
       fx('ui_move');
@@ -91,13 +106,18 @@ function stepPause(w: World, pads: Pads, fx: Fx): void {
     }
     if (pad.pressed & BTN.A) {
       fx('ui_ok');
-      const sel = p.sel;
+      const id = items[p.sel].id;
+      if (id === 'set') {
+        fx('my_settings', 0, 0, i);
+        return;
+      }
       w.pause = null;
-      if (sel === 1) {
+      if (id === 'redo') {
         const sc = w.scene;
         if (sc.t === 'stage' && !sc.end) respawnNow(sc.s, fx);
         else if (sc.t === 'mini') go(w, { t: 'mini', id: sc.id });
-      } else if (sel === 2) go(w, { t: 'hub', at: homeGate(w) });
+      } else if (id === 'hub') go(w, { t: 'hub', at: homeGate(w) });
+      else if (id === 'leave') fx('my_leave', 0, 0, i);
       return;
     }
   }

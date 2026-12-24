@@ -31,7 +31,7 @@ export function stagesOf(ch: number): StageDef[] {
   if (!cache) {
     cache = new Map();
     for (const d of allStages()) {
-      if (d.hub) continue;
+      if (d.hub || d.ch < 0) continue;
       const a = cache.get(d.ch);
       if (a) a.push(d);
       else cache.set(d.ch, [d]);

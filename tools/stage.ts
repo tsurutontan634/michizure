@@ -43,7 +43,7 @@ if (has('--all')) {
   let bad = 0;
   const ch = val('--ch', -1);
   for (const d of allStages()) {
-    if (d.hub || (ch >= 0 && d.ch !== ch)) continue;
+    if (d.hub || d.ch < 0 || (ch >= 0 && d.ch !== ch)) continue;
     const sv = SOLVES[d.id];
     if (!sv) {
       console.log(`✗ ${d.id} ${d.name}: 自動操作がない`);

@@ -66,9 +66,9 @@ export class Input {
     target.addEventListener('pointerdown', () => this.onAny?.());
   }
 
-  private read(map: Map1): number {
+  private read(map: Map1, custom = false): number {
     let w = 0;
-    const on = (a: Action) => (this.custom[a] ?? map[a]).some((c) => this.down.has(c) || this.tapped.has(c));
+    const on = (a: Action) => ((custom && this.custom[a]) || map[a]).some((c) => this.down.has(c) || this.tapped.has(c));
     for (const a in BIT) if (on(a as Action)) w |= BIT[a as Action]!;
     for (let i = 1; i <= 4; i++)
       if (on(('e' + i) as Action)) {
@@ -109,7 +109,7 @@ export class Input {
   /** ネットで遊ぶとき: キーボードとパッドのどちらでも同じ1人を動かす */
   one(): number {
     if (this.blocked) return 0;
-    return this.read(KEYS_ONE) | this.pad(0);
+    return this.read(KEYS_ONE, true) | this.pad(0);
   }
   /** 1台で2人: パッドが1つならヅレ、2つならそれぞれ */
   two(): [number, number] {

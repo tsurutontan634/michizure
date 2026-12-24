@@ -1,9 +1,11 @@
 // 検証用の操作口(?dev のときだけ window.mz に出す)。撮影ツールと自動操作の再生で使う。
 import type { Client } from './client.ts';
+import { registerGallery } from '../levels/gallery.ts';
 import { jumpToSection } from '../plat/step.ts';
 import type { Req } from './world.ts';
 
-export function runSolveWords(cl: Client) {
+export function devtools(cl: Client) {
+  registerGallery();
   return {
     client: cl,
     /** 時計を止めて、手動で進める */

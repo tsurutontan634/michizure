@@ -1,23 +1,37 @@
-// 画面側の本体。入力を集めて盤面を進め、描いて、鳴らす。
+// 画面側の本体。入力を集めて盤面を進め、描いて、鳴らす。題名・通信・ゲームの切り替えもここ。
 import { VIEW_H, VIEW_W } from '../core/types.ts';
-import type { View } from '../core/types.ts';
+import type { View, Who } from '../core/types.ts';
 import { clone } from '../core/state.ts';
 import { audio } from '../audio/index.ts';
+import { PAL } from '../art/ink.ts';
 import { createParts } from '../art/parts.ts';
-import { loadFonts } from '../art/ui.ts';
-import { director } from './director.ts';
+import { loadFonts, panel, text, textWidth, wipe } from '../art/ui.ts';
+import { RollbackSession, LocalSession } from '../net/rollback.ts';
+import type { Session } from '../net/rollback.ts';
+import { Room, codeToHash } from '../net/room.ts';
+import { director, firstReq, makeScene } from './director.ts';
 import { GameView, useLabels } from './draw.ts';
+import { ask } from './front.ts';
+import type { Page } from './front.ts';
 import { handleFx, musicOf } from './fx.ts';
 import { Input } from './input.ts';
-import { LocalSession } from './local.ts';
-import type { SessionLike } from './local.ts';
 import { load, save } from './store.ts';
 import type { Saved } from './store.ts';
-import { newWorld } from './world.ts';
-import type { Req, World } from './world.ts';
-import { makeScene } from './director.ts';
+import { AwayPage, RoomPage, SettingsPage, TitlePage } from './title.ts';
+import { cleanName, cleanPerson, cleanProgress, mergeProgress, newWorld } from './world.ts';
+import type { Person, Progress, Req, World } from './world.ts';
 
+/** 版。組み立てのときに中身から作った番号に置き換わる(tools/build.mjs) */
+export const BUILD = '__MZ_BUILD__';
 const STEP = 1000 / 60;
+/** 相方の応答がこれだけ(フレーム)途切れたら、待ちの札を出す */
+const AWAY_WAIT = 50;
+
+function freshWorld(who: [Person, Person], prog: Progress, seed: number, req?: Req): World {
+  const w = newWorld(seed, who, prog, 0, { t: 'ending', k: 0 });
+  w.scene = makeScene(w, req ?? firstReq(w));
+  return w;
+}
 
 export class Client {
   canvas: HTMLCanvasElement;
@@ -25,21 +39,26 @@ export class Client {
   input: Input;
   saved: Saved = load();
   gv = new GameView();
-  session: SessionLike<World> | null = null;
+  session: Session<World> | null = null;
+  room: Room | null = null;
   /** 通信の席。1台で2人なら -1 */
-  seat: -1 | 0 | 1 = -1;
-  /** 盤面の代わりに描くもの(題名・待ち合わせ) */
-  front: ((v: View) => void) | null = null;
-  /** 盤面の上に重ねるもの(切断中の案内など) */
-  over: ((v: View) => void) | null = null;
+  seat: -1 | Who = -1;
+  /** 盤面の代わりに出す画面(題名・待ち合わせ) */
+  front: Page | null = null;
+  /** 盤面の上に重ねる画面(設定・相方待ち) */
+  over: Page | null = null;
+  private away = 0;
   private last = 0;
   private acc = 0;
   private shakeTo = 0;
   private progN = -1;
-  private running = true;
+  /** 題名とゲームの間ののれん。0→1 閉まる、1→2 開く */
+  private curtain = -1;
+  private atClose: (() => void) | null = null;
+  private note = '';
+  private noteT = 0;
   /** 検証用。true なら時計では進めない */
   manual = false;
-  onTick: (() => void) | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -55,8 +74,13 @@ export class Client {
     this.input.custom = this.saved.set.keys;
     this.input.onAny = () => audio.unlock();
     this.applySettings();
-    const fit = () => this.fit();
-    window.addEventListener('resize', fit);
+    window.addEventListener('resize', () => this.fit());
+    window.addEventListener('hashchange', () => this.onHash());
+    // 遊んでいる途中で、うっかりタブを閉じないように
+    window.addEventListener('beforeunload', (e) => {
+      if (this.room && this.session?.ready) e.preventDefault();
+    });
+    this.pointer();
     this.fit();
     void loadFonts();
     requestAnimationFrame((t) => this.loop(t));
@@ -69,14 +93,16 @@ export class Client {
   persist(): void {
     save(this.saved);
   }
+  toast(s: string): void {
+    this.note = s;
+    this.noteT = 2.6;
+  }
 
   private fit(): void {
-    const W = window.innerWidth;
-    const H = window.innerHeight;
-    const k = Math.min(W / VIEW_W, H / VIEW_H);
+    const k = Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H);
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     // 4K でも重くならないように、描く画素数に上限を置く
-    const px = Math.min(k * dpr, 2.7);
+    const px = Math.max(0.5, Math.min(k * dpr, 2.7));
     this.canvas.style.width = `${Math.round(VIEW_W * k)}px`;
     this.canvas.style.height = `${Math.round(VIEW_H * k)}px`;
     this.canvas.width = Math.round(VIEW_W * px);
@@ -84,52 +110,196 @@ export class Client {
     this.view.px = this.canvas.width / VIEW_W;
     document.documentElement.style.setProperty('--k', String(k));
   }
-
-  fx = (name: string, x = 0, y = 0, a = 0, b = 0): void => {
-    if (this.session) handleFx(this.view, this.gv, this.session.world, name, x, y, a, b);
-  };
-
-  /** 1台で2人で始める */
-  startLocal(req: Req = { t: 'hub' }, seed = (Math.random() * 2 ** 31) | 0): void {
-    const prog = clone(this.saved.prog);
-    const w = newWorld(seed, [{ name: 'ミチ', look: { ...this.saved.me.look } }, { name: 'ヅレ', look: { hat: 0, color: 0 } }], prog, 0, { t: 'ending', k: 0 });
-    w.scene = makeScene(w, req);
-    this.begin(new LocalSession(director, w, this.fx), -1);
+  private pointer(): void {
+    const at = (e: PointerEvent): [number, number] => {
+      const r = this.canvas.getBoundingClientRect();
+      return [((e.clientX - r.left) / r.width) * VIEW_W, ((e.clientY - r.top) / r.height) * VIEW_H];
+    };
+    const send = (kind: 'move' | 'down' | 'up') => (e: PointerEvent) => {
+      const p = this.page;
+      if (!p || this.curtain >= 0) {
+        this.canvas.style.cursor = '';
+        return;
+      }
+      if (kind === 'down') this.canvas.setPointerCapture?.(e.pointerId);
+      this.canvas.style.cursor = p.pointer(kind, ...at(e)) ? 'pointer' : '';
+    };
+    this.canvas.addEventListener('pointermove', send('move'));
+    this.canvas.addEventListener('pointerdown', send('down'));
+    this.canvas.addEventListener('pointerup', send('up'));
   }
-  begin(s: SessionLike<World>, seat: -1 | 0 | 1): void {
-    this.session?.destroy();
-    this.session = s;
+
+  // ---- 画面の切り替え ----
+
+  /** いま入力を受け取っている画面。無ければ盤面 */
+  get page(): Page | null {
+    return this.over ?? this.front;
+  }
+  open(p: Page): void {
+    p.swallow();
+    this.over = null;
+    this.front = p;
+  }
+  openOver(p: Page): void {
+    p.swallow();
+    if (this.front) this.front = p;
+    else this.over = p;
+  }
+  closeOver(): void {
+    this.over = null;
+  }
+  /** のれんを閉め、閉まりきったところで f を行い、開ける */
+  private noren(f: () => void): void {
+    if (this.curtain >= 0) return;
+    this.curtain = 0;
+    this.atClose = f;
+  }
+  /** 題名へ戻る */
+  home(): void {
+    const go = () => {
+      this.session?.destroy();
+      this.session = null;
+      this.room?.leave();
+      this.room = null;
+      this.seat = -1;
+      history.replaceState(null, '', location.pathname + location.search);
+      this.open(new TitlePage(this, null));
+    };
+    if (this.session?.ready) this.noren(go);
+    else go();
+  }
+  boot(): void {
+    this.open(new TitlePage(this, codeOf(location.hash)));
+  }
+  private onHash(): void {
+    const c = codeOf(location.hash);
+    if (c && this.front instanceof TitlePage) this.front.invite = c;
+  }
+  async askName(): Promise<void> {
+    const s = await ask({ title: 'あなたの名前', value: this.saved.me.name, max: 10, hint: '相方の画面に出ます。10文字まで' });
+    if (s === null) return;
+    this.saved.me.name = cleanName(s, '');
+    this.persist();
+    this.room?.setProfile({ name: this.saved.me.name });
+  }
+  inviteUrl(code: readonly number[]): string {
+    return location.origin + location.pathname + codeToHash(code);
+  }
+
+  // ---- 遊び始める ----
+
+  /** 1台で2人 */
+  startLocal(req?: Req, seed = (Math.random() * 2 ** 31) | 0): void {
+    const w = freshWorld([{ name: 'ミチ', look: { ...this.saved.me.look } }, { name: 'ヅレ', look: { hat: 0, color: 0 } }], clone(this.saved.prog), seed, req);
+    const go = () => {
+      this.session?.destroy();
+      this.session = new LocalSession({ sim: director, world: w, fx: this.fx });
+      this.enterGame(-1);
+    };
+    if (this.manual || req) go();
+    else this.noren(go);
+  }
+
+  /** 合言葉の部屋に入る */
+  async enter(code: number[]): Promise<void> {
+    if (!this.saved.me.name) await this.askName();
+    this.room?.leave();
+    this.saved.pass = [...code];
+    this.persist();
+    const room = new Room({
+      name: this.saved.me.name, look: this.saved.me.look, save: this.saved.prog, build: BUILD,
+      live: () => (this.session?.ready ? this.session.frame : -1),
+    });
+    this.room = room;
+    history.replaceState(null, '', codeToHash(code));
+    room.subscribe(() => this.onRoom(room));
+    room.join(code);
+    this.open(new RoomPage(this, room));
+  }
+
+  private onRoom(room: Room): void {
+    if (room !== this.room || room.state !== 'connected' || this.session) return;
+    // 初めてつながった。盤面は、どちらか1台が作って渡す
+    this.session = new RollbackSession<World>({
+      sim: director, link: room.link, me: room.me, fx: this.fx,
+      init: () => {
+        const mine: Person = { name: this.saved.me.name || (room.me ? 'ヅレ' : 'ミチ'), look: { ...this.saved.me.look } };
+        const other = cleanPerson(room.partner, room.me ? 'ミチ' : 'ヅレ');
+        const prog = mergeProgress(clone(this.saved.prog), cleanProgress(room.partner?.save));
+        return freshWorld(room.me ? [other, mine] : [mine, other], prog, (Math.random() * 2 ** 31) | 0);
+      },
+      onError: (e) => {
+        console.error(e);
+        this.toast('盤面の計算でエラーが出ました');
+      },
+    });
+    this.seat = room.me;
+  }
+  private enterGame(seat: -1 | Who): void {
     this.seat = seat;
     this.front = null;
+    this.over = null;
+    this.away = 0;
     this.gv = new GameView();
     this.acc = 0;
-    this.progN = s.world.progN;
+    this.progN = this.session!.world.progN;
   }
-  stop(): void {
-    this.session?.destroy();
-    this.session = null;
-  }
+
+  fx = (name: string, x = 0, y = 0, a = 0, b = 0): void => {
+    const s = this.session;
+    if (!s?.ready || this.front) return;
+    // 画面だけの用事。押した本人の画面でだけ行う
+    if (name === 'my_settings' || name === 'my_leave') {
+      const me = s.world.swap ^ this.seat;
+      if (this.seat >= 0 && me !== a) return;
+      if (name === 'my_leave') this.home();
+      else this.openOver(new SettingsPage(this, null));
+      return;
+    }
+    handleFx(this.view, this.gv, s.world, name, x, y, a, b);
+  };
+
+  // ---- 進める ----
 
   tick(a?: number, b?: number): void {
     const s = this.session;
-    if (!s) return;
-    if (a !== undefined) s.tick(a, b ?? 0);
-    else if (this.seat < 0) s.tick(...this.input.two());
-    else s.tick(this.input.one());
+    const page = this.page;
+    const closed = this.curtain >= 0 && this.curtain < 1;
+    if (page && !closed) page.step(this.input.one());
+    if (s) {
+      const mute = !!page || closed;
+      if (a !== undefined) s.tick(a, b ?? 0);
+      else if (this.seat < 0) s.tick(...(mute ? ([0, 0] as [number, number]) : this.input.two()));
+      else s.tick(mute ? 0 : this.input.one());
+      if (s.ready) this.afterTick(s);
+    }
     this.input.endTick();
-    this.onTick?.();
+  }
+
+  private afterTick(s: Session<World>): void {
+    // 待ち合わせの画面から、ゲームへ
+    if (this.front instanceof RoomPage) {
+      if (this.front.met && this.curtain < 0) this.noren(() => this.enterGame(this.room!.me));
+      return;
+    }
+    // 相方の応答が途切れたとき
+    if (this.room) {
+      this.away = s.status.away || this.room.state !== 'connected' ? this.away + 1 : 0;
+      if (this.away > AWAY_WAIT && !this.over) this.openOver(new AwayPage(this, this.room));
+      else if (!this.away && this.over instanceof AwayPage) this.closeOver();
+    }
     // 記録が変わったら端末に残す
     const w = s.world;
-    if (w.progN !== this.progN) {
+    if (w.progN !== this.progN && !this.front) {
       this.progN = w.progN;
       this.saved.prog = clone(w.prog);
-      if (this.seat >= 0) this.saved.me.look = { ...w.who[this.seat as 0 | 1].look };
+      this.saved.me.look = { ...w.who[this.seat === 1 ? 1 : 0].look };
       this.persist();
+      this.room?.setProfile({ save: this.saved.prog, look: this.saved.me.look });
     }
   }
 
   private loop(now: number): void {
-    if (!this.running) return;
     requestAnimationFrame((t) => this.loop(t));
     if (this.manual) return;
     let dt = this.last ? now - this.last : STEP;
@@ -152,17 +322,23 @@ export class Client {
     const v = this.view;
     v.dt = Math.min(0.05, dt);
     v.time += v.dt;
-    v.a = a;
     useLabels(this.input.kind);
     const c = v.c;
     c.setTransform(v.px, 0, 0, v.px, 0, 0);
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-over';
     v.parts.update(v.dt);
-    if (this.front) this.front(v);
-    else if (this.session) {
-      const s = this.session;
-      v.me = this.seat < 0 ? -1 : ((this.seat ^ s.world.swap) as 0 | 1);
+    const s = this.session;
+    if (this.front) {
+      v.me = -1;
+      v.looks = [this.saved.me.look, { hat: 0, color: 0 }];
+      if (this.room && this.room.me === 1) v.looks = [this.room.partner?.look ?? { hat: 0, color: 0 }, this.saved.me.look];
+      else if (this.room?.partner) v.looks = [this.saved.me.look, this.room.partner.look];
+      this.front.draw(v);
+      audio.music('title');
+      audio.duck(false);
+    } else if (s?.ready) {
+      v.me = this.seat < 0 ? -1 : ((this.seat ^ s.world.swap) as Who);
       if (this.shakeTo) {
         this.gv.plat.cam.shake = Math.max(this.gv.plat.cam.shake, this.shakeTo);
         this.shakeTo = 0;
@@ -171,8 +347,38 @@ export class Client {
       v.a = a < 0.02 ? 1 : a;
       this.gv.draw(v, s.world, a < 0.02 ? s.world : s.prev);
       audio.music(musicOf(s.world));
-      audio.duck(!!s.world.pause);
+      audio.duck(!!s.world.pause || !!this.over);
+      if (this.over) this.over.draw(v);
     }
-    this.over?.(v);
+    this.drawCurtain(v);
+    this.drawNote(v);
   }
+
+  private drawCurtain(v: View): void {
+    if (this.curtain < 0) return;
+    this.curtain += v.dt / (this.curtain < 1 ? 0.36 : 0.42);
+    if (this.curtain >= 1 && this.atClose) {
+      const f = this.atClose;
+      this.atClose = null;
+      this.curtain = 1;
+      f();
+    }
+    if (this.curtain >= 2) this.curtain = -1;
+    else wipe(v.c, this.curtain);
+  }
+  private drawNote(v: View): void {
+    if (this.noteT <= 0) return;
+    this.noteT -= v.dt;
+    const c = v.c;
+    const w = textWidth(c, this.note, { size: 17 }) + 44;
+    c.globalAlpha = Math.min(1, this.noteT / 0.3);
+    panel(c, VIEW_W / 2 - w / 2, 20, w, 38, { kind: 'dark', r: 10 });
+    text(c, this.note, VIEW_W / 2, 39, { size: 17, align: 'center', base: 'middle', color: PAL.paperL });
+    c.globalAlpha = 1;
+  }
+}
+
+function codeOf(hash: string): number[] | null {
+  const m = /(?:^#?|&)r=([0-9a-f]{4})(?:&|$)/i.exec(hash);
+  return m ? [...m[1]].map((c) => parseInt(c, 16)) : null;
 }

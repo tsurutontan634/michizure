@@ -4,7 +4,7 @@
 //   node tools/build.mjs --serve    http://localhost:8123 で配り、変更を見て作り直す
 import { build } from 'esbuild';
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -32,10 +32,22 @@ export async function bundle({ minify }) {
     legalComments: 'none',
     define: { __DEV__: minify ? 'false' : 'true' },
     logLevel: 'warning',
+    // 音の本体ができるまでの仮の差し替え
+    plugins: existsSync(join(root, 'src/audio/index.ts'))
+      ? []
+      : [
+          {
+            name: 'no-audio-yet',
+            setup(b) {
+              b.onResolve({ filter: /audio\/index\.ts$/ }, () => ({ path: 'stub', namespace: 'stub' }));
+              b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export const audio={unlock(){},sfx(){},music(){},tension(){},setVolume(){},duck(){}};export function registerSfx(){}' }));
+            },
+          },
+        ],
   });
   let js = r.outputFiles[0].text;
   const ver = versionOf(js);
-  js = js.replaceAll('__VERSION__', ver).replaceAll('</script', '<\\/script');
+  js = js.replaceAll('__MZ_BUILD__', ver).replaceAll('</script', '<\\/script');
   const css = readFileSync(join(root, 'src/style.css'), 'utf8');
   const html = readFileSync(join(root, 'src/index.tpl.html'), 'utf8')
     .replace('/*CSS*/', () => css)
