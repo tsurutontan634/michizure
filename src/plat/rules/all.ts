@@ -11,3 +11,4 @@ import './robo.ts';
 import './fin.ts';
 import './free.ts';
 import './moji.ts';
+import './tako.ts';

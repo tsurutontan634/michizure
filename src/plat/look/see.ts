@@ -165,6 +165,12 @@ const board = (v: number, h: number) => spr(`yuka${v},${h}`, 0, -4, T, h, () => 
 });
 registerEntLook('yuka', (c, e, d, k, layer) => {
   if (layer !== 'mid') return;
+  // ten: 天井の板。上下を逆さに描く
+  c.save();
+  if (d.ten) {
+    c.translate(0, 2 * e.y + e.h);
+    c.scale(1, -1);
+  }
   const n = d.w ?? 1;
   let holes = holesOf(d, k.s.pat[e.sec] ?? 0);
   const who = seer(k, e, d);
@@ -190,6 +196,7 @@ registerEntLook('yuka', (c, e, d, k, layer) => {
       eyeMark(c, x + w / 2, e.y + 20 + sin(k.time * 2 + a) * 2, 9, who, blink(k.time, a));
     }
   }
+  c.restore();
 });
 registerHiddenLook('yuka', (c, e, d, k, layer) => ENT_LOOK.yuka(c, e, d, k, layer));
 

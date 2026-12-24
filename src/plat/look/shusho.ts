@@ -248,3 +248,152 @@ registerEntLook('kakushi', (c, e, d, k, layer) => {
   if (layer !== 'front') return;
   putA(c, kumo(e.w), e.x + sin(k.time * 0.6 + e.x) * 3, e.y + 12, k.eye === (d.who ?? 0) ? 1 : k.eye < 0 ? 0.5 : 0.22);
 });
+
+// ── 色つきの板 ──
+const ITA = [['#e0483a', '#8f2536', '#ff9a78'], ['#22a596', '#0f5f63', '#86ead4']] as const;
+registerEntLook('iroita', (c, e, _d, k, layer) => {
+  if (layer !== 'mid') return;
+  const [base, dark, light] = ITA[e.col as 0 | 1];
+  const on = e.solid ? 1 : 0;
+  c.save();
+  c.translate(e.x, e.y);
+  c.lineWidth = 2.5;
+  if (!on) {
+    c.globalAlpha = 0.55 + 0.12 * sin(k.time * 3 + e.x);
+    c.strokeStyle = light;
+    c.setLineDash([7, 5]);
+    c.beginPath();
+    c.roundRect(2, 1, e.w - 4, 17, 5);
+    c.stroke();
+    c.restore();
+    return;
+  }
+  c.fillStyle = dark;
+  c.strokeStyle = PAL.ink;
+  c.beginPath();
+  c.roundRect(0, 3, e.w, 18, 5);
+  c.fill();
+  c.stroke();
+  c.fillStyle = base;
+  c.beginPath();
+  c.roundRect(0, 0, e.w, 14, 5);
+  c.fill();
+  c.stroke();
+  c.fillStyle = light;
+  c.fillRect(5, 3, e.w - 10, 2.5);
+  // 朱は日、青緑は月
+  c.fillStyle = '#fff4dc';
+  for (let i = 0; i < e.w / T; i++) {
+    const x = i * T + 16;
+    c.beginPath();
+    c.arc(x, 8.5, 3.6, 0, 7);
+    c.fill();
+    if (e.col) {
+      c.fillStyle = base;
+      c.beginPath();
+      c.arc(x + 2, 7.5, 3, 0, 7);
+      c.fill();
+      c.fillStyle = '#fff4dc';
+    }
+  }
+  c.restore();
+});
+
+// ── 雷雲 ──
+const raikumo = (w: number, h: number) => spr(`fin-rai-${w}-${h}`, -26, -26, w + 26, h + 26, (c) => {
+  // ふちに大きさの違う丸を並べ、中は塗りつぶす
+  const edge: [number, number, number][] = [];
+  const nx = Math.round(w / 30);
+  const ny = Math.round(h / 34);
+  for (let i = 0; i <= nx; i++) for (const s of [0, 1]) edge.push([(i / nx) * w, s * h, 17 + hash(i, s + 3) * 9]);
+  for (let j = 1; j < ny; j++) for (const s of [0, 1]) edge.push([s * w, (j / ny) * h, 15 + hash(j, s + 9) * 9]);
+  for (const pass of [0, 1]) {
+    c.fillStyle = pass ? '#40345f' : PAL.ink;
+    for (const [x, y, r] of edge) {
+      c.beginPath();
+      c.arc(x, y, r + (pass ? 0 : 3.5), 0, 7);
+      c.fill();
+    }
+    c.fillRect(0, 0, w, h);
+  }
+  c.fillStyle = '#5d4c84';
+  for (const [x, y, r] of edge) {
+    if (y > h * 0.7) continue;
+    c.beginPath();
+    c.arc(x - 3, y - 4, r * 0.66, 0, 7);
+    c.fill();
+  }
+  c.strokeStyle = 'rgba(20,12,40,.35)';
+  c.lineWidth = 4;
+  c.lineCap = 'round';
+  for (let i = 0; i < 4; i++) {
+    c.beginPath();
+    c.arc(w * (0.25 + hash(i, 1) * 0.5), h * (0.2 + i * 0.2), 13, 0.4, 2.7);
+    c.stroke();
+  }
+});
+registerEntLook('raiun', (c, e, _d, k, layer) => {
+  if (layer !== 'mid') return;
+  putA(c, raikumo(e.w, e.h), e.x, e.y + sin(k.time * 1.3) * 3, 1);
+  // 稲光
+  const f = Math.floor(k.time * 5);
+  c.strokeStyle = '#ffe27a';
+  c.lineWidth = 4;
+  c.lineJoin = 'round';
+  for (let i = 0; i < 2; i++) {
+    if (hash(f, i) > 0.42) continue;
+    let x = e.x + e.w * (0.2 + hash(f, i + 5) * 0.6);
+    let y = e.y + e.h * (0.05 + hash(f, i + 8) * 0.3);
+    c.beginPath();
+    c.moveTo(x, y);
+    for (let n = 0; n < 5; n++) {
+      x += (n % 2 ? -1 : 1) * (8 + hash(f, n + i * 7) * 12);
+      y += e.h * 0.13;
+      c.lineTo(x, y);
+    }
+    c.stroke();
+  }
+});
+
+// ── 満月と、その下の鳥居 ──
+const tsuki = (r: number) => spr(`fin-tsuki-${r}`, -r * 1.5, -r * 1.5, r * 1.5, r * 1.5, (c) => {
+  const g = c.createRadialGradient(0, 0, r * 0.9, 0, 0, r * 1.48);
+  g.addColorStop(0, 'rgba(255,236,190,.55)');
+  g.addColorStop(1, 'rgba(255,236,190,0)');
+  c.fillStyle = g;
+  c.fillRect(-r * 1.5, -r * 1.5, r * 3, r * 3);
+  c.fillStyle = '#ffeec2';
+  c.beginPath();
+  c.arc(0, 0, r, 0, 7);
+  c.fill();
+  // もちつきの うさぎ ならぬ、おにぎりの影
+  c.fillStyle = 'rgba(214,170,120,.42)';
+  c.beginPath();
+  c.moveTo(-r * 0.08, -r * 0.46);
+  c.quadraticCurveTo(r * 0.12, -r * 0.62, r * 0.28, -r * 0.4);
+  c.lineTo(r * 0.62, r * 0.26);
+  c.quadraticCurveTo(r * 0.68, r * 0.5, r * 0.42, r * 0.5);
+  c.lineTo(-r * 0.34, r * 0.5);
+  c.quadraticCurveTo(-r * 0.58, r * 0.48, -r * 0.48, r * 0.24);
+  c.closePath();
+  c.fill();
+  c.fillStyle = 'rgba(150,104,84,.4)';
+  c.fillRect(-r * 0.12, r * 0.16, r * 0.4, r * 0.34);
+  c.strokeStyle = 'rgba(255,255,255,.65)';
+  c.lineWidth = r * 0.03;
+  c.beginPath();
+  c.arc(0, 0, r * 0.95, 3.3, 5.1);
+  c.stroke();
+});
+registerEntLook('mangetsu', (c, e, d, k, layer) => {
+  if (layer !== 'back') return;
+  const r = T * (d.r ?? 7);
+  putA(c, tsuki(r), e.x, e.y + sin(k.time * 0.3) * 4, 1);
+  const g = spr('fin-torii', -46, -124, 46, 6, () => torii({ half: 38, h: 112, pw: 11, ...TORII_RED, up: 7, noPlaque: true }));
+  for (let i = 0; i < 9; i++) {
+    c.globalAlpha = 0.9;
+    putAt(c, g, e.x + (i - 4) * 118, e.y + T * 9.2 + Math.abs(i - 4) * -9, (i - 4) * 0.02, 0.86);
+  }
+  c.globalAlpha = 1;
+});
+registerFxLook('tako_haru', (f, x, y) => { f.play('rope_bin', 0.8, 1.25); f.emit('ring', x, y, 60); });

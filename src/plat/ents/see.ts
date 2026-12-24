@@ -109,6 +109,8 @@ registerEnt('yuka', {
         a = q + 1;
       }
     }
+    // ten: 天井の板。上へ落ちた人は、画面の上へ抜けてやられる
+    if (d.ten) return;
     for (const i of WHO) {
       const h = s.h[i];
       if (h.gone) continue;

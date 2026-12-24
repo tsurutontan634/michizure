@@ -32,6 +32,7 @@
 import { approach, clamp } from '../../core/dmath.ts';
 import { BTN } from '../../core/types.ts';
 import { EPS, T } from '../consts.ts';
+import { kiteOn } from './tako.ts';
 import { TL, cornersIn, isSolidCode, tileAt } from '../level.ts';
 import type { Corner, Level } from '../level.ts';
 import { heroX, heroY, hit, sweepX, wallAt } from '../phys.ts';
@@ -566,7 +567,7 @@ registerRule('rope', {
       const h = s.h[i];
       const was = r.heavy[i];
       r.heavy[i] = 0;
-      if (h.on || fixed(s, r, i) || r.tight < 0.98) continue;
+      if (h.on || fixed(s, r, i) || r.tight < 0.98 || kiteOn(s)) continue;
       const nx = nextOf(r, i);
       const at = tie(h);
       if ((at[1] - nx[1]) * h.g > 8) {

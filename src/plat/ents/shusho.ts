@@ -35,3 +35,26 @@ export const SNIP = 54;
 
 //   kakushi 地面に寄せた雲。w=幅 who=0/1 その人の画面では中が見えない(もう一人には、うっすら)。当たりは無い
 registerEnt('kakushi', { make: (d) => ({ x: d.x, y: d.y, w: T * (d.w ?? 4), h: T * 2, solid: 0 }) });
+
+//   iroita 色つきの板。w=幅 col=0(朱)/1(青緑)。跳ねの縁の足場と同じ色のときだけ、上から乗れる。
+//          see=0/1 その人にだけ見える  pos=[[dx,dy],…] 区画の型ごとの位置(どの部品にも使える項目)
+registerEnt('iroita', {
+  make: (d) => ({ x: d.x, y: d.y, w: T * (d.w ?? 2), h: 14, solid: d.col ? 0 : 2, col: d.col ? 1 : 0 }),
+  step(e, k) {
+    e.solid = k.s.flip === e.col ? 2 : 0;
+  },
+});
+
+//   raiun  触れるとやられる雷雲。w h(タイル)。文字は左上
+registerEnt('raiun', {
+  make: (d) => ({ x: d.x, y: d.y, w: T * (d.w ?? 3), h: T * (d.h ?? 3), solid: 0 }),
+  step(e, k) {
+    for (const i of [0, 1] as const) {
+      const h = k.s.h[i];
+      if (!h.gone && h.x + h.w > e.x + 10 && h.x < e.x + e.w - 10 && h.y + h.h > e.y + 10 && h.y < e.y + e.h - 10) k.kill(i, 'spike');
+    }
+  },
+});
+
+//   mangetsu 絵だけの満月。文字の位置がまん中。r=半径(タイル)
+registerEnt('mangetsu', { make: (d) => ({ x: d.x, y: d.y, w: 1, h: 1, solid: 0 }) });
