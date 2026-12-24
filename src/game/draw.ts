@@ -12,13 +12,14 @@ import { getLevel } from '../plat/level.ts';
 import { MINIS, fmtScore, miniOf } from '../mini/index.ts';
 import { CALL_BEAT, CALL_END, CALL_GO, RESULT_ITEMS, WIPE_END, WIPE_MID, pauseItems } from './director.ts';
 import { CHAPTERS, chapterDone, chapterOf, chapterOpen, guTotal, sealedWhy, stageOpen, stagesOf, towerOpen, towerWhy } from './chapters.ts';
+import { EndView } from './endingview.ts';
 import { gateAt, hatNeed, hatOpen } from './hub.ts';
 import { Demo, roleCard } from './howto.ts';
 import { keyOf, labels } from './labels.ts';
 import { COUNT_BEAT } from './minirun.ts';
 import { towerHud, towerMenu, towerResult } from './towerview.ts';
 import { NO_TAP, heroName } from './world.ts';
-import type { HubScene, Menu, MiniScene, ResultScene, StageScene, TalkScene, TowerScene, World } from './world.ts';
+import type { EndingScene, HubScene, Menu, MiniScene, ResultScene, StageScene, TalkScene, TowerScene, World } from './world.ts';
 
 type C2D = CanvasRenderingContext2D;
 export const fmtTime = (f: number): string => {
@@ -29,6 +30,7 @@ export const fmtTime = (f: number): string => {
 export class GameView {
   plat = new PlatView();
   private demo = new Demo();
+  private end = new EndView();
   private n = -1;
 
   draw(v: View, w: World, prev: World): void {
@@ -53,7 +55,7 @@ export class GameView {
       case 'talk': talk(v, s); break;
       case 'mini': mini(v, w, s, p.scene as MiniScene, this.demo); break;
       case 'result': result(v, w, s); break;
-      case 'ending': backdrop(c, v.time); text(c, 'おしまい', VIEW_W / 2, VIEW_H / 2, { size: 54, font: 'head', align: 'center', base: 'middle', color: PAL.ink }); break;
+      case 'ending': this.end.draw(v, w, s, p.scene as EndingScene, this.plat); break;
       default: break;
     }
     if (w.pause) pause(v, w);
@@ -61,7 +63,7 @@ export class GameView {
       const t = w.call.t;
       const b = Math.min(3, Math.floor(t / CALL_BEAT));
       callout(c, 3 - b, b < 3 ? (t % CALL_BEAT) / CALL_BEAT : (t - CALL_GO) / 44);
-      if (s.t !== 'mini') tapGap(v, w);
+      if (s.t !== 'mini' && s.t !== 'ending') tapGap(v, w);
     }
     if (w.wipe) {
       const k = w.wipe.k + v.a;

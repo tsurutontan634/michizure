@@ -15,7 +15,13 @@ import { PC, blink, colL, colOf, eyeMark, outline, posOf, seer } from './see.ts'
 type C2D = CanvasRenderingContext2D;
 const NO = { t: '' } as EntDef;
 type L = (c: C2D, e: Ent, d: EntDef, k: LookCtx) => void;
-const at = (layer: string, t: string, f: L): void => registerEntLook(t, (c, e, d, k, l) => { if (l === layer) f(c, e, d, k); });
+// registerEntLook は1種類に1つだけなので、同じ部品に何枚重ねても消えないよう、ここで束ねる
+const LAYERS: Record<string, [string, L][]> = {};
+const at = (layer: string, t: string, f: L): void => {
+  const a = (LAYERS[t] ??= []);
+  a.push([layer, f]);
+  if (a.length === 1) registerEntLook(t, (c, e, d, k, l) => { for (const [q, g] of a) if (q === l) g(c, e, d, k); });
+};
 /** 役 r が見える人の画面か(全員見える画面なら true) */
 const roleSees = (k: LookCtx, r: number): boolean => k.eye < 0 || (r ^ k.s.swap) === k.eye;
 /** 今の画面の役。全員見える画面なら 0 */
@@ -730,20 +736,12 @@ at('mid', 'mado', (c, e, d, k) => {
 });
 
 // ======== 夜明け ========
-let asaT = 0;
-let asaF = -1;
-registerEntLook('asahi', (c, e, _d, k, layer) => {
-  if (layer !== 'back') return;
-  if (k.s.sec !== e.sec) {
-    asaT = 0;
-    return;
-  }
-  if (asaF !== k.s.f) asaT = Math.min(1, asaT + 1 / 300);
-  asaF = k.s.f;
+registerEntLook('me_asa', (c, e, _d, k, layer) => {
+  if (layer !== 'back' || !e.tm) return;
   const hw = 500 / k.cam.z;
   const hh = 300 / k.cam.z;
   const [x, y] = [k.cam.x, k.cam.y];
-  const t = smooth(asaT);
+  const t = smooth(Math.min(1, 0.25 + e.tm / 300));
   c.save();
   c.globalAlpha = t * 0.94;
   const g = c.createLinearGradient(0, y - hh, 0, y + hh);

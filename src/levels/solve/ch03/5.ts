@@ -53,6 +53,11 @@ function* s1(b: Bot, first: boolean): BotGen {
         yield* b.go(next - 0.6);
         yield* b.jumpTo(next + 1.6);
         const more = bells.find((x) => x > b.col && x < 24);
+        if (more === 23) {
+          // 端の鳴子は、次の板へ跳ぶついでに越える
+          yield* b.go(22.3);
+          continue;
+        }
         if (more !== undefined) {
           yield* b.go(more - 0.6);
           yield* b.jumpTo(more + 1.55);
@@ -81,13 +86,13 @@ function* runner(b: Bot, jumps: [number, number][], end: number): BotGen {
 // ② 逃げろ
 function* s2(b: Bot, first: boolean): BotGen {
   const over = (j: number): [number, number] => {
-    const [, l, r] = TRAPS[b.pat][j];
-    return [l - 1.1, r + 2.1];
+    const [t, l, r] = TRAPS[b.pat][j];
+    return t === 'toge' ? [l - 1.9, r + 2.2] : [l - 1.3, r + 2];
   };
   const g1 = GAP1[b.pat];
   const g2 = GAP2[b.pat];
   if (!first) yield* b.wait(18);
-  yield* runner(b, [over(0), over(1), [g1[0] - 0.7, g1[2] + 1], [g1[2] + 1.1, g1[1] + 1.9], over(2), over(3), [g2[0] - 0.7, g2[2] + 1], [g2[2] + 1.1, g2[3] + 1], [g2[3] + 1.1, g2[1] + 1.9]], first ? 99.2 : 98.2);
+  yield* runner(b, [over(0), over(1), [g1[0] - 1.1, g1[2] + 1], [g1[2] + 1.1, g1[1] + 1.9], over(2), over(3), [g2[0] - 1.1, g2[2] + 1], [g2[2] + 1.1, g2[3] + 1], [g2[3] + 1.1, g2[1] + 1.9]], first ? 99.2 : 98.2);
 }
 // ③ 二階と一階。後ろの人が二階へ
 function* s3(b: Bot, front: boolean): BotGen {
@@ -139,32 +144,34 @@ function* s3(b: Bot, front: boolean): BotGen {
 function* s4(b: Bot, first: boolean): BotGen {
   const [p, q, t] = ROOMS[b.pat];
   if (!first) yield* b.until(() => b.mateCol > 13, '', 600, '1部屋ずらす');
-  yield* dash(b, p - 0.8, p + 3.9);
+  yield* dash(b, p - 1.3, p + 3.9);
   if (!first) yield* b.until(() => b.mateCol > 27, '', 600, '1部屋ずらす2');
-  yield* dash(b, q - 0.8, q + 3.9);
-  yield* dash(b, t - 1.1, t + 3.2);
+  yield* dash(b, q - 1.3, q + 3.9);
+  yield* dash(b, t - 1.9, t + 3.2);
   // 動く板。本当の位置は、外にいる相方が教える
   const z = b.ent('zure');
   const at = (dt: number): number => (z.bx + zureAt(b.lv.ents[z.d] as any, z.t0 + dt)[0]) / 32 - b.ox;
-  yield* b.go(first ? 48.2 : 46.8);
-  yield* b.until(() => at(16) < 51.4 && at(36) < 51.6, '', 600, '板');
-  if (!first) yield* b.until(() => b.mateCol > 50.4, '', 600);
-  if (!first) yield* b.until(() => at(16) < 51.4 && at(36) < 51.6, '', 600, '板');
+  yield* b.go(first ? 48.2 : 47);
+  if (!first) yield* b.until(() => b.mateCol > 47.8, '', 600);
+  yield* b.until(() => at(10) < 51 && at(40) < 51.5, '', 600, '板');
+  if (!first) yield* b.wait(8);
   yield* b.react();
   yield* b.until(() => b.col > 48.3, 'R', 60);
+  const seat = first ? 2.2 : 0.8;
   let air = false;
   for (let k = 0; k < 200; k++) {
     if (b.me.on) {
       if (air) break;
     } else air = true;
-    const d = at(8) + 1 - b.col - b.me.vx * 0.12;
+    const d = at(8) + seat - b.col - b.me.vx * 0.12;
     yield* b.hold((k < 24 ? 'A' : '') + (d > 0.15 ? 'R' : d < -0.15 ? 'L' : ''), 1);
   }
-  for (let k = 0; k < 400 && !(at(0) > 55 && at(8) > 55); k++) {
-    const d = at(0) + 1.1 - b.col;
+  for (let k = 0; k < 400 && !(at(0) > 54.4 && at(8) > 54.4); k++) {
+    const d = at(0) + seat - b.col;
     yield* b.hold(d > 0.18 ? 'R' : d < -0.18 ? 'L' : '', 1);
   }
-  yield* b.jumpTo(60.2);
+  if (!first) yield* b.until(() => b.mateCol > 57.8 || b.mate.on === 0, '', 60);
+  yield* b.jumpTo(first ? 61 : 60);
   yield* b.go(first ? 77.2 : 76.2);
 }
 // ⑤ 目玉交換。後ろの人が二階。自分の足もとは、相方の声だけ
@@ -192,9 +199,9 @@ function* s5(b: Bot, front: boolean): BotGen {
 // ⑥ 屋根から飛べ
 function* s6(b: Bot, first: boolean): BotGen {
   if (!first) yield* b.wait(14);
-  yield* dash(b, 11.3, 15.8);
-  yield* dash(b, 17, 20);
-  yield* dash(b, 22.2, 27.9);
+  yield* dash(b, 11, 15.8);
+  yield* dash(b, 16.3, 19.8);
+  yield* dash(b, 22, 27.9);
   yield* b.go(first ? 34.2 : 33);
   yield* b.wait(10);
   yield* b.react();

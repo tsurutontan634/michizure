@@ -123,9 +123,35 @@ export interface ResultScene {
   sel: number;
   ready: [number, number];
 }
+/** エンディング。中身は ending.ts */
 export interface EndingScene {
   t: 'ending';
+  /** 場面の番号と、そこに入ってからのフレーム */
+  ph: number;
   k: number;
+  /** 台詞の行 */
+  i: number;
+  /** 結び目ごとの、2人のズレ(フレーム) */
+  knot: number[];
+  /** 帰り道の盤面 */
+  s: PlatState | null;
+  /** 橋からぶら下がった人。how: 0=迷い中 1=引き上げた 2=何もしなかった */
+  hang: 0 | 1;
+  how: 0 | 1 | 2;
+  /** 今のせりふの番号と、残りフレーム */
+  say: [number, number];
+  sayT: [number, number];
+  /** 夜空の2人・線香花火の横の位置と速さ */
+  x: [number, number];
+  v: [number, number];
+  /** 打ち上げた花火。c=ボタン big=2人で合わせた大玉 n=通し番号 */
+  fw: { x: number; y: number; t: number; c: number; big: 0 | 1; n: number; i: 0 | 1 }[];
+  tap: { i: 0 | 1; c: number; t: number; n: number }[];
+  /** 線香花火の火玉の大きさ、残りの本数、揺れ、くっついてからのフレーム */
+  ball: [number, number];
+  left: [number, number];
+  sway: [number, number];
+  one: number;
 }
 export type Scene = TalkScene | HubScene | StageScene | MiniScene | TowerScene | ResultScene | EndingScene;
 

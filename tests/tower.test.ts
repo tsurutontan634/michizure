@@ -7,6 +7,7 @@ import { TOWER_FLOORS } from '../src/levels/ch11.ts';
 import { jumpToSection } from '../src/plat/step.ts';
 import { towerOpen, towerWhy } from '../src/game/chapters.ts';
 import { director, go, pauseItems } from '../src/game/director.ts';
+import { endingScene } from '../src/game/ending.ts';
 import { TOWER_END, floorNow } from '../src/game/tower.ts';
 import { newProgress, newWorld } from '../src/game/world.ts';
 import type { Person, TowerScene, World } from '../src/game/world.ts';
@@ -15,7 +16,7 @@ function start(best = 0): { w: World; fx: string[]; step: (a?: number, b?: numbe
   const p = (name: string): Person => ({ name, look: { hat: 0, color: 0 } });
   const prog = newProgress();
   prog.tower = best;
-  const w = newWorld(5, [p('あ'), p('い')], prog, 0, { t: 'ending', k: 0 });
+  const w = newWorld(5, [p('あ'), p('い')], prog, 0, endingScene());
   const fx: string[] = [];
   const step = (a = 0, b = 0, n = 1) => {
     for (let k = 0; k < n; k++) director.step(w, a, b, (q) => void fx.push(q));

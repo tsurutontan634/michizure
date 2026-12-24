@@ -510,7 +510,13 @@ registerEnt('kagami', {
   on: (e) => e.st === 2,
 });
 registerEnt('meji', {});
-registerEnt('asahi', { make: () => ({ solid: 0, wide: 1, tall: 1 }) });
+// 夜明け。区画に入ってから、だんだん明るくなる(絵だけ)
+registerEnt('me_asa', {
+  make: () => ({ solid: 0, wide: 1, tall: 1, tm: 0 }),
+  step(e, k) {
+    if (k.s.sec === e.sec) e.tm++;
+  },
+});
 // 渡し板。左右に1人ずつ立つと、軋んでから落ちる
 registerEnt('futa', {
   make: (d) => ({ w: T * (d.w ?? 1), h: T * 0.75, solid: 1, st: 0, tm: 0, wide: 1 }),
@@ -626,7 +632,7 @@ function ring(k: Ctx, x: number, y: number, i: Who): void {
 }
 registerEnt('nemuri', {
   // st 0=寝ている 1=起きてにらむ(やられる) 2=くしゃみで起きた(追跡へ)
-  make: (d) => ({ x: d.x + T / 2, y: d.y - T * ((d.h ?? 7) - 1), w: T * (d.w ?? 7), h: T * (d.h ?? 7), solid: 1, st: 0, n: 0, tm: 0, on2: 0 }),
+  make: (d) => ({ x: d.x + T / 2, y: d.y - T * ((d.h ?? 7) - 1), w: T * (d.w ?? 7), h: T * (d.h ?? 7), solid: 1, st: 0, n: 0, tm: 0, on2: 0, wide: 1 }),
   step(e, k) {
     const { s } = k;
     const d = k.def(e);
@@ -636,7 +642,8 @@ registerEnt('nemuri', {
       e.on2 = up ? e.on2 | (1 << i) : e.on2 & ~(1 << i);
     }
     if (e.st === 1 && --e.tm === 0) k.kill(0, 'stare', 2);
-    if (e.st === 0 && d.past !== undefined && s.h.every((h) => h.x > k.lv.secs[e.sec].x + d.past * T)) {
+    if (e.st === 0 && s.sec > e.sec) e.gone = 1; // 追いかけっこの途中からやり直した
+    if (e.st === 0 && s.sec === e.sec && d.past !== undefined && s.h.every((h) => h.x > k.lv.secs[e.sec].x + d.past * T)) {
       e.st = 2;
       e.tm = 0;
       k.fx('oome_sneeze', e.x + e.w / 2, e.y);
@@ -702,7 +709,7 @@ registerEnt('oome', {
           }
         } else {
           e.wet++;
-          e.y = approach(e.y, py - e.h * 0.62, 2.2);
+          e.y = approach(e.y, py - e.h * 0.98, 3);
           e.rot = approach(e.rot, Math.round(e.rot / 6.283185307) * 6.283185307, 0.08);
         }
         return;
@@ -711,7 +718,9 @@ registerEnt('oome', {
     const back = Math.min(s.h[0].x, s.h[1].x);
     const far = back - e.x - e.w / 2 > (d.gap ?? 12) * T;
     e.hot = far ? 1 : 0;
-    const nx = approach(e.x, e.bx + (d.to ?? 60) * T, far ? d.fast ?? 3 : d.spd ?? 2.3);
+    // 2人が傘で飛んだら、悔しくて全速力
+    const mad = d.pond && s.e.some((q) => q.t === 'omukae' && q.st === 2);
+    const nx = approach(e.x, e.bx + (d.to ?? 60) * T, mad ? 6 : far ? d.fast ?? 3 : d.spd ?? 2.3);
     e.rot += (nx - e.x) / (e.w / 2);
     e.x = nx;
     if (s.f % 22 === 0 && nx < e.bx + (d.to ?? 60) * T) k.fx('oome_roll', e.x + e.w / 2, e.y + e.h);
@@ -765,13 +774,14 @@ registerEnt('omukae', {
       }
     } else if (e.st === 2) {
       e.tm++;
-      if (e.tm > 30) {
-        e.vy = Math.min((e.vy ?? 0) + 0.06, 3);
+      // ふわりと浮いて、下で大目玉が池に落ちるのを見とどけてから、飛んでいく
+      if (e.tm > 24) {
+        e.vy = e.tm < 170 ? approach(e.vy ?? 0, e.tm < 110 ? 0.3 : 0.1, 0.05) : Math.min((e.vy ?? 0) + 0.08, 3);
         e.y -= e.vy;
-        e.x += 1.1;
+        e.x += e.tm < 170 ? 0.35 : 1.1;
       }
       s.clearT = 1;
-      if (e.tm >= 170) {
+      if (e.tm >= 235) {
         s.over = 1;
         k.fx('goal', mid(s.h[0]), s.h[0].y);
       }

@@ -8,6 +8,7 @@ import { initPlat, stepPlat, skipSection } from '../plat/step.ts';
 import { respawnNow } from '../plat/flow.ts';
 import { addTotals, platAwards } from './awards.ts';
 import { chapterOpen, nextStage, openChapters, pastChapters, stageOpen, stagesOf, towerOpen } from './chapters.ts';
+import { endingScene, stepEnding } from './ending.ts';
 import { stepHub } from './hub.ts';
 import { stepMini } from './minirun.ts';
 import { makeTower, redoFloor, stepTower } from './tower.ts';
@@ -36,7 +37,7 @@ export function makeScene(w: World, r: Req): Scene {
     case 'mini':
       return { t: 'mini', id: r.id, phase: 'how', first: ((w.prog.minis[r.id]?.n ?? 0) & 1) as 0 | 1, k: 0, ready: [0, 0], m: null, res: null };
     case 'ending':
-      return { t: 'ending', k: 0 };
+      return endingScene();
     case 'tower':
       return makeTower(w, r.next === 1);
     default: {
@@ -53,6 +54,7 @@ export function makeScene(w: World, r: Req): Scene {
       s.x.open = openChapters(w.prog);
       s.x.past = pastChapters(w.prog);
       s.x.fin = w.prog.seen.ending ? 1 : 0;
+      s.x.dango = [0, 1, 2].map((j) => (w.prog.seen['dango' + j] ? 1 : 0)); // 結び直しでズレた所
       s.x.tower = towerOpen(w.prog) ? 1 : 0;
       return { t: 'hub', s, menu: null };
     }
@@ -61,7 +63,7 @@ export function makeScene(w: World, r: Req): Scene {
 
 /** 遊び始めの盤面を作る。req を省くと、記録に合った場面から */
 export function freshWorld(who: [Person, Person], prog: Progress, seed: number, req?: Req): World {
-  const w = newWorld(seed, who, prog, 0, { t: 'ending', k: 0 });
+  const w = newWorld(seed, who, prog, 0, endingScene());
   const r = req ?? firstReq(w);
   if (r.t === 'talk' && r.seen) prog.seen[r.seen] = 1;
   w.scene = makeScene(w, r);
@@ -335,10 +337,7 @@ export const director: Sim<World> = {
       case 'mini': stepMini(w, pads, fx); break;
       case 'tower': stepTower(w, pads, fx); break;
       case 'result': stepResult(w, pads, fx); break;
-      case 'ending':
-        w.scene.k++;
-        if (w.scene.k > 240 && (pads[0].pressed | pads[1].pressed) & BTN.A) go(w, { t: 'hub' });
-        break;
+      case 'ending': stepEnding(w, pads, fx); break;
       default: break;
     }
   },

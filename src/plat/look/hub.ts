@@ -297,8 +297,16 @@ registerEntLook('nawa', (c, e, _d, k, layer) => {
       }
     });
   else {
-    // 直った縄の結び目
-    put(c, spr('hub/musubime', -26, -20, 26, 40, () => {
+    // 直った縄の結び目。結び直しでズレた所は、団子のまま残っている
+    const dango: number[] = k.s.x.dango ?? [];
+    const lump3 = spr('hub/dango', -22, -20, 22, 22, () => {
+      for (const [x, y, r] of [[-7, 3, 9.5], [8, 4, 9], [0, -6, 10.5]]) face(circle(x, y, r), PAL.straw, PAL.strawD, PAL.strawL, 2.6, 1.3);
+      wire([-12, 2, -4, -4, 4, 2, 11, -3], PAL.strawD, 1.3);
+      wire([-6, 9, 0, 3, 7, 9], PAL.strawD, 1.3);
+    }, EDGE);
+    for (const j of [0, 2]) if (dango[j]) put(c, lump3, cx + (j - 1) * 42, y + dip - 2);
+    if (dango[1]) put(c, lump3, cx, y + dip + 2);
+    else put(c, spr('hub/musubime', -26, -20, 26, 40, () => {
       face(circle(-11, 0, 12, 10), PAL.red, PAL.redD, PAL.redL, 3, 1.4);
       face(circle(11, 0, 12, 10), PAL.red, PAL.redD, PAL.redL, 3, 1.4);
       face(poly(-5, 4, 2, 4, -9, 34, -16, 30), PAL.red, PAL.redD, PAL.redL, 2, 1);

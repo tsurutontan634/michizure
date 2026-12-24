@@ -22,15 +22,16 @@ export function handleFx(v: View, gv: GameView, w: World, name: string, x = 0, y
       return;
     }
   }
-  const world = s.t === 'stage' || s.t === 'hub' || s.t === 'tower';
+  const plat = s.t === 'stage' || s.t === 'hub' || s.t === 'tower' || s.t === 'ending' ? s.s : null;
+  const world = !!plat;
   const pan = world && (x || y) ? gv.plat.pan(x) : 0;
   const far = world && (x || y) ? gv.plat.far(x, y) : 0;
   const play = (n: string, vol = 1, rate?: number) => {
     if (far < 1) audio.sfx(n, { vol: vol * (VOL[n] ?? 1) * (1 - far * 0.85), pan: Math.max(-0.8, Math.min(0.8, pan * 0.7)), ...(rate ? { rate } : {}) });
   };
   const own = FX_LOOK[name];
-  if (own && (s.t === 'stage' || s.t === 'hub' || s.t === 'tower')) {
-    own({ v, s: s.s, play, emit: (n, px, py, c, d) => p.emit(n, px, py, c, d), squash: (i, n) => gv.plat.squash(i, n), shake: (n) => v.shake(n * (1 - far)) }, x, y, a, b);
+  if (own && plat) {
+    own({ v, s: plat, play, emit: (n, px, py, c, d) => p.emit(n, px, py, c, d), squash: (i, n) => gv.plat.squash(i, n), shake: (n) => v.shake(n * (1 - far)) }, x, y, a, b);
     return;
   }
   switch (name) {
@@ -164,6 +165,62 @@ export function handleFx(v: View, gv: GameView, w: World, name: string, x = 0, y
       play('bell');
       play('rope_tight', 0.9, 1.3);
       return;
+    // エンディング
+    case 'end_knot':
+      play('rope_tight');
+      play('bell', 0.9, 1 + a * 0.12);
+      play('drum_don', 0.8);
+      p.emit('confetti', x, y);
+      return;
+    case 'end_dango':
+      play('squash', 1.2, 0.8);
+      play('bonk');
+      p.emit('smoke', x, y);
+      return;
+    case 'end_crack':
+      play('break', 1.2, 0.8);
+      play('crumble', 1.3);
+      v.shake(10);
+      return;
+    case 'end_pull':
+      play('rope_yank', 1.2);
+      play('voice_hey' + a);
+      return;
+    case 'end_grab':
+      play('grab', 1.2);
+      play('voice_wow' + a);
+      return;
+    case 'end_fall':
+      play('michizure', 1.3);
+      return;
+    case 'end_again':
+      play('drum_don', 1.4);
+      play('fanfare', 0.8);
+      v.shake(9);
+      return;
+    case 'end_shu':
+      play('arrow', 0.8, a ? 0.8 : 1);
+      return;
+    case 'end_match':
+      play('lantern2', 0.8);
+      return;
+    case 'end_hanabi':
+      play('boom', 0.34, 1.3 + a * 0.12);
+      return;
+    case 'end_hanabi2':
+      play('boom', 0.8, 1);
+      play('bell', 0.7, 1.3);
+      v.shake(4);
+      return;
+    case 'end_pachi':
+      play('arrow_hit', a ? 0.5 : 0.3, 2);
+      return;
+    case 'end_tsuku':
+      play('lantern2');
+      return;
+    case 'end_ochi':
+      play('splash', 0.45, 1.5);
+      return;
     case 'tower_rec':
       play('fanfare');
       return;
@@ -199,7 +256,8 @@ export function musicOf(w: World): string | null {
     }
     case 'tower': return s.end ? null : 'tower';
     case 'result': return 'result';
-    case 'ending': return 'ending';
+    // 帰り道までは境内の曲。橋の上は無音で、落ちた所からが本当の終わり
+    case 'ending': return s.ph < 3 ? 'keidai' : s.ph === 3 && s.how === 0 ? null : 'ending';
     default: return null;
   }
 }

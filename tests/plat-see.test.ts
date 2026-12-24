@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makePad, word } from '../src/core/pad.ts';
 import { clone, hashState } from '../src/core/state.ts';
-import { registerStage } from '../src/plat/level.ts';
+import { getLevel, registerStage } from '../src/plat/level.ts';
 import type { EntDef, SectionDef } from '../src/plat/level.ts';
 import { initPlat, stepPlat } from '../src/plat/step.ts';
 import { seeOf } from '../src/plat/rules/see.ts';
@@ -426,6 +426,43 @@ test('お迎えの傘: 45f以内に2人つかむと終わり。1人だと手が�
   fxs = [];
   run(q, 120, (k) => [k < 20 ? R : 0, 0]);
   assert.ok(!q.over && fxs.includes('omukae_slip'));
+});
+
+test('合わせ鏡: 渡し板は左右に1人ずつ立つと落ち、鏡の床は2人そろうと割れる', () => {
+  const s = stage(room('.a..fff..b...', {}, 6) , { f: { t: 'futa', ch: ['1a', '1b'] }, a: { t: 'btn', ch: '1a' }, b: { t: 'btn', ch: '1b' } }, { map: room('1a..f....b..2', {}, 6) });
+  put(s, 0, 1, 7);
+  run(s, 90);
+  assert.equal(ent(s, 'futa').st, 0, '1人では落ちない');
+  put(s, 1, 9, 7);
+  run(s, 60);
+  assert.equal(ent(s, 'futa').st, 2);
+  assert.equal(ent(s, 'futa').solid, 0);
+  const q = stage(room('1.........2', { 5: '...k' }), { k: { t: 'kagami', w: 4 } });
+  put(q, 0, 3, 5);
+  run(q, 90);
+  assert.equal(ent(q, 'kagami').st, 0, '1人では割れない');
+  put(q, 0, 3, 5);
+  put(q, 1, 5, 5);
+  run(q, 80);
+  assert.equal(ent(q, 'kagami').st, 2);
+});
+
+test('below: 次の区画が真下につながり、横へずらせる', () => {
+  const id = 'see-t' + n++;
+  registerStage({ id, ch: -1, name: 't', theme: 'me', music: 'ch3', sections: [{ map: room('1.2.......') }, { map: room('.C........'), below: true, shift: 2 }] });
+  const [a, b] = getLevel(id).secs;
+  assert.equal(b.x - a.x, 2 * T);
+  assert.equal(b.y - a.y, 12 * T);
+});
+
+test('大目玉の最期: 屋根の端で池へ落ち、きれいな目で浮いてくる', () => {
+  const s = stage(room('o........1.2...'), { o: { t: 'oome', spd: 3, gap: 99, delay: 0, to: 40, pond: [6, 14] } });
+  put(s, 0, 13, 9);
+  s.h.forEach((h) => { h.gone = 1; });
+  fxs = [];
+  run(s, 200);
+  assert.ok(ent(s, 'oome').wet > 0);
+  assert.equal(fxs.filter((f) => f === 'oome_splash').length, 1);
 });
 
 // ── でたらめな入力 ──

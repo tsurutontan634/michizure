@@ -12,3 +12,4 @@ import './ch08.ts';
 import './ch09.ts';
 import './ch10.ts';
 import './ch11.ts';
+import './ending.ts';

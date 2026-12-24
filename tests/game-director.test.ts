@@ -6,6 +6,7 @@ import { BTN } from '../src/core/types.ts';
 import { registerStage } from '../src/plat/level.ts';
 import type { StageDef } from '../src/plat/level.ts';
 import { SKIP_AFTER, director, go, pauseItems } from '../src/game/director.ts';
+import { endingScene } from '../src/game/ending.ts';
 import { newProgress, newWorld } from '../src/game/world.ts';
 import type { Person, World } from '../src/game/world.ts';
 
@@ -35,7 +36,7 @@ function step(w: World, a = 0, b = 0, n = 1): void {
 }
 function inStage(): World {
   const p = (name: string): Person => ({ name, look: { hat: 0, color: 0 } });
-  const w = newWorld(1, [p('あ'), p('い')], newProgress(), 0, { t: 'ending', k: 0 });
+  const w = newWorld(1, [p('あ'), p('い')], newProgress(), 0, endingScene());
   go(w, { t: 'stage', id: 't-skip' });
   step(w, 0, 0, 80);
   assert.equal(w.scene.t, 'stage');

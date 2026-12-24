@@ -365,7 +365,7 @@ registerEntLook('shoji', (c, e, d, k, layer) => {
       c.fill();
     }
   }
-  if (e.st === 1) {
+  if (e.st === 1 && !d.kara) {
     c.save();
     c.strokeStyle = col;
     c.lineWidth = 4;
@@ -374,7 +374,7 @@ registerEntLook('shoji', (c, e, d, k, layer) => {
     c.stroke();
     c.restore();
   }
-  if (e.st < 2) swapIcon(c, x, y - 30, 1, k.time, mir);
+  if (e.st < 2 && !d.kara) swapIcon(c, x, y - 30, 1, k.time, mir);
 });
 /** 入れ替えの印: 2色の矢が回る */
 export function swapIcon(c: C2D, x: number, y: number, s: number, t: number, mir = false): void {
@@ -801,7 +801,7 @@ registerRuleLook('see', {
     if (clones && k.me >= 0 && !k.s.dead) {
       const p = last[1 - k.me].p;
       const step = (typeof clones === 'number' && clones > 1 ? clones : 6) * T;
-      if (p) for (const d of cloneAt(k, step)) drawHero(c, { ...p, x: p.x + d, t: p.t + d });
+      if (p) for (const d of cloneAt(k, step)) drawHero(c, { ...p, x: p.x + d, t: p.t + Math.abs(d) * 1.3 });
     }
     gear(c, k);
     // 伸びる腕
@@ -915,7 +915,9 @@ function cloneAt(k: LookCtx, step: number): number[] {
   const sec = k.lv.secs[k.s.sec];
   const o = (1 - k.me) as 0 | 1;
   const x = k.at[o].x - sec.x;
-  const n = Math.floor((x - 3 * T) / step);
+  const o2 = sec.opt.lane as number[] | undefined;
+  // 列の左端。opt.lane があれば、その1つ右から
+  const n = Math.floor((x - (o2 ? o2[0] + 1 : 3) * T) / step);
   const out: number[] = [];
   for (let j = 0; j < 3; j++) if (j !== clamp(n, 0, 2)) out.push((j - clamp(n, 0, 2)) * step);
   return out;
@@ -995,7 +997,8 @@ function drawDark(c: C2D, k: LookCtx): void {
     // 目玉交換: 相方の周りだけ
     const h = s.h[(1 - k.me) as 0 | 1];
     const q = k.at[(1 - k.me) as 0 | 1];
-    darkness(c, k, [[q.x + h.w / 2, q.y + h.h / 2, 7 * T, 1]], 1, '#060410');
+    // 半径は、8タイル下(上)の階にいる自分が映らない大きさ
+    darkness(c, k, [[q.x + h.w / 2, q.y + h.h / 2, 6.2 * T, 1]], 1, '#060410');
   } else if (o.oni && s.h[(1 - k.me) as 0 | 1].on === 3 && s.h[(1 - k.me) as 0 | 1].onId === k.me) {
     // だーれだ? 目をふさがれて、足もとしか見えない
     const h = s.h[k.me as 0 | 1];

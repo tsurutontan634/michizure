@@ -6,6 +6,7 @@ import { newStats } from '../src/plat/step.ts';
 import { platAwards } from '../src/game/awards.ts';
 import { CHAPTERS, chapterOpen, finalLeft, stagesOf } from '../src/game/chapters.ts';
 import { CALL_END, CALL_GO, director } from '../src/game/director.ts';
+import { endingScene } from '../src/game/ending.ts';
 import { NO_TAP, newProgress, newWorld } from '../src/game/world.ts';
 import type { Person, Progress } from '../src/game/world.ts';
 
@@ -59,7 +60,7 @@ test('踏み台の賞は踏まれた側に、前に出た賞は出にくくな�
 });
 test('せーの!の後のジャンプのズレを数える。ハイ!から遠いジャンプは数えない', () => {
   const p = (name: string): Person => ({ name, look: { hat: 0, color: 0 } });
-  const w = newWorld(1, [p('あ'), p('い')], newProgress(), 0, { t: 'ending', k: 0 });
+  const w = newWorld(1, [p('あ'), p('い')], newProgress(), 0, endingScene());
   const press = new Map<number, [number, number]>([[0, [BTN.CALL, 0]], [CALL_GO - 60, [BTN.A, 0]], [CALL_GO - 3, [BTN.A, 0]], [CALL_GO + 8, [0, BTN.A]]]);
   for (let f = 0; f <= CALL_GO + 40; f++) {
     const [a, b] = press.get(f) ?? [0, 0];

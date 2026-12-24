@@ -15,8 +15,11 @@ const { towerSolve } = await import('../src/levels/solve/ch11.ts');
 const { BOTS } = await import('../src/mini/bots/all.ts');
 const { MINIS } = await import('../src/mini/index.ts');
 const { CHAPTERS, chapterOpen, stagesOf } = await import('../src/game/chapters.ts');
-const { RESULT_ITEMS, WIPE_MID, director, freshWorld } = await import('../src/game/director.ts');
+const { CALL_GO, RESULT_ITEMS, WIPE_MID, director, freshWorld } = await import('../src/game/director.ts');
+const { PH } = await import('../src/game/ending.ts');
+const { BTN } = await import('../src/core/types.ts');
 const { newProgress } = await import('../src/game/world.ts');
+const KAERI_PITS = [17, 30, 44, 55];
 type World = import('../src/game/world.ts').World;
 type Prog = import('../src/game/world.ts').Progress;
 type PlatState = import('../src/plat/state.ts').PlatState;
@@ -207,6 +210,56 @@ export class Player {
     const e = this.w.scene;
     if (e.t !== 'result') throw new Error('結果画面にならない');
     return { score: e.score, medal: e.medal };
+  }
+  /** エンディング。gap=縄を引くズレ help=落ちかけた相方を引き上げるか rush=線香花火を急いで動かすか。通った場面の番号を返す */
+  ending(o: { gap?: number[]; help?: boolean; rush?: boolean } = {}): number[] {
+    this.toScene('ending');
+    const seen: number[] = [];
+    let slip = 0; // ヅレは1つめの穴に、わざと落ちる
+    for (let f = 0; this.w.scene.t !== 'hub'; f++) {
+      if (f > 60 * 60 * 6) throw new Error('エンディングが終わらない');
+      const s = this.w.scene;
+      const tap = f % 20 === 0 ? BTN.A : 0;
+      const press = f % 20 === 0;
+      let a = 0;
+      let b = 0;
+      if (s.t === 'talk') a = tap;
+      else if (s.t === 'ending') {
+        if (seen.at(-1) !== s.ph) seen.push(s.ph);
+        if (s.ph === PH.asa || s.ph === PH.owari) a = tap;
+        else if (s.ph === PH.musubu) {
+          const c = this.w.call;
+          if (!c) a = s.i === 0 && press ? BTN.A : 0;
+          else {
+            if (c.t === CALL_GO - 1) a = BTN.A;
+            if (c.t === CALL_GO - 1 + (o.gap?.[s.knot.length] ?? 0)) b = BTN.A;
+          }
+        } else if (s.ph === PH.kaeri && s.i === 0) a = tap;
+        else if (s.ph === PH.kaeri) {
+          const go = (i: 0 | 1): number => {
+            const h = s.s!.h[i];
+            const x = h.x / 32;
+            if (i && h.gone) slip = 1;
+            const jump = KAERI_PITS.some((q) => x > q - 1.6 && x < q - 0.7) && !(i && !slip && x < KAERI_PITS[0] + 3);
+            return BTN.RIGHT | (jump || (!h.on && h.vy < 0) ? BTN.A : 0);
+          };
+          a = go(0);
+          b = go(1);
+        } else if (s.ph === PH.erabu) {
+          if (o.help && s.k === 300) s.hang ? (a = BTN.B) : (b = BTN.B);
+          else if (s.k % 90 === 0) a = b = BTN.A;
+        } else if (s.ph === PH.sora) {
+          const key = [BTN.A, BTN.B, BTN.C][Math.floor(s.k / 50) % 3];
+          if (s.k % 50 === 0) a = key;
+          if (s.k % 50 === 8) b = key;
+        } else if (s.ph === PH.senko && s.k > 260 && !s.one && (o.rush || s.k % 100 < 50)) {
+          a = BTN.RIGHT;
+          b = BTN.LEFT;
+        }
+      }
+      this.step(a, b);
+    }
+    return seen;
   }
   /** 結果画面で項目を選ぶ */
   result(name: string): void {
