@@ -65,6 +65,11 @@ export function handleFx(v: View, gv: GameView, w: World, name: string, x = 0, y
     case 'emote':
       play(VOICE[b] + a);
       return;
+    case 'fuda':
+      play('headstep', 1.3, 0.7);
+      play('step', 1.6);
+      v.shake(5);
+      return;
     case 'die':
       play('die');
       p.emit('poof', x, y, a);

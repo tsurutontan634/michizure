@@ -1,16 +1,16 @@
 // 場面ごとの描画と、上に重なるもの(せーの!・一時停止・のれん)
 import { VIEW_H, VIEW_W } from '../core/types.ts';
-import type { View } from '../core/types.ts';
+import type { Look, View } from '../core/types.ts';
 import { clamp, lerp, smooth } from '../core/dmath.ts';
 import { drawFace, drawHero } from '../art/hero.ts';
 import { HATS } from '../art/hats.ts';
 import { drawMusubi } from '../art/musubi.ts';
 import { PAL, fade, pattern } from '../art/ink.ts';
-import { callout, hint, keycap, medal, panel, paragraph, plate, text, vtext, wipe } from '../art/ui.ts';
+import { callout, hint, keyWidth, keycap, medal, panel, paragraph, plate, text, vtext, wipe } from '../art/ui.ts';
 import { PlatView } from '../plat/view.ts';
 import { getLevel } from '../plat/level.ts';
 import { MINIS, fmtScore, miniOf } from '../mini/index.ts';
-import { CALL_BEAT, CALL_END, CALL_GO, RESULT_ITEMS, WIPE_END, WIPE_MID, pauseItems } from './director.ts';
+import { CALL_BEAT, CALL_END, CALL_GO, FUDA_AT, RESULT_ITEMS, WIPE_END, WIPE_MID, pauseItems } from './director.ts';
 import { Coach, keyBar } from './coach.ts';
 import { CHAPTERS, chapterDone, chapterOf, chapterOpen, guTotal, sealedWhy, stageOpen, stagesOf, towerOpen, towerWhy } from './chapters.ts';
 import { EndView } from './endingview.ts';
@@ -46,7 +46,7 @@ export class GameView {
       v.parts.clear();
     }
     v.names = [heroName(w, 0), heroName(w, 1)];
-    v.looks = [w.who[w.swap].look, w.who[(1 - w.swap) as 0 | 1].look];
+    v.looks = ([w.swap, 1 - w.swap] as (0 | 1)[]).map((i) => ({ ...w.who[i].look, fuda: w.fuda[i] })) as [Look, Look];
     const p = prev.n === w.n ? prev : w;
     const s = w.scene;
     const c = v.c;
@@ -115,8 +115,10 @@ export class GameView {
         if (shut) {
           text(c, g.to === 'tower' ? towerWhy(w.prog) : sealedWhy(w.prog, g.ch), VIEW_W / 2, VIEW_H - 51, { size: 18, align: 'center', base: 'middle', color: PAL.ink, max: 310 });
         } else if (g.both) {
-          keycap(c, '↑', VIEW_W / 2 - 60, VIEW_H - 51, { align: 'center', hot: true });
-          text(c, '入る', VIEW_W / 2 - 34, VIEW_H - 51, { size: 19, base: 'middle', color: PAL.ink });
+          const kw = keyWidth(c, labels.UP, 28);
+          const x = VIEW_W / 2 - (kw + 48) / 2;
+          keycap(c, labels.UP, x, VIEW_H - 51, { size: 28, hot: true });
+          text(c, '入る', x + kw + 10, VIEW_H - 51, { size: 19, base: 'middle', color: PAL.ink });
         } else text(c, `${wait}を待っている`, VIEW_W / 2, VIEW_H - 51, { size: 18, align: 'center', base: 'middle', color: PAL.ink, max: 310 });
       }
       return;
@@ -444,7 +446,9 @@ function result(v: View, w: World, s: ResultScene): void {
   // 2人
   for (const i of [0, 1] as const) {
     const x = i ? 806 : 154;
-    drawHero(c, { who: i, x, y: 426, face: i ? -1 : 1, scale: 3.3, act: lose === i ? 'sad' : 'cheer', t: v.time + i * 0.3, vx: 0, vy: 0, mood: lose === i ? 'dizzy' : 'happy', outfit: v.looks[i] });
+    const tag = !!v.looks[i].fuda && k >= FUDA_AT;
+    const slap = tag && k < FUDA_AT + 9; // 札を貼られた瞬間
+    drawHero(c, { who: i, x, y: 426, face: i ? -1 : 1, scale: 3.3, act: lose === i || tag ? 'sad' : 'cheer', t: v.time + i * 0.3, vx: 0, vy: 0, mood: lose === i || slap ? 'dizzy' : tag ? 'scared' : 'happy', outfit: k < FUDA_AT ? { ...v.looks[i], fuda: 0 } : v.looks[i], squash: slap ? -0.5 : 0 });
     text(c, v.names[i], x, 446, { size: 19, align: 'center', base: 'middle', color: i ? PAL.zureD : PAL.michiD });
   }
   // まん中の札

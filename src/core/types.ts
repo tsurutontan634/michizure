@@ -75,6 +75,8 @@ export interface Mode<S = any, A = any> {
 export interface Look {
   hat: number;
   color: number;
+  /** おでこに貼られた札。0=なし 1=反省中 2=負け(world.ts の fuda から毎回入れる。保存しない) */
+  fuda?: number;
 }
 
 /** 描画の道具一式 */

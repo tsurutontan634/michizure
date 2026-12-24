@@ -3,6 +3,7 @@
 import type { Look } from '../core/types.ts';
 import { PAL, bake, begin, deco, fade, flat, inlay, limb, line, mix, oval, paint, pattern, pen, shape, solid, stamp, tube } from './ink.ts';
 import { musubiPass } from './musubi.ts';
+import { text } from './ui.ts';
 import type { MusubiMood } from './musubi.ts';
 
 export type HeroAct =
@@ -1400,6 +1401,22 @@ function drawHat(p: HeroPose, rot: number, art: HatArt): void {
   if (who === 1 && art.mage === 'poke') drawMage(X(0, 1) + (art.px ?? 0), Y(1) + 1 - R.lift + (art.py ?? 0) * R.press, rot + R.tilt, R.sway, R.mage * 0.9, true);
 }
 
+const FUDA = ['', '反省中', '負け犬'];
+/** おでこの札。前の回で足を引っ張った方が、次の結果まで貼られたままになる */
+function drawFuda(n: number, rot: number, face: number): void {
+  const v = who === 0 ? 0.92 : 0.94;
+  c.save();
+  c.translate(X(0.34, v), Y(v) - R.lift);
+  c.rotate(rot * 0.5 + R.tilt + R.sway * 1.1 + 0.06);
+  solid('M-4.9,-1 L4.7,-1.5 L5.2,15.6 Q0.2,16.6 -4.6,15.8Z', '#fff1c6', '#dcbf88', PAL.white, 1.8, 0.7);
+  if (pen.edge === 0) {
+    line('M-3.3,0.7 L3.3,0.4 M-3.1,14.1 L3.6,13.9', PAL.red, 0.8);
+    c.scale(face, 1); // 左を向いても、字は読める向きに
+    [...FUDA[n]].forEach((s, i) => text(c, s, 0.1, 3.4 + i * 4.1, { size: 4.6, align: 'center', base: 'middle', weight: 800, color: PAL.redD }));
+  }
+  c.restore();
+}
+
 function figure(p: HeroPose): void {
   const rot = headRot();
   if (who === 0) {
@@ -1423,6 +1440,7 @@ function figure(p: HeroPose): void {
   if (who === 0) drawHachimaki();
   if (pen.edge === 0) drawFaceParts(rot);
   if (hat) drawHat(p, rot, hat);
+  if (p.outfit?.fuda) drawFuda(p.outfit.fuda, rot, p.face);
   if (R.legFront) {
     drawLeg(1);
     drawLeg(0);

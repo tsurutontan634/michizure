@@ -3,7 +3,7 @@ import { BTN } from '../core/types.ts';
 import type { Fx, Pads } from '../core/types.ts';
 import { rndInt } from '../core/state.ts';
 import { miniOf } from '../mini/index.ts';
-import { go } from './director.ts';
+import { go, stick } from './director.ts';
 import { betterScore } from './world.ts';
 import type { MiniRec, ResultScene, World } from './world.ts';
 
@@ -88,6 +88,7 @@ function finish(w: World): void {
     t: 'result', kind: 'mini', id: s.id, k: 0, medal: r.medal, best: best ? 1 : 0, time: 0, deaths: 0, score: r.score, winner: r.winner,
     gu: gain, guMax: 0, blame: [0, 0], awards: def?.awards?.(r) ?? [], sel: 0, ready: [0, 0],
   };
+  stick(w, r.winner >= 0 ? ((1 - r.winner) as 0 | 1) : -1, 2);
   w.scene = res;
   w.n++;
 }

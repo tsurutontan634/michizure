@@ -224,8 +224,16 @@ function toStageResult(w: World): void {
     gu: s.gu, guMax: lv.guCount, blame: [s.st.blame[0], s.st.blame[1]], awards: platAwards(s.st, w.aw), sel: 0, ready: [0, 0],
   };
   w.aw = res.awards.map((a) => a.name);
+  const [a, b] = s.st.blame;
+  stick(w, a > b ? 0 : b > a ? 1 : -1, 1);
   w.scene = res;
   w.n++;
+}
+/** 結果発表の途中で、足を引っ張った方のおでこに札を貼る。次の結果まで、はがれない */
+export const FUDA_AT = 94;
+export function stick(w: World, hero: -1 | 0 | 1, kind: number): void {
+  w.fuda = [0, 0];
+  if (hero >= 0) w.fuda[hero ^ w.swap] = kind;
 }
 
 export const RESULT_ITEMS = { stage: ['つぎへ', 'もう一回', '境内へ'], mini: ['もう一回', 'ほかの屋台', '境内へ'], tower: ['もう一回', '境内へ', '境内へ'] } as const;
@@ -236,6 +244,7 @@ function stepResult(w: World, pads: Pads, fx: Fx): void {
   s.k++;
   if (s.k === 20) fx('drum_roll');
   if (s.k === 70) fx('medal', 0, 0, s.medal);
+  if (s.k === FUDA_AT && (w.fuda[0] || w.fuda[1])) fx('fuda');
   const reveal = 100;
   s.awards.forEach((_, i) => {
     if (s.k === reveal + i * 46) fx('award', 0, 0, i);
