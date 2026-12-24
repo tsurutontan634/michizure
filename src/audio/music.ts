@@ -6,6 +6,7 @@ import { compile } from './score.ts';
 import type { Ev, InstId, PartDef, Score, TrackDef } from './score.ts';
 import { db, seeded } from './dsp.ts';
 import type { Rng } from './dsp.ts';
+import { TRACK_DB } from './levels.ts';
 
 const scores = new Map<string, Score>();
 export function scoreOf(def: TrackDef): Score {
@@ -203,10 +204,11 @@ class Deck {
     this.wet = this.ctx.createGain();
     this.wet.connect(mx.musicWet);
     const trim = this.ctx.createGain();
-    trim.gain.value = db(def.gain);
+    const level = db(def.gain + (TRACK_DB[def.id] ?? 0));
+    trim.gain.value = level;
     trim.connect(this.out);
     const wetTrim = this.ctx.createGain();
-    wetTrim.gain.value = db(def.gain) * 1.4;
+    wetTrim.gain.value = level * 1.4;
     wetTrim.connect(this.wet);
     let echo: AudioNode | null = null;
     if (def.echo) {
@@ -319,7 +321,7 @@ class Deck {
       this.t0 = t;
       this.b0 = b;
       this.seek(b);
-    } else this.t0 -= Math.max(-0.0016, Math.min(0.0016, err));
+    } else if (Math.abs(err) > 0.005) this.t0 -= Math.max(-0.0016, Math.min(0.0016, err));
   }
   private cut(t: number): void {
     for (const l of this.lanes) l.kit.stop(t + 0.02);
@@ -348,6 +350,29 @@ class Deck {
     for (const l of this.lanes) l.gain.disconnect();
     for (const n of this.extra) n.disconnect();
   }
+}
+
+/**
+ * 曲で使う波形を先に作っておくための仕事の一覧。1つずつ呼べばよい。
+ * 曲の途中で新しい波形を作ると画面が一瞬止まるので、暇なときに済ませておく。
+ */
+export function warmTrack(def: TrackDef, ctx: BaseAudioContext): (() => void)[] {
+  const score = scoreOf(def);
+  const seen = new Set<string>();
+  const jobs: (() => void)[] = [];
+  const kit = new SynthKit(ctx, ctx.destination);
+  const rnd = seeded(1);
+  kit.rnd = rnd;
+  for (const e of score.evs) {
+    const i = def.parts[score.parts[e.p]].i;
+    // 弦と鍵盤は3半音ごとに1つ、鳴り物は打ち方ごとに1つ作れば足りる
+    const key = e.m > 0 ? `${i}${Math.round(e.m / 3)}` : `${i}${e.h}${e.v < 0.6 ? 's' : ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    // 弦は2種類を交互に使うので2回
+    for (let n = 0; n < 2; n++) jobs.push(() => sound(kit, i, { ...e, g: 0, s: 0, a: '' }, 0.2, rnd, false));
+  }
+  return jobs;
 }
 
 function laneLevel(p: PartDef, tension: number): number {

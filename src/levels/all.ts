@@ -1,3 +1,14 @@
 // ステージの一覧。章ごとのファイルを読み込む順が、一覧の並び順になる。
 import './hub.ts';
 import './ch00.ts';
+import './ch01.ts';
+import './ch02.ts';
+import './ch03.ts';
+import './ch04.ts';
+import './ch05.ts';
+import './ch06.ts';
+import './ch07.ts';
+import './ch08.ts';
+import './ch09.ts';
+import './ch10.ts';
+import './ch11.ts';

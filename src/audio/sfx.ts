@@ -19,6 +19,8 @@ export interface SfxDef {
   vary?: number;
   /** 同じ音が同時に鳴る数(標準3) */
   max?: number;
+  /** この秒数以内にまた鳴ったら「続けて鳴った」とみなす(標準0.5)。k.n に効く */
+  chain?: number;
   /** 鳴っている間、曲を [何倍に, 何秒] 下げる */
   dip?: readonly [number, number];
 }
@@ -310,6 +312,7 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
   gu: {
     pri: 2,
     vary: 0,
+    chain: 4,
     play(k) {
       // 続けて拾うと、音階を1段ずつ上がる
       const n = Math.min(k.n, 6);
@@ -867,6 +870,7 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
     gap: 0.062,
     vary: 0.02,
     max: 2,
+    chain: 0.3,
     play(k) {
       const [v, hz] = MUSUBI_SAY[k.n % MUSUBI_SAY.length];
       k.voice({ say: [{ v, ms: 74 }, { v: 'n', ms: 18, amp: 0.4 }], pitch: [[0, hz * 1.06], [1, hz * 0.94]], size: MUSUBI, growl: 0.4, breath: 0.06, vol: 1 });

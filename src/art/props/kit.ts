@@ -74,7 +74,7 @@ let listening = false;
 /** 焼く細かさを決める。画面の大きさが変わったら全部焼き直す */
 export function useRes(px: number): void {
   // カメラは端数の位置で動くので、画面より少し細かく焼いておくとぼけない
-  const q = Math.min(4, Math.max(1, px * 1.4));
+  const q = Math.min(4, Math.max(2, px * 1.4));
   if (Math.abs(q - res) < 0.01) return;
   res = q;
   store.clear();
@@ -92,6 +92,7 @@ export function cut(c: C2D, draw: (c: C2D) => void, o: SprOpt = NO_OPT): void {
   if (a) c.rotate(a);
   if (o.fx || o.fy) c.scale(o.fx ? -1 : 1, o.fy ? -1 : 1);
   pen.c = c;
+  pen.batch = false;
   pen.lx = (gx * cos(a) + gy * sin(a)) * (o.fx ? -1 : 1);
   pen.ly = (-gx * sin(a) + gy * cos(a)) * (o.fy ? -1 : 1);
   if (o.edge) {
@@ -189,9 +190,10 @@ export interface Box {
 }
 export function viewOf(c: C2D): Box {
   const m = c.getTransform();
-  const x0 = -m.e / m.a;
-  const y0 = -m.f / m.d;
-  return { x0, y0, x1: x0 + c.canvas.width / m.a, y1: y0 + c.canvas.height / m.d };
+  // 左右反対に映す画面では m.a が負になる
+  const a = -m.e / m.a;
+  const b = (c.canvas.width - m.e) / m.a;
+  return { x0: Math.min(a, b), y0: -m.f / m.d, x1: Math.max(a, b), y1: (c.canvas.height - m.f) / m.d };
 }
 
 // ======== 切り紙の形(焼くときに呼ぶ) ========

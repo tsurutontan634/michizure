@@ -1,9 +1,8 @@
 // 信号の色と紋。ボタンと扉のように同じ信号でつながる物は、同じ色・同じ家紋を付けて、対応を一目で見せる。
 // 朱・青緑(主役)と赤紫(怨)に似た色は使わない。色だけに頼らず、形も全部変える。
-import type { Level } from '../../plat/level.ts';
-import type { EntDef } from '../../plat/level.ts';
+import type { EntDef, Level } from '../../plat/level.ts';
 import { PAL, fade, mix, pen } from '../ink.ts';
-import { TAU, circle, clamp, cos, face, flat, inner, poly, put, putAt, rr, sin, slab, spr, stud } from './kit.ts';
+import { TAU, circle, clamp, cos, face, flat, inner, poly, put, putAt, rr, sin, spr, stud } from './kit.ts';
 import type { C2D, PropCtx, Spr } from './kit.ts';
 
 type Ch = string | number;
@@ -293,4 +292,3 @@ export function sigLeft(k: PropCtx, ch: Ch | undefined): number | undefined {
   }
   return left;
 }
-void slab;

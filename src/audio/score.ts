@@ -110,7 +110,7 @@ export interface TrackDef {
   scale?: readonly number[];
   /** 効果音を合わせる五音音階の調(半音)。書かなければ key と同じ */
   penta?: number;
-  /** 音量の補正(dB)。tools/audio-check.mjs で測って決める */
+  /** わざと付ける大きさの差(dB)。実測してそろえる分は levels.ts が持つ */
   gain: number;
   /** 主旋律を受け持つパート(検査で使う) */
   lead: readonly string[];

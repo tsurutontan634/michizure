@@ -177,6 +177,24 @@ export function loopX(c: C2D, w: number, x: number, half: number, draw: () => vo
   }
 }
 
+/**
+ * 空の地層。色の違う紙を、地平の側(cols の最後)から順に重ねる。いちばん手前がいちばん上の色。
+ * edge は紙の下端の高さ(上から順に cols より1つ少なく)。amp は縁のうねり
+ */
+export function strata(c: C2D, w: number, h: number, cols: readonly string[], edge: readonly number[], seed: number, amp: number, drop = 'rgba(60,70,110,0.07)'): void {
+  c.fillStyle = cols[cols.length - 1];
+  c.fillRect(0, 0, w, h);
+  for (let i = edge.length - 1; i >= 0; i--) {
+    const f = swell(seed + i, [1, 2, 3]);
+    const p = new Path2D();
+    p.moveTo(-20, -30);
+    for (let x = -20; x <= w + 20; x += 6) p.lineTo(x, edge[i] + f(x / (w * 1.5)) * amp);
+    p.lineTo(w + 20, -30);
+    p.closePath();
+    kiri(c, p, { base: cols[i], drop: 5, dropCol: drop });
+  }
+}
+
 // ---- 毎フレーム使う物の作り置き ----
 const stamps = new Map<string, HTMLCanvasElement>();
 let stampQ = 1;
@@ -218,6 +236,37 @@ export function halo(c: C2D, x: number, y: number, r: number, col: string, a: nu
 }
 
 // ---- よく使う形 ----
+export interface HouseCol {
+  wall: string;
+  wallD: string;
+  hole: string;
+  roof: string;
+  roofD: string;
+  roofL: string;
+  ridge: string;
+}
+/** 里の家。kind 0=茅葺き 1=瓦。(x, y) は足もとの中央、s=1 で幅およそ76 */
+export function house(c: C2D, x: number, y: number, s: number, kind: number, o: HouseCol, shadow = 'rgba(70,90,80,0.16)'): void {
+  c.save();
+  c.translate(x, y);
+  c.scale(s, s);
+  if (kind) {
+    kiri(c, poly([[-24, -15], [24, -15], [24, 0], [-24, 0]], 1), { base: o.wall, shade: o.wallD, k: 7 });
+    c.fillStyle = o.hole;
+    c.fillRect(-14, -11, 10, 6);
+    c.fillRect(6, -10, 8, 10);
+    kiri(c, new Path2D('M-24 -29 L24 -29 Q26 -20 35 -13 Q0 -10 -35 -13 Q-26 -20 -24 -29 Z'), { base: o.roof, shade: o.roofD, light: o.roofL, k: 6, kl: 2, drop: 3, dropCol: shadow });
+    kiri(c, poly([[-27, -33], [27, -33], [25, -28], [-25, -28]], 1.5), { base: o.ridge, k: 2 });
+  } else {
+    kiri(c, poly([[-27, -13], [27, -13], [27, 0], [-27, 0]], 1), { base: o.wall, shade: o.wallD, k: 7 });
+    c.fillStyle = o.hole;
+    c.fillRect(-15, -10, 9, 10);
+    c.fillRect(3, -9, 13, 5);
+    kiri(c, new Path2D('M-15 -40 C-20 -32 -30 -20 -38 -11 Q-38 -7 -34 -7 L34 -7 Q38 -7 38 -11 C30 -20 20 -32 15 -40 Z'), { base: o.roof, shade: o.roofD, light: o.roofL, k: 9, kl: 2.4, drop: 3, dropCol: shadow });
+    kiri(c, poly([[-19, -44], [19, -44], [17, -37], [-17, -37]], 2), { base: o.ridge, k: 3 });
+  }
+  c.restore();
+}
 /** 杉。(x, y) は根元、h は高さ。段になった枝が下へ垂れる */
 export function sugi(x: number, y: number, h: number, half: number, seed: number, p = new Path2D()): Path2D {
   const r = dice(seed);

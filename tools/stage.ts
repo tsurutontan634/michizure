@@ -4,13 +4,16 @@
 //   node tools/stage.ts 1-2 --sec 3 --view 20   20フレームごとに盤面を文字で出す
 //   node tools/stage.ts 1-2 --map           地図全体と区画を表示
 //   node tools/stage.ts 1-2 --human 10      反応の遅れ(最大10フレーム)を混ぜて20回試し、成功率を出す
-//   node tools/stage.ts --all [--ch 2]      全部。区画ごとの秒数も出す
+//   node tools/stage.ts 1-2 --roll          通信の巻き戻しをまねて、計算がズレないかを確かめる
+//   node tools/stage.ts --all [--ch 2]      全部。区画ごとの秒数も出す。巻き戻しの確認も行う
 import '../src/levels/all.ts';
 import { SOLVES } from '../src/levels/solve/all.ts';
+import { makePad } from '../src/core/pad.ts';
+import { clone, hashState } from '../src/core/state.ts';
 import { asciiView } from '../src/plat/ascii.ts';
 import { allStages, getLevel } from '../src/plat/level.ts';
 import { runSolve } from '../src/plat/run.ts';
-import { initPlat } from '../src/plat/step.ts';
+import { initPlat, stepPlat } from '../src/plat/step.ts';
 
 const arg = process.argv.slice(2);
 const has = (n: string) => arg.includes(n);
@@ -39,6 +42,42 @@ export function badValue(v: unknown, path = ''): string {
   return '';
 }
 
+/**
+ * 記録した入力をもう一度流しながら、ときどき「外れた予測」で先へ進めては捨てる(ロールバック通信と同じこと)。
+ * 盤面の外に状態を持っていたり、$ の中身を書き換えていたりすると、ここでズレる。
+ */
+export function rollCheck(stage: string, log: [number, number][]): string {
+  const a = initPlat(stage, 1);
+  let b = initPlat(stage, 1);
+  const no = () => {};
+  let p: [number, number] = [0, 0];
+  let r = 12345;
+  const rnd = () => ((r = (Math.imul(r, 1664525) + 1013904223) >>> 0) / 4294967296);
+  for (let f = 0; f < log.length; f++) {
+    const w = log[f];
+    if (rnd() < 0.12) {
+      const c = clone(b);
+      let q: [number, number] = [p[0], p[1]];
+      const wrong = Math.floor(rnd() * 128);
+      for (let k = 0; k < 3 + rnd() * 9; k++) {
+        const z: [number, number] = rnd() < 0.5 ? [w[0], wrong] : [wrong, w[1]];
+        stepPlat(c, [makePad(z[0], q[0]), makePad(z[1], q[1])], no);
+        q = z;
+      }
+    }
+    if (f % 400 === 399) {
+      const cp = b.$cp;
+      b = JSON.parse(JSON.stringify(b)); // 相手から盤面を丸ごと受け取ったとき
+      b.$cp = JSON.parse(JSON.stringify(cp));
+    }
+    stepPlat(a, [makePad(w[0], p[0]), makePad(w[1], p[1])], no);
+    stepPlat(b, [makePad(w[0], p[0]), makePad(w[1], p[1])], no);
+    p = w;
+    if (f % 20 === 0 && hashState(a) !== hashState(b)) return `巻き戻すと ${f} フレーム目までにズレる(盤面の外に状態を持っていないか、$ の中身を書き換えていないか)`;
+  }
+  return hashState(a) === hashState(b) ? '' : '巻き戻すと最後にズレる';
+}
+
 if (has('--all')) {
   let bad = 0;
   const ch = val('--ch', -1);
@@ -56,6 +95,7 @@ if (has('--all')) {
         if (f % 97 === 0 && !why) why = badValue(s);
       },
     });
+    if (r.ok && !why) why = rollCheck(d.id, r.log);
     const ok = r.ok && !why;
     if (!ok) bad++;
     console.log(`${ok ? '✓' : '✗'} ${d.id} ${d.name}  ${(r.frames / 60).toFixed(1)}秒 [${r.secFrames.map((f) => (f / 60).toFixed(0)).join(' ')}] ${why || r.why}`);
@@ -106,7 +146,7 @@ if (has('--all')) {
   });
   if (!r.ok) console.log(asciiView(r.s, { w: val('--w', 60), h: val('--h', 20) }));
   console.log(`${r.ok ? '✓ クリア' : '✗ 失敗: ' + r.why}  ${(r.frames / 60).toFixed(1)}秒 [${r.secFrames.map((f) => (f / 60).toFixed(1)).join(' ')}] 具 ${r.s.gu.toString(2)}`);
-  const bv = badValue(r.s);
-  if (bv) console.log('盤面に送れない値: ' + bv);
+  const bv = badValue(r.s) || (has('--roll') && !sec ? rollCheck(id, r.log) : '');
+  if (bv) console.log('✗ ' + bv);
   process.exit(r.ok && !bv ? 0 : 1);
 }

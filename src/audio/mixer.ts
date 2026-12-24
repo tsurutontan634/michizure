@@ -3,6 +3,8 @@
 import { roomWave } from './dsp.ts';
 import { shelfFor } from './kit.ts';
 
+export type VolKind = 'master' | 'music' | 'sfx';
+
 /** 出口の上限。-1dBFS */
 export const CEIL = 0.89;
 
@@ -19,6 +21,8 @@ export class Mixer {
   private duckGain: GainNode;
   private duckLp: BiquadFilterNode;
   private side: GainNode;
+  private dipTo = 1;
+  private dipEnd = 0;
 
   constructor(ctx: BaseAudioContext) {
     this.ctx = ctx;
@@ -118,9 +122,10 @@ export class Mixer {
     p.setTargetAtTime(v, t, Math.max(0.001, sec / 3));
   }
   /** 音量。つまみの目盛り(0〜1)を、耳の感じ方に近い曲線に直す */
-  setVolume(kind: 'master' | 'music' | 'sfx', v: number): void {
+  setVolume(kind: VolKind, v: number, now = false): void {
     const n = kind === 'master' ? this.master : kind === 'music' ? this.musicVol : this.sfxVol;
-    this.glide(n.gain, volCurve(v), 0.05);
+    if (now) n.gain.value = volCurve(v);
+    else this.glide(n.gain, volCurve(v), 0.05);
   }
   duck(on: boolean): void {
     this.glide(this.duckGain.gain, on ? 0.42 : 1, 0.25);
@@ -128,6 +133,14 @@ export class Mixer {
   }
   /** 大事な効果音が鳴る間だけ、曲を少し下げる */
   dip(amount: number, hold: number, t = this.ctx.currentTime): void {
+    // 大きく下げている最中に小さな音が鳴っても、途中で戻さない
+    if (t < this.dipEnd) {
+      if (amount >= this.dipTo && t + hold <= this.dipEnd) return;
+      amount = Math.min(amount, this.dipTo);
+      hold = Math.max(hold, this.dipEnd - t);
+    }
+    this.dipTo = amount;
+    this.dipEnd = t + hold;
     const p = this.side.gain;
     p.cancelScheduledValues(t);
     p.setTargetAtTime(amount, t, 0.02);

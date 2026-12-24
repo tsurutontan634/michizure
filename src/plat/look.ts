@@ -58,3 +58,23 @@ export const RULE_LOOK: Record<string, RuleLook> = {};
 export const registerRuleLook = (key: string, r: RuleLook): void => {
   RULE_LOOK[key] = r;
 };
+
+/** 章の仕組みが出した出来事(fx)を、音・粒・揺れに変えるときの道具 */
+export interface FxKit {
+  v: View;
+  s: PlatState;
+  /** 音を鳴らす。位置に合わせて左右と大きさがつく */
+  play(name: string, vol?: number, rate?: number): void;
+  /** 粒を出す */
+  emit(name: string, x: number, y: number, a?: number, b?: number): void;
+  /** 主役 i の体をつぶす(負)・のばす(正)。10 で強め */
+  squash(i: number, amount: number): void;
+  /** 画面を揺らす(px)。遠い出来事は自動で弱まる */
+  shake(power: number): void;
+}
+export type FxLook = (k: FxKit, x: number, y: number, a: number, b: number) => void;
+export const FX_LOOK: Record<string, FxLook> = {};
+/** fx の名前ごとに、音と粒を決める。基本の名前(src/game/fx.ts)を上書きすることもできる */
+export const registerFxLook = (name: string, f: FxLook): void => {
+  FX_LOOK[name] = f;
+};

@@ -1,7 +1,7 @@
 // 主役2人の絵。骨組み(からだの中心・手・足)を動作ごとに計算し、色紙を重ねるように描く。
 // 状態は持たない。揺れや遅れは、経過秒と速度と位置だけから作る(同じ引数なら必ず同じ絵になる)。
 import type { Look } from '../core/types.ts';
-import { PAL, bake, deco, fade, limb, line, mix, oval, paint, pattern, pen, shape, solid } from './ink.ts';
+import { PAL, bake, begin, deco, edging, fade, inlay, limb, line, mix, oval, paint, pattern, pen, shape, solid, stamp, tube } from './ink.ts';
 import { musubiPass } from './musubi.ts';
 import type { MusubiMood } from './musubi.ts';
 
@@ -347,16 +347,18 @@ function drawBrow(x: number, y: number, len: number, a: number, w: number, inner
   c.save();
   c.translate(x, y);
   c.rotate(a * inner);
+  const h = w + 0.7;
+  const l = (len + 0.35) * inner;
   c.beginPath();
-  c.moveTo(inner * len, -w * 0.5);
-  c.quadraticCurveTo(0, -w * 0.95, -inner * len, -w * 0.05);
-  c.quadraticCurveTo(0, w * 0.35, inner * len, w * 0.62);
+  c.moveTo(l, -h * 0.34);
+  c.quadraticCurveTo(l * 0.94, -h * 0.58, l * 0.74, -h * 0.66);
+  c.quadraticCurveTo(-l * 0.1, -h * 0.86, -l, -0.42);
+  c.quadraticCurveTo(-l * 1.06, 0.1, -l * 0.96, 0.28);
+  c.quadraticCurveTo(0, h * 0.34, l * 0.86, h * 0.64);
+  c.quadraticCurveTo(l * 1.02, h * 0.6, l, -h * 0.34);
   c.closePath();
   c.fillStyle = PAL.ink;
-  c.strokeStyle = PAL.ink;
-  c.lineWidth = 0.7;
   c.fill();
-  c.stroke();
   c.restore();
 }
 
@@ -406,14 +408,14 @@ function drawFoot(i: 0 | 1): void {
   c.rotate(f[2]);
   if (who === 0) {
     // 地下足袋。白い底
-    c.beginPath();
+    begin();
     c.moveTo(-3.5, -0.9);
     c.bezierCurveTo(-3.8, -4, -2.6, -5.8, -0.4, -5.8);
     c.bezierCurveTo(1, -5.8, 1.6, -4.7, 3, -4.4);
     c.bezierCurveTo(5, -4, 5.9, -2.8, 5.6, -0.9);
     c.closePath();
     paint(back ? S.beltD : S.belt);
-    c.beginPath();
+    begin();
     c.moveTo(-3.5, -1.5);
     c.lineTo(5.6, -1.5);
     c.quadraticCurveTo(6.1, 0, 4.8, 0);
@@ -423,7 +425,7 @@ function drawFoot(i: 0 | 1): void {
     paint(back ? mix(S.clothD, S.dark, 0.35) : S.clothD);
     if (pen.edge === 0 && fine) {
       // 指の割れ目
-      c.beginPath();
+      begin();
       c.moveTo(3.4, -3.9);
       c.lineTo(3.7, -1.9);
       c.lineWidth = 0.6;
@@ -432,18 +434,18 @@ function drawFoot(i: 0 | 1): void {
     }
   } else {
     // はだしに下駄
-    c.beginPath();
+    begin();
     c.moveTo(-3.4, -3.2);
     c.bezierCurveTo(-3.8, -6.4, -1.8, -7.6, 0.4, -7.2);
     c.bezierCurveTo(2, -6.4, 5.2, -6.6, 5.4, -4.4);
     c.lineTo(5.2, -3);
     c.closePath();
     paint(back ? S.dark : S.base);
-    c.beginPath();
+    begin();
     c.rect(-2.9, -2.6, 2, 2.6);
     c.rect(2.5, -2.6, 2, 2.6);
     paint(back ? PAL.woodX : PAL.woodD);
-    c.beginPath();
+    begin();
     c.moveTo(-4.6, -3.6);
     c.lineTo(6.4, -3.6);
     c.lineTo(6.2, -1.9);
@@ -451,7 +453,7 @@ function drawFoot(i: 0 | 1): void {
     c.closePath();
     paint(back ? PAL.woodD : PAL.wood);
     if (pen.edge === 0) {
-      c.beginPath();
+      begin();
       c.moveTo(0.4, -6.6);
       c.quadraticCurveTo(1.6, -5.8, 2.6, -3.7);
       c.lineWidth = 1.1;
@@ -540,11 +542,9 @@ function armShadow(i: 0 | 1, col: string): void {
   const dy = y1 - sy;
   const d = Math.sqrt(dx * dx + dy * dy) || 1;
   c.beginPath();
-  c.moveTo(sx, sy);
-  c.quadraticCurveTo((sx + x1) / 2 - (dy / d) * h[2], (sy + y1) / 2 + (dx / d) * h[2], x1, y1);
-  c.lineWidth = 5.4;
-  c.strokeStyle = col;
-  c.stroke();
+  tube(sx, sy, (sx + x1) / 2 - (dy / d) * h[2], (sy + y1) / 2 + (dx / d) * h[2], x1, y1, 2.7);
+  c.fillStyle = col;
+  c.fill();
 }
 
 /** はちまきの垂れ。速度の逆へ流れ、先へ行くほど遅れて波打つ */
@@ -569,7 +569,7 @@ function drawRibbon(x: number, y: number, a0: number, len: number, wave: number,
     return [pts[i * 2] - (dy / d) * w, pts[i * 2 + 1] + (dx / d) * w];
   };
   const trace = (k0: number, k1: number): void => {
-    c.beginPath();
+    begin();
     let q = side(0, k0);
     c.moveTo(q[0], q[1]);
     for (let i = 1; i < n; i++) {
@@ -608,13 +608,13 @@ function drawMage(x: number, y: number, rot: number, sway: number, len: number, 
   c.translate(x, y);
   c.rotate(rot);
   if (poke) {
-    c.beginPath();
+    begin();
     c.ellipse(-0.6, 0, 3.4, 1.1, 0, 0, TAU);
     paint(PAL.nightX);
     c.translate(0, 2);
   } else {
   // 根元の髪
-  c.beginPath();
+  begin();
   c.moveTo(-6.6, 1.6);
   c.bezierCurveTo(-6, -2.4, -2.4, -3.2, 0, -3.2);
   c.bezierCurveTo(2.6, -3.2, 5, -1.6, 5.6, 1.4);
@@ -625,7 +625,7 @@ function drawMage(x: number, y: number, rot: number, sway: number, len: number, 
   c.translate(-0.8, -2.2);
   c.rotate(-0.25 + sway * 0.4);
   // 元結まで
-  c.beginPath();
+  begin();
   c.moveTo(-2.3, 0.6);
   c.lineTo(-1.7, -3.4);
   c.lineTo(1.7, -3.4);
@@ -636,7 +636,7 @@ function drawMage(x: number, y: number, rot: number, sway: number, len: number, 
   // 先。イチョウの葉のように広がって前へ倒れる
   c.save();
   c.rotate(0.95 + sway);
-  c.beginPath();
+  begin();
   c.moveTo(-1.5, 0.4);
   c.bezierCurveTo(-2.4, -2.4 * len, -3.7, -5 * len, -3.2, -7.8 * len);
   c.quadraticCurveTo(0.2, -9.6 * len, 3.2, -7.2 * len);
@@ -644,7 +644,7 @@ function drawMage(x: number, y: number, rot: number, sway: number, len: number, 
   c.closePath();
   paint(PAL.ink);
   if (pen.edge === 0) {
-    c.beginPath();
+    begin();
     c.moveTo(-1.9, -2.6 * len);
     c.quadraticCurveTo(-2.4, -5.2 * len, -1.9, -7.2 * len);
     c.lineWidth = 0.9;
@@ -652,7 +652,7 @@ function drawMage(x: number, y: number, rot: number, sway: number, len: number, 
     c.stroke();
   }
   c.restore();
-  c.beginPath();
+  begin();
   c.rect(-2.2, -1, 4.4, 2);
   paint(S.cloth);
   c.restore();
@@ -691,7 +691,7 @@ function beltPath(): void {
 }
 /** 頭と体の中身(体の形で切り抜いて塗る) */
 function drawTorso(rot: number): void {
-  c.beginPath();
+  begin();
   bodyTo(0, 0);
   if (pen.edge > 0) {
     paint('');
@@ -777,16 +777,16 @@ function drawHachimaki(): void {
   const l1 = X(-wide(v1) - 0.035, v1);
   const r1 = X(wide(v1) + 0.035, v1);
   const mid = (l0 + r0) / 2;
-  c.beginPath();
-  c.moveTo(l1, Y(v1) + 0.6);
-  c.quadraticCurveTo(mid, Y(v1) + 2.6, r1 - 1.6, Y(v1) + 0.2);
-  c.quadraticCurveTo(r1 + 0.4, Y(v1) - 0.1, r1 + 0.9, Y(v1) + 1.6);
-  c.quadraticCurveTo(r0 + 0.5, Y((v0 + v1) / 2) + 0.4, r0, Y(v0) - 0.4);
-  c.quadraticCurveTo(mid, Y(v0) + 3.4, l0, Y(v0) + 0.6);
-  c.quadraticCurveTo(l1 - 1.2, Y((v0 + v1) / 2), l1, Y(v1) + 0.6);
-  c.closePath();
-  paint(S.cloth);
   if (pen.edge === 0) {
+    c.beginPath();
+    c.moveTo(l1, Y(v1) + 0.6);
+    c.quadraticCurveTo(mid, Y(v1) + 2.6, r1 - 1.6, Y(v1) + 0.2);
+    c.quadraticCurveTo(r1 + 0.4, Y(v1) - 0.1, r1 + 0.9, Y(v1) + 1.6);
+    c.quadraticCurveTo(r0 + 0.5, Y((v0 + v1) / 2) + 0.4, r0, Y(v0) - 0.4);
+    c.quadraticCurveTo(mid, Y(v0) + 3.4, l0, Y(v0) + 0.6);
+    c.quadraticCurveTo(l1 - 1.2, Y((v0 + v1) / 2), l1, Y(v1) + 0.6);
+    c.closePath();
+    paint(S.cloth);
     // 下の折り返しの影
     c.beginPath();
     c.moveTo(l0, Y(v0) - 0.9);
@@ -796,7 +796,7 @@ function drawHachimaki(): void {
     c.closePath();
     c.fillStyle = S.clothD;
     c.fill();
-  }
+  } // 台紙の縁は、体の縁とほぼ重なるので結び目だけでよい
   // 結び目
   oval(l0 + 0.1, Y(0.83), 2, 2.6, 0.3);
   paint(S.cloth);
@@ -965,16 +965,7 @@ const HAT_ART: (HatArt | null)[] = [
       const base = '#d98443';
       const dark = '#9c4a2c';
       const light = '#f7b878';
-      // 串
-      line('M2,-24 L-1,-31', PAL.woodL, 1.8);
-      if (pen.edge > 0) {
-        c.beginPath();
-        c.moveTo(2, -24);
-        c.lineTo(-1, -31);
-        c.lineWidth = 1.8 + pen.edge;
-        c.strokeStyle = pen.edgeCol;
-        c.stroke();
-      }
+      line('M2,-24 L-1,-31', PAL.woodL, 1.8, true); // 串
       const legs = [-11, -8, 12.4, 10, -4.6, 5.4];
       for (let i = 0; i < 6; i++) {
         const x = legs[i];
@@ -1030,15 +1021,7 @@ const HAT_ART: (HatArt | null)[] = [
         solid('M-1.4,0 C-2.6,-2.6 0.6,-3.6 -0.8,-6.6 C1.4,-6 2.6,-4.4 1.6,-2.6 C1.2,-1.6 1.8,-0.8 1.4,0Z', '#e9b48c', '#b9764f', '', 0.8);
         c.restore();
       }
-      if (pen.edge > 0) {
-        c.beginPath();
-        c.moveTo(6, -11);
-        c.lineTo(11, -21);
-        c.lineWidth = 1.3 + pen.edge;
-        c.strokeStyle = pen.edgeCol;
-        c.stroke();
-      }
-      line('M6,-11 L11,-21', PAL.woodL, 1.3);
+      line('M6,-11 L11,-21', PAL.woodL, 1.3, true);
     },
   },
   // 9 かっぱの皿
@@ -1073,7 +1056,7 @@ const HAT_ART: (HatArt | null)[] = [
       c.save();
       c.translate(1.4, -1.6);
       solid('M-14.6,-15.6 C-13.4,-6.4 -7,-1 0,-1 C7,-1 13.4,-6.4 14.6,-15.6 C16.4,-5.6 10,3.4 0,3.4 C-10,3.4 -16.4,-5.6 -14.6,-15.6Z', '#ffcf4a', PAL.goldD, '#fff2b0', 1.6, 0.9);
-      solid('M0,-3.4 a3,3 0 1 0 0.01,0Z', PAL.red, PAL.redD, PAL.redL, 1, 0.6);
+      inlay('M0,-3.4 a3,3 0 1 0 0.01,0Z', PAL.red, PAL.redD, PAL.redL, 1, 0.6);
       c.restore();
     },
   },
@@ -1134,8 +1117,8 @@ const HAT_ART: (HatArt | null)[] = [
       line('M-1.4,-11.2 Q-0.6,-10 0.1,-11.2 Q0.8,-10 1.6,-11.2', PAL.ink, 0.8);
       deco('M-0.8,-12.4 L1,-12.4 L0.1,-11.4Z', PAL.redL);
       line('M-6.6,-7.6 Q0,-4.8 6.6,-7.6', PAL.red, 1.9);
-      solid('M0,-7.4 a2.2,2.2 0 1 0 0.01,0Z', PAL.gold, PAL.goldD, PAL.goldL, 0.8, 0.5);
-      solid('M-6.4,-3.6 C-3,-4.8 0.4,-3.6 0.6,-0.6 C0.8,2.6 -3,3.6 -6,2.6Z', PAL.gold, PAL.goldD, PAL.goldL, 1.1, 0.6);
+      inlay('M0,-7.4 a2.2,2.2 0 1 0 0.01,0Z', PAL.gold, PAL.goldD, PAL.goldL, 0.8, 0.5);
+      inlay('M-6.4,-3.6 C-3,-4.8 0.4,-3.6 0.6,-0.6 C0.8,2.6 -3,3.6 -6,2.6Z', PAL.gold, PAL.goldD, PAL.goldL, 1.1, 0.6);
       // 右手で招く
       c.translate(7.2, -1.4);
       c.rotate(0.12 + sin(t * 6) * 0.17);
@@ -1210,11 +1193,11 @@ const HAT_ART: (HatArt | null)[] = [
       // たてがみ
       solid('M-9,-16.4 C-9.6,-21 -5.6,-22 -4.4,-20.6 C-4,-24.4 0.4,-24.6 1,-21.4 C3,-24 6.6,-22.4 6,-19.6 C9,-20.6 10.4,-17.6 9,-15.6 Q0,-18.6 -9,-16.4Z', PAL.paperL, '#cfc3cf', PAL.white, 1.6, 0.8);
       // 目
-      solid('M-6.6,-14.4 C-2.6,-14.6 -1.6,-11.4 -2.6,-8.8 C-4.6,-6.8 -8.6,-6.8 -10,-9 C-10.6,-11.8 -9.4,-14.2 -6.6,-14.4Z M7,-14.4 C3,-14.6 2,-11.4 3,-8.8 C5,-6.8 9,-6.8 10.4,-9 C11,-11.8 9.8,-14.2 7,-14.4Z', PAL.gold, PAL.goldD, PAL.goldL, 1.2, 0.7);
+      inlay('M-6.6,-14.4 C-2.6,-14.6 -1.6,-11.4 -2.6,-8.8 C-4.6,-6.8 -8.6,-6.8 -10,-9 C-10.6,-11.8 -9.4,-14.2 -6.6,-14.4Z M7,-14.4 C3,-14.6 2,-11.4 3,-8.8 C5,-6.8 9,-6.8 10.4,-9 C11,-11.8 9.8,-14.2 7,-14.4Z', PAL.gold, PAL.goldD, PAL.goldL, 1.2, 0.7);
       deco('M-5.8,-12.4 a2.1,2.1 0 1 0 0.01,0Z M6.4,-12.4 a2.1,2.1 0 1 0 0.01,0Z', PAL.ink);
       line('M-11,-13.6 Q-6.6,-17 -2,-13.4 M11.4,-13.6 Q7,-17 2.4,-13.4', PAL.ink, 1.8);
       // 鼻
-      solid('M-5,-3.6 C-5.4,-7.4 -2.4,-8.2 0.2,-8.2 C2.8,-8.2 5.8,-7.4 5.4,-3.6Z', PAL.redD, '#6d1020', PAL.red, 1.1, 0.7);
+      inlay('M-5,-3.6 C-5.4,-7.4 -2.4,-8.2 0.2,-8.2 C2.8,-8.2 5.8,-7.4 5.4,-3.6Z', PAL.redD, '#6d1020', PAL.red, 1.1, 0.7);
       deco('M-2.4,-5.8 a1,1 0 1 0 0.01,0Z M2.8,-5.8 a1,1 0 1 0 0.01,0Z', PAL.goldL);
       // 歯
       solid('M-12.8,-1.4 Q0,-5 13.8,-1.4 L14,4.2 Q0,0.6 -13,4.2Z', PAL.gold, PAL.goldD, PAL.goldL, 1.3, 0.8);
@@ -2011,7 +1994,7 @@ function drop(x: number, y: number, r: number, a: number, col: string): void {
   c.save();
   c.translate(x, y);
   c.rotate(a);
-  c.beginPath();
+  begin();
   c.moveTo(0, -r * 1.9);
   c.bezierCurveTo(r * 0.5, -r * 0.9, r, -r * 0.4, r, r * 0.15);
   c.arc(0, r * 0.15, r, 0, Math.PI);
@@ -2064,25 +2047,11 @@ function drawSigns(t: number): void {
     }
   }
   if (F.vein) {
-    const x = X(-0.52, 0.99);
-    const y = Y(0.99) - 1.5;
     const k = 1 + 0.12 * sin(t * 14);
     c.save();
-    c.translate(x, y);
+    c.translate(X(-0.52, 0.99), Y(0.99) - 1.5);
     c.scale(k, k);
-    c.beginPath();
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2 + 0.3;
-      const p = (r: number, d: number): [number, number] => [cos(a + d) * r, sin(a + d) * r];
-      const [ax, ay] = p(3.9, 0.36);
-      const [mx, my] = p(0.9, 0.78);
-      const [bx, by] = p(3.9, 1.2);
-      c.moveTo(ax, ay);
-      c.quadraticCurveTo(mx, my, bx, by);
-    }
-    c.lineWidth = pen.edge > 0 ? 1.5 + pen.edge : 1.5;
-    c.strokeStyle = pen.edge > 0 ? pen.edgeCol : PAL.red;
-    c.stroke();
+    line('M3.08,2.39 Q0.42,0.79 0.28,3.89 M-2.39,3.08 Q-0.79,0.42 -3.89,0.28 M-3.08,-2.39 Q-0.42,-0.79 -0.28,-3.89 M2.39,-3.08 Q0.79,-0.42 3.89,-0.28', PAL.red, 1.5, true);
     c.restore();
   }
   if (F.bubble > 0) {
@@ -2166,17 +2135,10 @@ export function drawHero(ctx: C2, p: HeroPose): void {
   const edge = clamp(3 - 0.24 * s, 2, 3); // 大きく描くときは台紙の縁を少し細くする
   if (p.aura) {
     const k = 1.2 * sin(p.t * 6);
-    pen.edge = edge + 7 + k;
-    pen.edgeCol = p.aura;
-    figure(p);
-    pen.edge = edge + 3.4 + k * 0.5;
-    pen.edgeCol = mix(p.aura, PAL.white, 0.6);
-    figure(p);
+    edging(edge + 7 + k, p.aura, () => figure(p));
+    edging(edge + 3.4 + k * 0.5, mix(p.aura, PAL.white, 0.6), () => figure(p));
   }
-  pen.edge = edge;
-  pen.edgeCol = PAL.paperL;
-  figure(p);
-  pen.edge = 0;
+  edging(edge, PAL.paperL, () => figure(p));
   figure(p);
   c.restore();
 }
@@ -2233,23 +2195,22 @@ function faceIcon(m: boolean): void {
 }
 /** 丸い顔のアイコン。(x,y) が中心、r が顔の半径。結び目と髷だけ少しはみ出す */
 export function drawFace(ctx: C2, w: 0 | 1, x: number, y: number, r: number, mood: HeroMood = 'normal'): void {
-  c = pen.c = ctx;
-  who = w;
-  S = SKINS[w];
-  fine = true;
-  spin = 0.9;
-  pen.lx = -0.55;
-  pen.ly = -0.83;
-  setMood(mood, w === 0);
-  c.save();
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-  c.translate(x, y);
-  c.scale(r / 14, r / 14);
-  pen.edge = 3.2;
-  pen.edgeCol = PAL.paperL;
-  faceIcon(w === 0);
-  pen.edge = 0;
-  faceIcon(w === 0);
-  c.restore();
+  const m = ctx.getTransform();
+  const s = r / 14;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  stamp(ctx, `顔${w}${mood}`, -24, -32, 44, 52, Math.sqrt(m.a * m.a + m.b * m.b) * s, (k) => {
+    c = k;
+    who = w;
+    S = SKINS[w];
+    fine = true;
+    spin = 0.9;
+    pen.lx = -0.55;
+    pen.ly = -0.83;
+    setMood(mood, w === 0);
+    edging(3.2, PAL.paperL, () => faceIcon(w === 0));
+    faceIcon(w === 0);
+  });
+  ctx.restore();
 }

@@ -1,6 +1,6 @@
 // 縁結びの神様「ムスビさま」(巨大なおむすび)と、具の見える小さなおむすび。
 // 形は 100 四方の設計図の上で描き、最後に size に合わせて拡大する。
-import { PAL, deco, fade, hash, limb, line, oval, paint, pen, shape, solid } from './ink.ts';
+import { PAL, deco, edging, fade, hash, inlay, limb, line, oval, paint, pen, shape, solid, stamp } from './ink.ts';
 
 type C2 = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -263,15 +263,25 @@ export function musubiPass(ctx: C2, p: MusubiPose, pass: 'edge' | 'fill' | 'both
   c.translate(ox, 50 + oy);
   c.scale(sx, sy);
   c.translate(0, -50);
-  pen.lx = -0.55 * cos(rot) - 0.83 * sin(rot);
-  pen.ly = 0.55 * sin(rot) - 0.83 * cos(rot);
+  const gx = pass === 'both' ? -0.55 : old.lx;
+  const gy = pass === 'both' ? -0.83 : old.ly;
+  pen.lx = gx * cos(rot) + gy * sin(rot);
+  pen.ly = gy * cos(rot) - gx * sin(rot);
 
   setFace(mood);
-  pen.edge = clamp(2.4 / S + 2.2, 3, 9); // 台紙の縁。小さく描いても消えない太さ
-  pen.edgeCol = PAL.paperL;
-  if (pass !== 'fill') body(c, p, lod, small, bit, talk);
-  pen.edge = 0;
-  if (pass !== 'edge') body(c, p, lod, small, bit, talk);
+  const q: Pass = { px: px / 100, lod, small, bit, talk, edge: 0 };
+  if (pass === 'edge') {
+    // 主役の縁の道に足すだけ。なぞるのは呼んだ側
+    pen.edge = old.edge / S;
+    body(c, p, q);
+  } else {
+    if (pass === 'both') {
+      q.edge = clamp(2.4 / S + 2.2, 3, 9); // 台紙の縁。小さく描いても消えない太さ
+      edging(q.edge, PAL.paperL, () => body(c, p, q));
+    }
+    pen.edge = 0;
+    body(c, p, q);
+  }
   c.restore();
   Object.assign(pen, old);
 }
@@ -317,37 +327,59 @@ function setFace(mood: MusubiMood): void {
   }
 }
 
-function body(c: C2, p: MusubiPose, lod: number, small: boolean, bit: number, talk: number): void {
-  const t = p.t;
-  const edge = pen.edge > 0;
-  const r = rice(lod);
-  // 腕の付け根は体の後ろ
-  arms(c, p, false);
-
-  if (edge) {
-    c.save();
-    if (bit > 0) c.clip(rest(bit, CUT + pen.edge * 0.5));
-    c.fillStyle = pen.edgeCol;
-    c.strokeStyle = pen.edgeCol;
+interface Pass {
+  px: number; // 1単位が画面の何画素か
+  lod: number;
+  small: boolean;
+  bit: number;
+  talk: number;
+  edge: number; // 体の絵に焼き込む縁の太さ
+}
+function body(c: C2, p: MusubiPose, q: Pass): void {
+  arms(c, p, false); // 二の腕は体の後ろ
+  if (pen.edge === 0) torso(c, p.mood, q);
+  else if (q.edge === 0) {
     c.lineWidth = pen.edge;
-    c.stroke(r.skin);
-    if (bit > 0) c.fill(r.skin); // かじり跡のふちにも台紙を見せる
-    c.restore();
-    if (bit > 0) peek(c, bit);
-  } else {
-    if (bit > 0) {
-      inside(c, r, bit);
-      peek(c, bit);
-    }
-    c.save();
-    if (bit > 0) c.clip(rest(bit, 0));
-    skin(c, p, r, lod, small);
-    c.restore();
+    c.strokeStyle = pen.edgeCol;
+    c.stroke(rice(q.lod).skin);
   }
-  if (p.crown) crown(c, t);
-  if (!edge) face(c, p, small, talk);
+  if (p.crown) crown(c, p.t);
+  if (pen.edge === 0) face(c, p, q.small, q.talk);
   arms(c, p, true);
-  if (!edge) signs(c, p);
+  if (pen.edge === 0) signs(c, p);
+}
+
+/** ご飯・海苔・水引・かじり跡。粒が多くて重いので、見た目が変わったときだけ焼く */
+function torso(c: C2, mood: MusubiMood, q: Pass): void {
+  const { lx, ly } = pen;
+  const tint = mood === 'angry' ? 1 : mood === 'shock' ? 2 : mood === 'laugh' || mood === 'smug' ? 3 : 0;
+  const dir = Math.round((Math.atan2(ly, lx) / TAU) * 24); // 光の向き。転がるときも光は左上から
+  const bit = Math.round(q.bit * 90) / 90;
+  stamp(c, `ムスビ${tint},${bit},${dir},${q.lod},${q.small},${Math.round(q.edge * 2)}`, -64, -60, 128, 120, q.px, (k) => {
+    const r = rice(q.lod);
+    pen.lx = cos((dir / 24) * TAU);
+    pen.ly = sin((dir / 24) * TAU);
+    if (q.edge > 0) {
+      pen.edge = q.edge;
+      pen.edgeCol = PAL.paperL;
+      k.save();
+      if (bit > 0) k.clip(rest(bit, CUT + q.edge * 0.5));
+      k.fillStyle = pen.edgeCol;
+      k.strokeStyle = pen.edgeCol;
+      k.lineWidth = q.edge;
+      k.stroke(r.skin);
+      k.fill(r.skin); // かじり跡のふちにも台紙を見せる
+      k.restore();
+      if (bit > 0) peek(k, bit);
+      pen.edge = 0;
+    }
+    if (bit > 0) {
+      inside(k, r, bit);
+      peek(k, bit);
+      k.clip(rest(bit, 0));
+    }
+    skin(k, tint, r, q.lod, q.small);
+  });
 }
 
 const CUT = 7; // かじり跡の断面の幅
@@ -385,7 +417,7 @@ function peek(c: C2, bit: number): void {
 const UME = 'M-19,2 C-21,-12 -11,-20 0,-19 C12,-21 21,-11 19.6,1 C20,13 11,20 0,19 C-11,20.4 -19,13 -19,2Z';
 
 /** 表面。ご飯・米粒・ほお・海苔の帯・水引 */
-function skin(c: C2, p: MusubiPose, r: Rice, lod: number, small: boolean): void {
+function skin(c: C2, tint: number, r: Rice, lod: number, small: boolean): void {
   c.lineWidth = 1.6;
   c.strokeStyle = '#d9c6bd';
   c.stroke(r.skin); // 明るい背景でも白い体の形が分かるように、ごく細い影の縁
@@ -397,16 +429,16 @@ function skin(c: C2, p: MusubiPose, r: Rice, lod: number, small: boolean): void 
   c.fill(r.top);
   c.save();
   c.clip(r.skin);
-  if (p.mood === 'angry') {
+  if (tint === 1) {
     // 頭に血がのぼる
     c.fillStyle = fade(PAL.umeL, 0.4);
     c.beginPath();
     c.moveTo(-70, -60);
     c.lineTo(70, -60);
     c.lineTo(70, -20);
-    c.quadraticCurveTo(0, -10 + sin(p.t * 9) * 1.2, -70, -20);
+    c.quadraticCurveTo(0, -10, -70, -20);
     c.fill();
-  } else if (p.mood === 'shock') {
+  } else if (tint === 2) {
     c.fillStyle = fade(PAL.indigoL, 0.3);
     c.beginPath();
     c.moveTo(-70, -60);
@@ -423,7 +455,7 @@ function skin(c: C2, p: MusubiPose, r: Rice, lod: number, small: boolean): void 
     c.fill();
   }
   // ほお紅
-  c.fillStyle = fade('#ff9f9a', p.mood === 'laugh' || p.mood === 'smug' ? 0.85 : 0.6);
+  c.fillStyle = fade('#ff9f9a', tint === 3 ? 0.85 : 0.6);
   oval(-32, 6.5, 7, 4.4);
   c.fill();
   oval(33, 6.5, 7, 4.4);
@@ -815,7 +847,7 @@ function crown(c: C2, t: number): void {
   c.save();
   c.translate(0, -6.4);
   c.scale(0.33, 0.33);
-  solid(UME, PAL.ume, PAL.umeD, PAL.umeL, 6, 4);
+  inlay(UME, PAL.ume, PAL.umeD, PAL.umeL, 6, 4);
   deco('M-10,-9 C-7,-14 -2,-15 1,-13 C-4,-12 -7,-9 -8,-5Z', fade(PAL.white, 0.85));
   c.restore();
   if (pen.edge === 0) {
@@ -1129,43 +1161,40 @@ const IKURA: [number, number][] = [[-22, -3], [-8, 2], [8, 2], [22, -3], [-28, -
 
 export function drawOnigiri(ctx: C2, x: number, y: number, r: number, filling: number, o: { ghost?: boolean; t?: number } = {}): void {
   const c = ctx;
-  const old = { ...pen };
   const n = ((Math.floor(filling) % FILL.length) + FILL.length) % FILL.length;
-  pen.c = c;
-  pen.lx = -0.55;
-  pen.ly = -0.83;
+  const m = c.getTransform();
   c.save();
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
   c.translate(x, y);
   if (o.t !== undefined) {
     // ふわふわ浮いて、左右に揺れる
     c.translate(0, sin(o.t * 2.6) * r * 0.09);
     c.rotate(sin(o.t * 1.9) * 0.07);
   }
-  c.scale(r / 50, r / 50);
-  if (o.ghost) {
-    // まだ持っていない印。点線の形と、うすい具
-    c.fillStyle = fade(PAL.paperL, 0.16);
-    c.fill(shape(RICE).p);
-    c.save();
-    c.globalAlpha *= 0.3;
-    FILL[n]();
-    c.restore();
-    c.setLineDash([9, 8]);
-    c.lineWidth = 3.4;
-    c.strokeStyle = fade(PAL.paperL, 0.7);
-    c.stroke(shape(RICE).p);
-    c.setLineDash([]);
-  } else {
-    pen.edge = clamp(110 / r, 6, 11);
-    pen.edgeCol = PAL.paperL;
-    onigiri(c, n);
-    pen.edge = 0;
-    onigiri(c, n);
-  }
+  const s = r / 50;
+  c.scale(s, s);
+  const edge = Math.round(clamp(110 / r, 6, 11));
+  // 傾けて貼るので、画面より少し細かく焼く
+  stamp(c, `具${n},${o.ghost ? 'g' : edge}`, -62, -78, 124, 132, Math.sqrt(m.a * m.a + m.b * m.b) * s * 1.3, (k) => {
+    pen.lx = -0.55;
+    pen.ly = -0.83;
+    if (o.ghost) {
+      // まだ持っていない印。点線の形と、うすい具
+      k.fillStyle = fade(PAL.paperL, 0.16);
+      k.fill(shape(RICE).p);
+      k.save();
+      k.globalAlpha = 0.3;
+      FILL[n]();
+      k.restore();
+      k.setLineDash([9, 8]);
+      k.lineWidth = 3.4;
+      k.strokeStyle = fade(PAL.paperL, 0.7);
+      k.stroke(shape(RICE).p);
+      return;
+    }
+    edging(edge, PAL.paperL, () => onigiri(k, n));
+    onigiri(k, n);
+  });
   c.restore();
-  Object.assign(pen, old);
 }
 function onigiri(c: C2, n: number): void {
   solid(RICE, PAL.rice, '#dccabf', PAL.white, 8, 2);

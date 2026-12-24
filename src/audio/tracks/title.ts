@@ -17,7 +17,7 @@ export const title: TrackDef = {
     koto2: { i: 'koto', v: 0.9, p: 0.2, r: 0.35 },
     zure: { i: 'shaku', v: 0.45, p: -0.4, r: 0.5 },
     koto: { i: 'koto', v: 0.42, p: -0.3, r: 0.35 },
-    sho: { i: 'sho', v: 0.17, r: 0.5 },
+    sho: { i: 'sho', v: 0.12, r: 0.5 },
     bass: { i: 'bass', v: 0.6 },
     oo: { i: 'oo', v: 0.62, r: 0.4 },
     shime: { i: 'shime', v: 0.28, p: -0.15, r: 0.15 },
@@ -42,7 +42,7 @@ export const title: TrackDef = {
     // 主題
     A: {
       bars: 8,
-      ch: 'C9 Gs | C9 F6 | C9 Gs | Am7 | C9 Gs | F6 C9 | C9 Gs | C9',
+      ch: 'C9 Gs | C9 F6 | C9:3 Gs:1 | Am7 | C9 Gs | F6 C9 | C9:3 Gs:1 | C9',
       p: {
         fue: `e5:4 g5:2 a5 d5:8 | e5:4 g5:2 a5 c6:4 a5 | g5:4 a5:2 g5 e5:4 d5 | c5:4 d5 e5:8
             | e5:4 g5:2 a5 d6:8 | c6:2 d6 c6 a5 g5:4 e5 | g5:4 a5:2 g5 e5:4 d5 | c5:12 r:4`,
@@ -58,7 +58,7 @@ export const title: TrackDef = {
     // 主題に、半拍おくれの声が重なる
     Z: {
       bars: 8,
-      ch: 'C9 Gs | C9 F6 | C9 Gs | Am7 | C9 Gs | F6 C9 | C9 Gs | C9',
+      ch: 'C9 Gs | C9 F6 | C9:3 Gs:1 | Am7 | C9 Gs | F6 C9 | C9:3 Gs:1 | C9',
       p: {
         fue: `e5:4 g5:2 a5 d5:8 | e5:4 g5:2 a5 c6:4 a5 | g5:4 a5:2 g5 e5:4 d5 | c5:4 d5 e5:8
             | e5:4 g5:2 a5 d6:8 | c6:2 d6 c6 a5 g5:4 e5 | g5:4 a5:2 g5 e5:4 d5 | c5:12 r:4`,

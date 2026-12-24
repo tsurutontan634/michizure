@@ -1,2 +1,11 @@
-// 章ごとの見た目のファイルを全部読み込む。足したらここに1行加える。
+// 章ごとの見た目のファイルを全部読み込む
+import './flip.ts';
 import './rope.ts';
+import './see.ts';
+import './size.ts';
+import './mag.ts';
+import './sky.ts';
+import './ni.ts';
+import './portal.ts';
+import './robo.ts';
+import './fin.ts';

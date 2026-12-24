@@ -286,10 +286,31 @@ export const pen = {
   /** 光の来る向き(描く座標で)。画面の左上 */
   lx: -0.55,
   ly: -0.83,
+  /** edging の最中。形をなぞらず、道に足すだけにする */
+  batch: false,
 };
 
-/** いまのパスを塗る(台紙のときは縁をなぞる) */
+/** 台紙の縁を描く。draw の中の形を1本の道にまとめて最後に1回だけなぞる(1つずつなぞるより軽い) */
+export function edging(w: number, col: string, draw: () => void): void {
+  const c = pen.c;
+  pen.edge = w;
+  pen.edgeCol = col;
+  pen.batch = true;
+  c.beginPath();
+  draw();
+  pen.batch = false;
+  c.lineWidth = w;
+  c.strokeStyle = col;
+  c.stroke();
+  pen.edge = 0;
+}
+/** 新しい形を始める。beginPath の代わりに使う(まとめている最中は道を消さない) */
+export function begin(): void {
+  if (!pen.batch) pen.c.beginPath();
+}
+/** いまの形を塗る(台紙のときは縁をなぞる) */
 export function paint(col: string): void {
+  if (pen.batch) return;
   const c = pen.c;
   if (pen.edge > 0) {
     c.lineWidth = pen.edge;
@@ -301,32 +322,66 @@ export function paint(col: string): void {
   }
 }
 export function oval(x: number, y: number, rx: number, ry: number, rot = 0): void {
-  pen.c.beginPath();
-  pen.c.ellipse(x, y, rx, ry, rot, 0, 6.283185307);
-}
-/** 手足。影の色の太い線の上に、光の側へ寄せた細い線を重ねる */
-export function limb(x0: number, y0: number, cx: number, cy: number, x1: number, y1: number, w: number, col: string, dark: string): void {
   const c = pen.c;
-  c.beginPath();
-  c.moveTo(x0, y0);
-  c.quadraticCurveTo(cx, cy, x1, y1);
-  if (pen.edge > 0) {
-    c.lineWidth = w + pen.edge;
-    c.strokeStyle = pen.edgeCol;
-    c.stroke();
-    return;
+  if (pen.batch) c.moveTo(x + rx * Math.cos(rot), y + rx * Math.sin(rot));
+  else c.beginPath();
+  c.ellipse(x, y, rx, ry, rot, 0, 6.283185307);
+  c.closePath();
+}
+/** 曲がった管の輪郭を道に足す。太い線でなぞるより、形にして塗る方が軽い */
+export function tube(x0: number, y0: number, cx: number, cy: number, x1: number, y1: number, r: number): void {
+  const c = pen.c;
+  let ax = cx - x0;
+  let ay = cy - y0;
+  let bx = x1 - cx;
+  let by = y1 - cy;
+  let al = Math.sqrt(ax * ax + ay * ay);
+  let bl = Math.sqrt(bx * bx + by * by);
+  if (al < 0.01) {
+    ax = bx;
+    ay = by;
+    al = bl;
   }
-  c.lineWidth = w;
-  c.strokeStyle = dark;
-  c.stroke();
+  if (bl < 0.01) {
+    bx = ax;
+    by = ay;
+    bl = al;
+  }
+  if (al < 0.01) {
+    ax = bx = al = bl = 1;
+    ay = by = 0;
+  }
+  ax /= al;
+  ay /= al;
+  bx /= bl;
+  by /= bl;
+  // 曲がり角は、2つの向きの真ん中へずらす
+  let mx = ax + bx;
+  let my = ay + by;
+  const ml = Math.sqrt(mx * mx + my * my) || 1;
+  mx /= ml;
+  my /= ml;
+  const q = r / Math.max(0.4, mx * ax + my * ay);
+  const a = Math.atan2(ay, ax);
+  const b = Math.atan2(by, bx);
+  c.moveTo(x0 + ay * r, y0 - ax * r);
+  c.quadraticCurveTo(cx + my * q, cy - mx * q, x1 + by * r, y1 - bx * r);
+  c.arc(x1, y1, r, b - 1.5708, b + 1.5708);
+  c.quadraticCurveTo(cx - my * q, cy + mx * q, x0 - ay * r, y0 + ax * r);
+  c.arc(x0, y0, r, a + 1.5708, a + 4.7124);
+  c.closePath();
+}
+/** 手足。影の色の管の上に、光の側へ寄せた細い管を重ねる */
+export function limb(x0: number, y0: number, cx: number, cy: number, x1: number, y1: number, w: number, col: string, dark: string): void {
+  begin();
+  tube(x0, y0, cx, cy, x1, y1, w / 2);
+  paint(dark);
+  if (pen.edge > 0) return;
   const x = pen.lx * w * 0.16;
   const y = pen.ly * w * 0.16;
-  c.beginPath();
-  c.moveTo(x0 + x, y0 + y);
-  c.quadraticCurveTo(cx + x, cy + y, x1 + x, y1 + y);
-  c.lineWidth = w * 0.7;
-  c.strokeStyle = col;
-  c.stroke();
+  pen.c.beginPath();
+  tube(x0 + x, y0 + y, cx + x, cy + y, x1 + x, y1 + y, w * 0.35);
+  paint(col);
 }
 
 interface Shape {
@@ -380,6 +435,10 @@ export function deco(d: string, col: string): void {
   pen.c.fillStyle = col;
   pen.c.fill(shape(d).p);
 }
+/** solid の、形の内側に収まる版。台紙の縁には関係しないので、そのときは何もしない */
+export function inlay(d: string, base: string, dark: string, light = '', k = 2.2, kl = 1): void {
+  if (pen.edge <= 0) solid(d, base, dark, light, k, kl);
+}
 /** 線。台紙にも縁をつけたいとき(串など、形の外へ出る線)は edged=true */
 export function line(d: string, col: string, w: number, edged = false): void {
   const c = pen.c;
@@ -392,4 +451,39 @@ export function line(d: string, col: string, w: number, edged = false): void {
     c.lineWidth = w;
   }
   c.stroke(shape(d).p);
+}
+
+// ---- 焼き印 ----
+const stamps = new Map<string, HTMLCanvasElement>();
+let stampArea = 0;
+/**
+ * 動かない絵を1回だけ焼き、あとは貼る。左上 (x0,y0)、大きさ w×h の範囲を、いまの変換のまま描く。
+ * density は1単位が画面の何画素か。約12%刻みに丸めるので、ゆっくり拡大しても毎フレーム焼き直さない。
+ * key には、絵を変える値を全部入れること。
+ */
+export function stamp(c: CanvasRenderingContext2D, key: string, x0: number, y0: number, w: number, h: number, density: number, draw: (k: CanvasRenderingContext2D) => void): void {
+  const q = Math.ceil(Math.log2(Math.max(0.2, density)) * 6 - 0.01);
+  const id = key + '@' + q;
+  let cv = stamps.get(id);
+  if (cv) stamps.delete(id); // 使ったものを後ろへ回し、古いものから捨てる
+  else {
+    cv = bake(w, h, 2 ** (q / 6), (k) => {
+      const old = { ...pen };
+      pen.c = k;
+      pen.edge = 0;
+      pen.batch = false;
+      k.lineCap = k.lineJoin = 'round';
+      k.translate(-x0, -y0);
+      draw(k);
+      Object.assign(pen, old);
+    });
+    stampArea += cv.width * cv.height;
+    for (const [a, v] of stamps) {
+      if (stampArea < 16e6) break;
+      stampArea -= v.width * v.height;
+      stamps.delete(a);
+    }
+  }
+  stamps.set(id, cv);
+  c.drawImage(cv, x0, y0, w, h);
 }

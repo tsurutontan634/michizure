@@ -1,3 +1,11 @@
-// 縁の力のファイルを全部読み込む。章ごとに足したらここに1行加える。
+// 縁の力のファイルを全部読み込む
 import './flip.ts';
 import './rope.ts';
+import './see.ts';
+import './size.ts';
+import './mag.ts';
+import './sky.ts';
+import './ni.ts';
+import './portal.ts';
+import './robo.ts';
+import './fin.ts';

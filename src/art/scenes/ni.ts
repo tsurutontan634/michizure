@@ -1,103 +1,207 @@
-// 7章 荷: 夜祭りの町。川端に屋台が並び、瓦屋根の向こうに花火が上がる。
+// 7章 荷: 夜祭りの町。川端に屋台が並び、瓦屋根の向こうを山車が通り、お城の空に花火が上がる。
 // 灯りは橙1色にそろえ、まわりの藍へくすませる(主役の朱と青緑より明るくも鮮やかにもしない)。
-import type { Scene } from './types.ts';
-import { TAU, card, chochin, clamp, eaves, fade, fiber, gable, halo, hash, haze, kumo, lerp, mix, path, pattern, poly, pxOf, smooth, stamp, under, wave, wrapX } from './cutkit.ts';
-import type { C2, Chochin, Roof, Theme } from './cutkit.ts';
+import { fade, hash, mix } from '../ink.ts';
+import type { Theme } from '../theme.ts';
+import { TAU, clamp, halo, lerp, loopX, stamp, swell } from './kit.ts';
+import { card, chochin, eaves, gable, haze, kiku, kumo, path, ramp, rope, sagAt, shape, yatai } from './matsuri.ts';
+import type { C2, Chochin, Roof, Shop, Yatai } from './matsuri.ts';
+import type { Scene, SceneLayer } from './types.ts';
 
-const FAR_W = 1360;
-const TOWN_W = 1580;
-const FAIR_W = 1840;
+const INK = '#0b0d28'; // この舞台のいちばん暗い色
+const GLOW = '#8a6078'; // 祭りの灯りが空に映った色
 
-/** 灯りの色。奥ほど夜の色に溶かす */
+/** 提灯の色。k が大きいほど夜に沈む */
 const lamp = (th: Theme, deep: string, k: number): Chochin => ({
   body: mix(th.accent, deep, 0.3 + k),
-  core: mix(th.light, deep, 0.16 + k),
-  rib: mix(th.accent, deep, 0.62 + k * 0.5),
-  cap: mix(deep, '#000000', 0.25),
+  core: mix(th.light, deep, 0.18 + k),
+  rib: mix(th.accent, deep, 0.6 + k * 0.5),
+  cap: mix(deep, INK, 0.6),
 });
 
-// ---- 花火 ----
+// ======== 空 ========
 const FW = [
-  ['#e9bd7c', '#d98f6a'],
-  ['#d995a2', '#e9c48c'],
-  ['#8fbcc4', '#d8b98a'],
+  ['#e2b67c', '#cf8f70'],
+  ['#cf93a2', '#e2c08e'],
+  ['#8db4c2', '#d2b78e'],
 ] as const;
-/** 切り紙の菊。花びらを輪に並べる */
-function kiku(c: C2, n: number, r0: number, r1: number, w: number, col: string, tip: string, turn = 0): void {
-  for (let i = 0; i < n; i++) {
-    c.save();
-    c.rotate((i / n) * TAU + turn);
-    c.fillStyle = col;
-    c.beginPath();
-    c.moveTo(r0, 0);
-    c.quadraticCurveTo(lerp(r0, r1, 0.55), -w * 0.5, r1 - w, -w);
-    c.arc(r1 - w, 0, w, -TAU / 4, TAU / 4);
-    c.quadraticCurveTo(lerp(r0, r1, 0.55), w * 0.5, r0, 0);
-    c.fill();
-    c.fillStyle = tip;
-    c.beginPath();
-    c.arc(r1 - w, 0, w * 0.55, 0, TAU);
-    c.fill();
-    c.restore();
-  }
-}
-function fireworks(c: C2, time: number, seed: number, w: number): void {
-  const px = pxOf(c);
+/** 遠い花火。3つの筒が、ずれた間で上がる */
+function hanabi(c: C2, time: number, seed: number, w: number): void {
   for (let i = 0; i < 3; i++) {
     const P = 7.4 + i * 1.9;
     const u = (time + 3.1 + i * 3.7 + seed * 2.3) / P;
     const k = Math.floor(u);
     const t = (u - k) * P;
-    if (t > 4.4) continue;
-    const q = hash(k * 7 + i, seed + 5);
+    if (t > 4.3) continue;
     const x = ((i + 0.18 + hash(k, i + seed * 11) * 0.64) / 3) * w;
-    const y = 74 + hash(k + 3, i + 9) * 92;
-    const R = 44 + q * 34;
+    const y = 78 + hash(k + 3, i + 9) * 74;
+    const R = 50 + hash(k * 7 + i, seed + 5) * 36;
     const set = FW[Math.floor(hash(k, i + 21) * 3) % 3];
     if (t < 0.95) {
-      // 昇る火
       const s = 1 - (1 - t / 0.95) ** 2;
-      const yy = lerp(330, y, s);
+      const Y = lerp(330, y, s);
       c.globalAlpha = 0.5 * (1 - t);
       c.fillStyle = set[0];
       c.beginPath();
-      c.moveTo(x - 1.2, yy);
-      c.lineTo(x + 1.2, yy);
-      c.lineTo(x + Math.sin(yy * 0.08) * 1.6, yy + 26 * (1 - s) + 5);
+      c.moveTo(x - 1.2, Y);
+      c.lineTo(x + 1.2, Y);
+      c.lineTo(x + Math.sin(Y * 0.08) * 1.6, Y + 26 * (1 - s) + 5);
       c.fill();
       continue;
     }
     const b = t - 0.95;
-    const g = 1 - (1 - clamp(b / 0.55)) ** 3 + b * 0.035;
-    const a = 0.72 * (1 - smooth(1.5, 3.4, b));
+    const g = 1 - (1 - clamp(b / 0.55, 0, 1)) ** 3 + b * 0.035;
+    const a = 0.7 * (1 - ramp(1.4, 3.3, b));
     if (a <= 0.01) continue;
-    const id = set[0];
-    const outer = stamp('ni-fo' + id, 200, 200, px, (s) => {
-      s.translate(100, 100);
-      kiku(s, 24, 52, 97, 3.4, set[0], mix(set[0], '#ffffff', 0.45));
-    });
-    const mid = stamp('ni-fm' + id, 200, 200, px, (s) => {
-      s.translate(100, 100);
-      kiku(s, 18, 30, 72, 3, mix(set[0], set[1], 0.6), mix(set[1], '#ffffff', 0.3), 0.13);
-    });
-    const inner = stamp('ni-fi' + id, 200, 200, px, (s) => {
-      s.translate(100, 100);
-      kiku(s, 12, 8, 42, 2.6, set[1], mix(set[1], '#ffffff', 0.4));
-    });
-    const put = (cv: HTMLCanvasElement, z: number, al: number, dy: number): void => {
+    const ring = (n: string, z: number, al: number, fall: number, draw: (s: C2) => void): void => {
       if (al <= 0.01) return;
+      const cv = stamp(`ni-${n}${set[0]}`, 200, 200, (s) => {
+        s.translate(100, 100);
+        draw(s);
+      });
+      const r = R * z;
       c.globalAlpha = al;
-      c.drawImage(cv, x - R * z, y - R * z + dy, R * z * 2, R * z * 2);
+      c.drawImage(cv, x - r, y - r + b * b * fall, r * 2, r * 2);
     };
-    put(outer, g, a, b * b * 1.1);
-    put(mid, g * (0.9 + b * 0.02), a * (1 - smooth(1.1, 2.7, b)), b * b * 0.9);
-    put(inner, g * 0.96, a * (1 - smooth(0.7, 2.1, b)), b * b * 0.7);
+    ring('o', g, a, 1.1, (s) => kiku(s, 32, 46, 95, 3.4, set[0], mix(set[0], '#ffffff', 0.35)));
+    ring('m', g * (0.9 + b * 0.02), a * (1 - ramp(1.1, 2.7, b)), 0.9, (s) => kiku(s, 22, 26, 70, 3.2, mix(set[0], set[1], 0.75), mix(set[1], '#ffffff', 0.2), 0.14));
+    ring('i', g * 0.96, a * (1 - ramp(0.7, 2.1, b)), 0.7, (s) => kiku(s, 14, 7, 42, 3, set[1], mix(set[1], '#ffffff', 0.35)));
   }
   c.globalAlpha = 1;
 }
+const sky: SceneLayer = {
+  depth: 0.02,
+  w: 1280,
+  h: 440,
+  bottom: 440,
+  draw(c, w, h, th) {
+    // 地平に近い紙ほど、祭りの灯りを映して明るい
+    const [s0, s1, s2] = th.sky;
+    const cols = [mix(s2, GLOW, 0.35), mix(s1, s2, 0.62), mix(s1, s2, 0.22), mix(s0, s1, 0.62), mix(s0, s1, 0.2)];
+    c.fillStyle = cols[0];
+    c.fillRect(0, 0, w, h);
+    [300, 236, 166, 88].forEach((y, i) => {
+      const f = swell(i + 41, [1, 2, 5]);
+      const p = path((q) => {
+        q.moveTo(-20, -20);
+        for (let x = -20; x <= w + 20; x += 8) q.lineTo(x, y + f(x / w) * 15);
+        q.lineTo(w + 20, -20);
+        q.closePath();
+      });
+      card(c, p, cols[i + 1], { drop: fade(INK, 0.1), dk: 6 });
+    });
+    for (let i = 0; i < 80; i++) {
+      const x = hash(i, 1) * w;
+      const y = hash(i, 2) ** 1.3 * 250;
+      const r = 0.5 + hash(i, 3) ** 2 * 1.3;
+      c.fillStyle = fade('#cfc6de', 0.3 + hash(i, 4) * 0.4);
+      c.fill(shape(x, y - r * 1.9, x + r * 0.7, y, x, y + r * 1.9, x - r * 0.7, y));
+    }
+    // 花火の煙。源氏雲の形で、たなびく
+    const smoke = (y: number, hh: number, rows: [number, number][], col: string): void =>
+      card(c, path((p) => kumo(p, y, hh, hh * 0.42, rows, 30)), col, { hi: fade('#b8a8c8', 0.22), hk: 1.1, pat: ['seigaiha', fade('#b8a8c8', 0.05), 0.8] });
+    smoke(206, 10, [[176, 330], [96, 420], [212, 380], [260, 330]], mix(s1, s2, 0.5));
+    smoke(150, 8, [[860, 1010], [790, 962]], mix(s1, s2, 0.12));
+    smoke(236, 9, [[700, 822], [640, 900]], mix(s2, GLOW, 0.12));
+  },
+  live: (c, time, _th, n) => hanabi(c, time, n, 1280),
+};
 
-// ---- 家 ----
-interface Town {
+// ======== 遠景: 山の社と天守、低い家並み ========
+const far: SceneLayer = {
+  depth: 0.09,
+  w: 1360,
+  h: 330,
+  bottom: 480,
+  draw(c, w, h, th) {
+    const F = mix(th.far, th.sky[2], 0.32);
+    const edge = '#a694bd';
+    const roof: Roof = { base: mix(th.far, th.mid, 0.3), hi: mix(th.far, edge, 0.4), lo: mix(th.far, th.mid, 0.8), rib: mix(th.far, th.mid, 0.72) };
+    const wall = mix(th.far, '#8f88b6', 0.34);
+    const line = (seed: number, y: number, amp: number, waves: number[]): Path2D => {
+      const f = swell(seed, waves);
+      return path((p) => {
+        p.moveTo(-20, h + 9);
+        for (let x = -20; x <= w + 20; x += 6) p.lineTo(x, y + f(x / w) * amp);
+        p.lineTo(w + 20, h + 9);
+        p.closePath();
+      });
+    };
+    card(c, line(12, 108, 27, [1, 2, 4]), F, { hi: mix(F, edge, 0.36), hk: 1.6, drop: fade(INK, 0.1) });
+    // 山の社へのぼる灯り。つづら折り
+    c.fillStyle = mix(th.light, F, 0.36);
+    let X = 612;
+    let Y = 212;
+    for (let i = 0; i < 44; i++) {
+      const s = Math.floor(i / 11) % 2 ? -1 : 1;
+      X += s * (7.4 - Math.floor(i / 11) * 1.1);
+      Y -= 2.7;
+      c.beginPath();
+      c.arc(X, Y, 1.5 - i * 0.012, 0, TAU);
+      c.fill();
+    }
+    c.fillStyle = mix(th.accent, F, 0.5);
+    c.fillRect(X - 8, Y - 13, 16, 2.2);
+    c.fillRect(X - 6.4, Y - 9.4, 12.8, 1.5);
+    c.fillRect(X - 5.4, Y - 12, 1.8, 12);
+    c.fillRect(X + 3.6, Y - 12, 1.8, 12);
+    const near = mix(F, th.far, 0.75);
+    card(c, line(33, 160, 18, [1, 3, 5]), near, { hi: mix(near, edge, 0.3), hk: 1.5, drop: fade(INK, 0.12) });
+    // 天守。石垣から三重に積む
+    const x = 1002;
+    const y = 146;
+    card(
+      c,
+      path((p) => {
+        p.moveTo(x - 76, y + 70);
+        p.quadraticCurveTo(x - 52, y + 28, x - 46, y);
+        p.lineTo(x + 46, y);
+        p.quadraticCurveTo(x + 52, y + 28, x + 76, y + 70);
+        p.closePath();
+      }),
+      mix(th.far, th.mid, 0.2),
+      { hi: mix(th.far, edge, 0.34), hk: 1.4, lo: roof.lo, lk: 7 },
+    );
+    const tier = (yy: number, ww: number, hh: number): void => {
+      c.fillStyle = wall;
+      c.fillRect(x - ww / 2, yy - hh, ww, hh);
+      c.fillStyle = roof.lo;
+      c.fillRect(x + ww / 2 - 7, yy - hh, 7, hh);
+      c.fillStyle = mix(th.light, wall, 0.34);
+      for (let i = 0; i < 4; i++) c.fillRect(x - ww * 0.36 + i * ww * 0.2, yy - hh * 0.62, 3.6, 5.6);
+    };
+    tier(y + 1, 80, 24);
+    eaves(c, x - 53, y - 18, 106, 17, 16, roof, 4.6, 3.4);
+    gable(c, x, y - 21, 44, 15, roof, wall);
+    tier(y - 33, 58, 20);
+    eaves(c, x - 41, y - 48, 82, 15, 14, roof, 4.6, 3.4);
+    tier(y - 61, 38, 18);
+    eaves(c, x - 30, y - 74, 60, 21, 13, roof, 4.6, 4);
+    // 低い家並み。形と高さをばらす
+    const low = mix(th.far, th.mid, 0.52);
+    let u = -20;
+    for (let i = 0; u < w - 24; i++) {
+      const ww = 36 + hash(i, 1) * 50;
+      const yy = 208 + hash(i, 2) * 24 - Math.max(0, Math.cos(((u - 560) / w) * TAU)) * 12;
+      const hh = 15 + hash(i, 3) * 11;
+      loopX(c, w, u + ww / 2, ww, () => {
+        const a = -ww / 2;
+        c.fillStyle = low;
+        c.fillRect(a + 3, yy - 2, ww - 6, h);
+        c.fillStyle = mix(th.light, th.far, 0.46);
+        for (let j = 0; j < 3; j++) if (hash(i, j + 11) > 0.4) c.fillRect(a + 9 + (j * (ww - 18)) / 3, yy + 5, 4.6, 5.8);
+        if (hash(i, 5) > 0.6) gable(c, 0, yy, ww + 2, ww * 0.3, roof, low);
+        else eaves(c, a, yy, ww, hh, 5 + hash(i, 6) * 7, roof, 4.6, 1.8);
+      });
+      u += ww - 4;
+    }
+    haze(c, w, h, 90, 300, GLOW, 0, 0.34);
+    c.fillStyle = mix(low, GLOW, 0.34);
+    c.fillRect(0, h - 30, w, 30);
+  },
+};
+
+// ======== 中景: 川向こうの町 ========
+interface Machi {
   wall: string;
   wallL: string;
   wallD: string;
@@ -107,457 +211,491 @@ interface Town {
   bar: string;
 }
 /** 灯りのもれる格子窓 */
-function lattice(c: C2, x: number, y: number, w: number, h: number, t: Town, step: number, cross = 0): void {
+function lattice(c: C2, x: number, y: number, w: number, h: number, t: Machi, on: boolean, step: number, cross = 0): void {
   c.fillStyle = t.bar;
-  c.fillRect(x - 1.6, y - 1.6, w + 3.2, h + 3.2);
-  c.fillStyle = t.lit;
+  c.fillRect(x - 1.8, y - 1.8, w + 3.6, h + 3.6);
+  c.fillStyle = on ? t.lit : t.wallD;
   c.fillRect(x, y, w, h);
-  c.fillStyle = t.litL;
-  c.fillRect(x, y + h * 0.42, w, h * 0.58);
+  if (on) {
+    c.fillStyle = t.litL;
+    c.fill(shape(x, y, x + w * 0.7, y, x + w * 0.3, y + h, x, y + h));
+  }
   c.fillStyle = t.bar;
-  for (let i = 1; i < w / step; i++) c.fillRect(x + i * step - 0.6, y, 1.2, h);
-  for (let j = 1; j <= cross; j++) c.fillRect(x, y + (h * j) / (cross + 1) - 0.5, w, 1);
+  const n = Math.max(2, Math.round(w / step));
+  for (let i = 1; i < n; i++) c.fillRect(x + (i * w) / n - 0.65, y, 1.3, h);
+  for (let j = 1; j <= cross; j++) c.fillRect(x, y + (h * j) / (cross + 1) - 0.55, w, 1.1);
 }
-/** 町家。x は左、base は足もと、w 幅、h 高さ(棟まで)。kind で表情を変える */
-function machiya(c: C2, x: number, base: number, w: number, h: number, kind: number, t: Town, seed: number): void {
-  const lit = (i: number): boolean => hash(seed, i) > 0.3;
-  const dark: Town = { ...t, lit: t.wallD, litL: t.wallD };
-  const rh = Math.min(46, h * 0.26);
-  const top = base - h + rh; // 2階の軒
-  const mid = base - h * 0.42; // 1階の軒
-  c.fillStyle = t.wall;
-  c.fillRect(x + 5, top - 4, w - 10, base - top + 4);
-  c.fillStyle = t.wallL;
-  c.fillRect(x + 5, top, 3, base - top);
+/** 町家。0=平屋根 1=妻屋根 2=なまこ壁の蔵 3=ひさしに紅白の幕。原点は足もとの左、h は棟までの高さ */
+function machiya(c: C2, base: number, w: number, h: number, kind: number, t: Machi, seed: number): void {
+  const on = (i: number): boolean => hash(seed, i) > 0.26;
+  const kura = kind === 2;
+  const fore = kind === 1 || kura;
+  const rh = fore ? w * 0.3 : Math.min(40, h * 0.21);
+  const top = base - h + rh;
+  const wall = kura ? mix(t.wall, '#a9a8cc', 0.2) : t.wall;
+  const mid = base - h * 0.44;
+  c.fillStyle = wall;
+  c.fillRect(4, top - 4, w - 8, base - top + 4);
+  c.fillStyle = kura ? mix(wall, '#c4c0e0', 0.2) : t.wallL;
+  c.fillRect(4, top, 3, base - top);
   c.fillStyle = t.wallD;
-  c.fillRect(x + w - 13, top, 8, base - top);
-  c.fillRect(x + 5, top, w - 10, 7);
-  // 2階の虫籠窓
-  if (kind === 2) {
-    // 蔵。腰に海鼠壁、上に小窓1つ
-    c.fillStyle = mix(t.wall, '#aab0d0', 0.2);
-    c.fillRect(x + 5, top, w - 10, mid - top + 30);
-    c.fillStyle = t.wallD;
-    c.fillRect(x + 5, top, w - 10, 7);
+  c.fillRect(w - 13, top, 9, base - top);
+  c.fillRect(4, top - 2, w - 8, 9);
+  if (kura) {
+    const y = mid - 6;
     c.save();
     c.beginPath();
-    c.rect(x + 5, mid + 6, w - 10, base - mid);
+    c.rect(4, y, w - 8, base - y);
     c.clip();
     c.fillStyle = t.wallD;
-    c.fillRect(x, mid + 6, w, base);
-    c.strokeStyle = mix(t.wall, '#aab0d0', 0.24);
-    c.lineWidth = 2;
+    c.fillRect(0, y, w, base - y);
+    c.strokeStyle = mix(wall, '#c4c0e0', 0.12);
+    c.lineWidth = 2.2;
     c.beginPath();
-    for (let i = -20; i < w / 14 + 20; i++) {
-      c.moveTo(x + i * 14, mid);
-      c.lineTo(x + i * 14 + 200, mid + 200);
-      c.moveTo(x + i * 14, mid);
-      c.lineTo(x + i * 14 - 200, mid + 200);
+    for (let i = -14; i < w / 15 + 14; i++) {
+      c.moveTo(i * 15, y);
+      c.lineTo(i * 15 + 180, y + 180);
+      c.moveTo(i * 15, y);
+      c.lineTo(i * 15 - 180, y + 180);
     }
     c.stroke();
     c.restore();
-    lattice(c, x + w / 2 - 9, top + 18, 18, 20, lit(1) ? t : dark, 4.5, 1);
-    gable(c, x + w / 2, top + 2, w + 12, rh + 12, t.roof, mix(t.wall, '#aab0d0', 0.2));
-    c.fillStyle = t.wallD;
-    c.beginPath();
-    c.arc(x + w / 2, top - rh * 0.2, 5.4, 0, TAU);
-    c.fill();
+    c.fillStyle = wall;
+    c.fillRect(4, y - 3, w - 8, 3);
+    lattice(c, w / 2 - 10, top + 20, 20, 24, t, on(1), 5, 1);
+    gable(c, w / 2, top + 1, w + 14, rh, t.roof, wall);
     return;
   }
-  const n = Math.max(2, Math.round(w / 44));
-  for (let i = 0; i < n; i++) {
-    const ww = (w - 26) / n;
-    lattice(c, x + 13 + i * ww + 3, top + 13, ww - 6, Math.max(8, mid - top - 34), lit(i + 2) ? t : dark, 4.6);
+  const n = Math.max(2, Math.round(w / 46));
+  const ww = (w - 24) / n;
+  for (let i = 0; i < n; i++) lattice(c, 12 + i * ww + 3.4, top + 16, ww - 6.8, Math.max(10, mid - top - 40), t, on(i + 2), 5);
+  const nn = Math.max(2, Math.round(w / 40));
+  const vv = (w - 18) / nn;
+  for (let i = 0; i < nn; i++) lattice(c, 9 + i * vv + 3, mid + 14, vv - 6, base - mid, t, on(i + 20), 7, 3);
+  eaves(c, -6, mid + 6, w + 12, 20, 6, t.roof, 5.8, 2.4);
+  if (kind === 3) {
+    // 祭りの幕
+    const k = Math.round(w / 9);
+    for (let i = 0; i < k; i++) {
+      const a = (i * w) / k;
+      c.fillStyle = i % 2 ? mix('#cfc3cc', t.wallD, 0.5) : mix('#a04a56', t.wallD, 0.55);
+      c.fillRect(a, mid + 6, w / k + 0.3, 10 + Math.sin((i / k) * Math.PI * 4) * 1.6);
+    }
   }
-  // 1階のひさしと、その下の格子
-  const nn = Math.max(2, Math.round(w / 38));
-  for (let i = 0; i < nn; i++) {
-    const ww = (w - 20) / nn;
-    lattice(c, x + 10 + i * ww + 2.5, mid + 9, ww - 5, base - mid, lit(i + 20) ? t : dark, 6.4, 3);
-  }
-  eaves(c, x - 5, mid + 4, w + 10, 17, 5, t.roof, 5.6, 2);
-  if (kind === 1) gable(c, x + w / 2, top + 3, w + 14, rh + 14, t.roof, t.wall);
-  else eaves(c, x - 6, top + 4, w + 12, rh, 12, t.roof, 5.6, 3);
+  if (fore) gable(c, w / 2, top + 1, w + 16, rh, t.roof, t.wall);
+  else eaves(c, -7, top + 3, w + 14, rh, 14, t.roof, 5.8, 3.4);
 }
 
-// ---- 屋台 ----
-/** 屋台1軒。x は中央、y は足もと、w は幅 */
-function stall(c: C2, x: number, y: number, w: number, kind: number, th: Theme, flip = false): void {
-  const N = th.near;
-  const dark = mix(N, '#05061a', 0.35);
-  const post = mix(N, '#8a6a5a', 0.3);
-  const a = mix(['#8c4a50', '#4c5590', '#7a5a86', '#8f6a4a'][kind % 4], N, 0.42);
-  const b = mix('#cfc4c0', N, 0.5);
-  const lit = mix('#c98a58', N, 0.52);
-  const litL = mix('#e8b070', N, 0.44);
-  const h = 122;
-  const L = x - w / 2;
-  const R = x + w / 2;
-  // 奥の幕と灯り
-  c.fillStyle = lit;
-  c.fillRect(L + 6, y - h + 26, w - 12, h - 26);
-  c.fillStyle = litL;
-  c.beginPath();
-  c.moveTo(L + 18, y - h + 26);
-  c.lineTo(R - 18, y - h + 26);
-  c.lineTo(R - 34, y - 38);
-  c.lineTo(L + 34, y - 38);
-  c.fill();
-  // 品物の影絵
-  c.fillStyle = mix(lit, dark, 0.62);
-  const n = Math.floor((w - 40) / 17);
-  for (let i = 0; i < n; i++) {
-    const gx = L + 20 + ((w - 40) * (i + 0.5)) / n;
-    const gy = y - 40;
-    c.beginPath();
-    if (kind % 4 === 0) {
-      // りんご飴
-      c.arc(gx, gy - 13 - (i & 1) * 5, 5.4, 0, TAU);
-      c.rect(gx - 0.8, gy - 12, 1.6, 12);
-    } else if (kind % 4 === 1) {
-      // お面
-      c.ellipse(gx, y - 70 + (i & 1) * 15, 6, 7, 0, 0, TAU);
-      c.moveTo(gx - 6, y - 76 + (i & 1) * 15);
-      c.lineTo(gx - 5, y - 82 + (i & 1) * 15);
-      c.lineTo(gx - 1, y - 76 + (i & 1) * 15);
-      c.moveTo(gx + 6, y - 76 + (i & 1) * 15);
-      c.lineTo(gx + 5, y - 82 + (i & 1) * 15);
-      c.lineTo(gx + 1, y - 76 + (i & 1) * 15);
-    } else if (kind % 4 === 2) {
-      // 風車
-      for (let j = 0; j < 4; j++) {
-        const t = (j / 4) * TAU + i;
-        const gz = gy - 17 - (i % 3) * 8;
-        c.moveTo(gx, gz);
-        c.lineTo(gx + Math.cos(t) * 8, gz + Math.sin(t) * 8);
-        c.lineTo(gx + Math.cos(t + 0.8) * 5.6, gz + Math.sin(t + 0.8) * 5.6);
-      }
-      c.rect(gx - 0.6, gy - 17, 1.2, 17);
-    } else {
-      // 湯気の立つ鍋
-      c.rect(gx - 7, gy - 9, 14, 9);
-      c.rect(gx - 9, gy - 10, 18, 2.4);
-    }
-    c.fill();
-  }
-  if (kind % 4 !== 1) {
-    // 店の人
-    const mx = flip ? L + w * 0.3 : L + w * 0.68;
-    c.beginPath();
-    c.arc(mx, y - 71, 9, 0, TAU);
-    c.moveTo(mx - 17, y - 38);
-    c.quadraticCurveTo(mx - 16, y - 62, mx, y - 62);
-    c.quadraticCurveTo(mx + 16, y - 62, mx + 17, y - 38);
-    c.fill();
-    c.fillRect(mx - 9.6, y - 77, 19.2, 3.4);
-  }
-  // 台
-  card(c, poly(L - 2, y - 40, R + 2, y - 40, R + 2, y, L - 2, y), mix(a, dark, 0.35), { hi: mix(b, a, 0.55), hk: 2.2, lo: dark, lk: 3 });
-  c.save();
-  c.beginPath();
-  c.rect(L + 2, y - 33, w - 6, 26);
-  c.clip();
-  c.fillStyle = pattern(c, kind % 2 ? 'seigaiha' : 'ichimatsu', fade(b, 0.3), 0.9);
-  c.fillRect(L, y - 33, w, 26);
-  c.restore();
-  // 柱
-  for (const p of [L + 2, R - 8]) {
-    c.fillStyle = dark;
-    c.fillRect(p, y - h + 10, 7, h - 48);
-    c.fillStyle = post;
-    c.fillRect(p, y - h + 10, 2.6, h - 48);
-  }
-  // 幕屋根。縞の布が前へ垂れる
-  const top = y - h - 16;
-  const eave = y - h + 26;
-  c.fillStyle = fade(dark, 0.55);
-  c.fillRect(L - 4, eave - 2, w + 8, 12);
-  const k = Math.max(5, Math.round(w / 19));
-  for (let i = 0; i < k; i++) {
-    const t0 = i / k;
-    const t1 = (i + 1) / k;
-    const x0 = lerp(L + 8, R - 8, t0);
-    const x1 = lerp(L + 8, R - 8, t1);
-    const u0 = lerp(L - 12, R + 12, t0);
-    const u1 = lerp(L - 12, R + 12, t1);
-    const base = i % 2 ? b : a;
-    const p = path((q) => {
-      q.moveTo(x0, top);
-      q.lineTo(x1, top);
-      q.lineTo(u1, eave - 9);
-      q.lineTo(u1, eave);
-      q.quadraticCurveTo((u0 + u1) / 2, eave + 10, u0, eave);
-      q.lineTo(u0, eave - 9);
-      q.closePath();
+const TOWN_W = 1660;
+const STREET = 262; // 中景の絵の中での、道の高さ
+/** 竿燈。稲穂の形に提灯をつるした竿 */
+function kanto(c: C2, th: Theme, x: number, z: number, ang: number): void {
+  const rows = [2, 4, 6, 6, 6, 6, 4, 2];
+  const cv = stamp('ni-kanto', 150, 236, (s) => {
+    const o = lamp(th, th.mid, 0.24);
+    s.translate(75, 6);
+    s.strokeStyle = mix(th.mid, INK, 0.4);
+    s.lineWidth = 2;
+    s.beginPath();
+    s.moveTo(0, -4);
+    s.lineTo(0, 230);
+    s.stroke();
+    s.lineWidth = 1.2;
+    rows.forEach((n, i) => {
+      const y = 10 + i * 24;
+      const hw = (n / 2) * 21;
+      s.beginPath();
+      s.moveTo(-hw, y);
+      s.lineTo(hw, y);
+      s.stroke();
+      for (let j = 0; j < n; j++) chochin(s, (j - (n - 1) / 2) * 21, y, 6.6, o, 1.24);
     });
-    c.fillStyle = base;
-    c.fill(p);
-    // 左上から光が当たり、右へ暗くなる
-    c.fillStyle = fade(dark, 0.08 + t0 * 0.3);
-    c.fill(p);
-    c.fillStyle = fade(dark, 0.32);
-    c.beginPath();
-    c.moveTo(u0, eave - 9);
-    c.lineTo(u1, eave - 9);
-    c.lineTo(u1, eave);
-    c.quadraticCurveTo((u0 + u1) / 2, eave + 10, u0, eave);
-    c.fill();
-  }
-  c.fillStyle = mix(b, a, 0.3);
-  c.fillRect(L + 7, top - 2.4, w - 14, 3);
-  c.fillStyle = mix(b, a, 0.15);
-  for (let i = 0; i < k; i++) c.fillRect(lerp(L - 12, R + 12, i / k), eave - 10, (w + 24) / k - 0.6, 1.4);
+    s.fillStyle = mix(th.light, th.mid, 0.4);
+    s.fill(shape(0, -6, 4, 0, 0, 6, -4, 0));
+  });
+  c.save();
+  c.translate(x, STREET + 20);
+  c.rotate(ang);
+  c.drawImage(cv, -75 * z, -330 * z, 150 * z, 236 * z);
+  c.fillStyle = mix(th.mid, INK, 0.4);
+  c.fillRect(-1, -104 * z, 2, 104 * z);
+  c.restore();
 }
-
-const far: Scene['layers'][number] = {
-  depth: 0.09,
-  w: FAR_W,
-  h: 250,
-  bottom: 474,
-  draw(c, w, h, th) {
-    const hill = mix(th.sky[2], th.far, 0.62);
-    const hillD = mix(hill, th.far, 0.7);
-    const r1 = wave(w, [[2, 20, 0.1], [3, 11, 0.62], [7, 4, 0.3]]);
-    const r2 = wave(w, [[1, 14, 0.55], [4, 10, 0.2], [9, 3, 0.7]]);
-    card(c, under(w, h, (x) => 92 + r1(x)), hill, { hi: mix(hill, '#a99ac0', 0.34), hk: 1.6 });
-    // 山の社へ続く灯りの参道
-    const lampC = mix(th.light, hill, 0.42);
-    let px = 668;
-    let py = 232;
-    for (let i = 0; i < 34; i++) {
-      const s = Math.floor(i / 8) % 2 ? -1 : 1;
-      px += s * 8.2;
-      py -= 3.1;
-      c.fillStyle = lampC;
-      c.beginPath();
-      c.arc(px, py, i % 2 ? 1.1 : 1.5, 0, TAU);
-      c.fill();
+/** 山車。屋根の上に御幣、二段に提灯 */
+function dashi(c: C2, th: Theme, x: number, t: number): void {
+  const cv = stamp('ni-dashi', 190, 250, (s) => {
+    const M = th.mid;
+    const body = mix('#7c4450', M, 0.5);
+    const dk = mix(M, INK, 0.45);
+    const gold = mix('#d8a657', M, 0.4);
+    const roof: Roof = { base: mix(M, th.near, 0.4), hi: mix('#d8a657', M, 0.45), lo: mix(th.near, INK, 0.4), rib: th.near };
+    const o = lamp(th, M, 0.16);
+    s.translate(95, 246);
+    // 車輪と台
+    for (const q of [-42, 42]) {
+      s.fillStyle = dk;
+      s.beginPath();
+      s.arc(q, -18, 18, 0, TAU);
+      s.fill();
+      s.strokeStyle = mix(M, '#a08a9a', 0.35);
+      s.lineWidth = 2.4;
+      s.beginPath();
+      s.arc(q, -18, 13, 0, TAU);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI;
+        s.moveTo(q - Math.cos(a) * 13, -18 - Math.sin(a) * 13);
+        s.lineTo(q + Math.cos(a) * 13, -18 + Math.sin(a) * 13);
+      }
+      s.stroke();
     }
-    card(c, under(w, h, (x) => 128 + r2(x)), hillD, { hi: mix(hillD, '#a99ac0', 0.26), hk: 1.4 });
-    const roof: Roof = { base: mix(th.far, th.mid, 0.4), hi: mix(th.far, '#b9a9cc', 0.36), lo: mix(th.far, th.mid, 0.9), rib: mix(th.far, th.mid, 0.75) };
-    const wall = mix(th.far, '#8a86b4', 0.28);
-    // 天守。石垣から三重に積む
-    const keep = (x: number, y: number): void => {
-      card(c, path((p) => {
-        p.moveTo(x - 58, y + 60);
-        p.quadraticCurveTo(x - 42, y + 24, x - 38, y);
-        p.lineTo(x + 38, y);
-        p.quadraticCurveTo(x + 42, y + 24, x + 58, y + 60);
-      }), mix(th.far, th.mid, 0.25), { hi: mix(th.far, '#b9a9cc', 0.3), lo: roof.lo, lk: 5, hk: 1.4 });
-      const tier = (yy: number, ww: number, hh: number): void => {
-        c.fillStyle = wall;
-        c.fillRect(x - ww / 2, yy - hh, ww, hh);
-        c.fillStyle = roof.lo;
-        c.fillRect(x + ww / 2 - 5, yy - hh, 5, hh);
-        c.fillStyle = mix(th.light, wall, 0.45);
-        for (let i = 0; i < 3; i++) c.fillRect(x - ww * 0.3 + i * ww * 0.26, yy - hh + 5, 3.4, 5);
-      };
-      tier(y, 66, 18);
-      eaves(c, x - 43, y - 14, 86, 13, 14, roof, 4.4, 2.4);
-      tier(y - 24, 48, 16);
-      eaves(c, x - 33, y - 36, 66, 12, 12, roof, 4.4, 2.4);
-      tier(y - 45, 32, 14);
-      eaves(c, x - 25, y - 55, 50, 17, 12, roof, 4.4, 3);
-    };
-    keep(1010, 118);
-    // 低い家並み。屋根の形と高さをばらす
-    let x = -20;
-    for (let i = 0; x < w - 20; i++) {
-      const ww = 34 + hash(i, 1) * 44;
-      const y = 176 + hash(i, 2) * 22;
-      const hh = 14 + hash(i, 3) * 12;
-      wrapX(c, w, () => {
-        c.fillStyle = mix(th.far, th.mid, 0.55);
-        c.fillRect(x + 3, y - 2, ww - 6, h - y + 2);
-        c.fillStyle = mix(th.light, th.far, 0.5);
-        for (let j = 0; j < 3; j++) if (hash(i, j + 11) > 0.45) c.fillRect(x + 8 + j * (ww - 16) * 0.33, y + 5, 4.4, 5.4);
-        if (hash(i, 5) > 0.62) gable(c, x + ww / 2, y, ww + 4, hh + 4, roof, mix(th.far, th.mid, 0.55));
-        else eaves(c, x, y, ww, hh, 6 + hash(i, 6) * 6, roof, 4.6, 1.6);
-      });
-      x += ww - 3;
+    card(s, shape(-70, -52, 70, -52, 64, -30, -64, -30), body, { hi: gold, hk: 2, lo: dk, lk: 4 });
+    // 一段目の幕
+    for (let i = 0; i < 10; i++) {
+      s.fillStyle = i % 2 ? mix('#d6c9cc', M, 0.42) : body;
+      s.fillRect(-55 + i * 11, -112, 11.2, 60);
     }
-    c.fillStyle = mix(th.far, th.mid, 0.6);
-    c.fillRect(0, 214, w, h);
-    haze(c, w, 60, 236, mix(th.sky[2], '#8a6a84', 0.35), 0, 0.42);
-    fiber(c, w, h, fade('#ffffff', 0.05), '');
-  },
-};
-
-const town: Scene['layers'][number] = {
+    s.fillStyle = fade(INK, 0.3);
+    s.fillRect(-55, -112, 110, 14);
+    s.fillRect(38, -112, 17, 60);
+    for (const q of [-58, 53]) {
+      s.fillStyle = dk;
+      s.fillRect(q, -118, 5, 68);
+    }
+    card(s, shape(-68, -122, 68, -122, 62, -110, -62, -110), gold, { lo: mix(gold, dk, 0.6), lk: 3 });
+    for (let i = 0; i < 6; i++) chochin(s, -50 + i * 20, -110, 7.6, o, 1.2);
+    // 二段目
+    s.fillStyle = mix(th.accent, M, 0.62);
+    s.fillRect(-38, -168, 76, 47);
+    s.fillStyle = dk;
+    for (let i = 0; i < 5; i++) s.fillRect(-40 + i * 19, -170, 3.4, 49);
+    s.fillStyle = body;
+    s.fillRect(-46, -134, 92, 12);
+    s.fillStyle = gold;
+    s.fillRect(-46, -135, 92, 2);
+    for (let i = 0; i < 5; i++) chochin(s, -40 + i * 20, -168, 7, o, 1.2);
+    // 唐破風の屋根
+    card(
+      s,
+      path((p) => {
+        p.moveTo(-72, -166);
+        p.bezierCurveTo(-46, -170, -34, -196, 0, -196);
+        p.bezierCurveTo(34, -196, 46, -170, 72, -166);
+        p.quadraticCurveTo(74, -174, 66, -178);
+        p.bezierCurveTo(48, -184, 36, -212, 0, -212);
+        p.bezierCurveTo(-36, -212, -48, -184, -66, -178);
+        p.quadraticCurveTo(-74, -174, -72, -166);
+        p.closePath();
+      }),
+      roof.base,
+      { hi: roof.hi, hk: 2, lo: roof.lo, lk: 2 },
+    );
+    // 御幣と扇
+    s.fillStyle = gold;
+    s.beginPath();
+    s.moveTo(0, -210);
+    s.arc(0, -210, 20, Math.PI * 1.14, Math.PI * 1.86);
+    s.fill();
+    s.fillStyle = mix('#a04a56', M, 0.4);
+    s.beginPath();
+    s.arc(0, -217, 5.2, 0, TAU);
+    s.fill();
+    for (const q of [-1, 1]) {
+      s.strokeStyle = dk;
+      s.lineWidth = 1.2;
+      s.beginPath();
+      s.moveTo(q * 70, -170);
+      s.lineTo(q * 78, -168);
+      s.stroke();
+      for (let i = 0; i < 3; i++) chochin(s, q * 74, -166 + i * 19, 6.4, o, 1.2);
+    }
+  });
+  const bob = Math.abs(Math.sin(t * 2.1)) * 1.4;
+  c.save();
+  c.translate(x, STREET + 16 - bob);
+  c.rotate(Math.sin(t * 1.05) * 0.008);
+  c.drawImage(cv, -95, -246, 190, 250);
+  c.restore();
+}
+const town: SceneLayer = {
   depth: 0.22,
   w: TOWN_W,
-  h: 300,
+  h: 346,
   bottom: 540,
   draw(c, w, h, th) {
     const M = th.mid;
-    const t: Town = {
-      wall: mix(M, '#6d6690', 0.18),
-      wallL: mix(M, '#a79ac0', 0.34),
-      wallD: mix(M, th.near, 0.75),
-      roof: { base: mix(M, th.near, 0.5), hi: mix(M, '#a9a2cc', 0.42), lo: mix(th.near, '#0c0e26', 0.3), rib: mix(M, th.near, 0.98) },
-      lit: mix(th.accent, M, 0.52),
-      litL: mix(th.light, M, 0.42),
+    const t: Machi = {
+      wall: mix(M, '#6d6690', 0.2),
+      wallL: mix(M, '#a79ac0', 0.36),
+      wallD: mix(M, th.near, 0.8),
+      roof: { base: mix(M, th.near, 0.42), hi: mix(M, '#a9a2cc', 0.46), lo: mix(th.near, INK, 0.3), rib: mix(M, th.near, 0.98) },
+      lit: mix(th.accent, M, 0.66),
+      litL: mix(th.light, M, 0.57),
       bar: mix(M, th.near, 0.85),
     };
-    const base = 216;
     // [左, 幅, 高さ, 種類]。背の高い家と低い家、蔵を混ぜ、間をあけて奥を見せる
-    const list: [number, number, number, number][] = [
-      [-46, 118, 150, 0], [66, 92, 176, 1], [152, 124, 138, 0], [452, 104, 156, 0], [548, 84, 178, 2], [626, 132, 142, 0], [752, 96, 166, 1],
-      [1006, 128, 150, 0], [1128, 82, 172, 2], [1204, 116, 134, 0], [1312, 98, 180, 1], [1404, 134, 146, 0],
+    const list: readonly [number, number, number, number][] = [
+      [-52, 142, 216, 3], [96, 104, 244, 2], [206, 150, 196, 0], [560, 128, 228, 1], [692, 158, 204, 3], [856, 100, 250, 2],
+      [1064, 150, 210, 0], [1218, 118, 240, 1], [1342, 162, 198, 3], [1510, 96, 236, 2],
     ];
-    list.forEach(([x, ww, hh, kind], i) => wrapX(c, w, () => machiya(c, x, base, ww, hh, kind, t, i + 40)));
-    // 太鼓橋。欄干に灯り
-    const bx = 364;
-    const arch = (o: number) => (p: Path2D): void => {
-      p.moveTo(bx - 104, base + 6 + o);
-      p.quadraticCurveTo(bx, base - 86 + o, bx + 104, base + 6 + o);
+    list.forEach(([x, ww, hh, kind], i) => loopX(c, w, x, ww + 20, () => machiya(c, STREET, ww, hh, kind, t, i + 40)));
+    // 太鼓橋。欄干の玉に灯り
+    const x = 458;
+    const A = (o: number) => (p: Path2D): void => {
+      p.moveTo(x - 108, STREET + 6 + o);
+      p.quadraticCurveTo(x, STREET - 104 + o, x + 108, STREET + 6 + o);
     };
-    const bridge = mix(M, '#7a4a62', 0.4);
-    card(c, path((p) => {
-      arch(0)(p);
-      p.lineTo(bx + 104, base + 22);
-      p.quadraticCurveTo(bx, base - 66, bx - 104, base + 22);
-      p.closePath();
-    }), bridge, { hi: mix(bridge, '#c9a2ae', 0.4), hk: 1.8, lo: mix(bridge, th.near, 0.6), lk: 3 });
+    const wood = mix(M, '#84506a', 0.42);
+    const woodL = mix(wood, '#cda6b0', 0.4);
+    card(
+      c,
+      path((p) => {
+        A(0)(p);
+        p.lineTo(x + 108, STREET + 24);
+        p.quadraticCurveTo(x, STREET - 82, x - 108, STREET + 24);
+        p.closePath();
+      }),
+      wood,
+      { hi: woodL, hk: 2, lo: mix(wood, th.near, 0.7), lk: 3 },
+    );
+    c.strokeStyle = wood;
+    c.lineWidth = 2.8;
+    for (const o of [-20, -10]) c.stroke(path(A(o)));
     for (let i = 0; i <= 8; i++) {
-      const u = i / 8;
-      const X = lerp(bx - 98, bx + 98, u);
-      const Y = base + 6 - 4 * 23 * u * (1 - u) * 1;
-      c.fillStyle = mix(bridge, th.near, 0.25);
-      c.fillRect(X - 2.2, Y - 20, 4.4, 24);
-      c.fillStyle = mix(bridge, '#c9a2ae', 0.4);
-      c.fillRect(X - 2.2, Y - 20, 1.4, 22);
-      c.fillStyle = mix(th.accent, M, 0.4);
+      const [X, Y] = sagAt(x - 108, STREET + 6, x + 108, STREET + 6, -55, 0.04 + (i / 8) * 0.92);
+      c.fillStyle = mix(wood, th.near, 0.3);
+      c.fillRect(X - 2.4, Y - 23, 4.8, 27);
+      c.fillStyle = woodL;
+      c.fillRect(X - 2.4, Y - 23, 1.5, 25);
+      c.fillStyle = mix(th.accent, M, 0.42);
       c.beginPath();
-      c.arc(X, Y - 22.6, 2.7, 0, TAU);
+      c.arc(X, Y - 25.4, 3, 0, TAU);
       c.fill();
     }
-    c.strokeStyle = bridge;
-    c.lineWidth = 2.6;
-    for (const o of [-18, -9]) c.stroke(path(arch(o)));
-    // 川端の石垣と水
-    c.fillStyle = mix(th.near, M, 0.3);
-    c.fillRect(0, base, w, h);
-    c.fillStyle = mix(th.near, M, 0.12);
-    c.fillRect(0, base + 40, w, h);
-    haze(c, w, 40, 216, mix(th.sky[2], M, 0.4), 0, 0.34);
-    fiber(c, w, h, fade('#ffffff', 0.045), '');
+    haze(c, w, h, 60, 270, mix(th.sky[2], GLOW, 0.4), 0, 0.24);
+    // 川岸
+    c.fillStyle = mix(th.near, M, 0.34);
+    c.fillRect(0, STREET, w, h);
+    c.fillStyle = mix(th.near, M, 0.1);
+    c.fillRect(0, STREET + 44, w, h);
+  },
+  live(c, time, th, n) {
+    const w = Math.sin(time * 0.62 + n) * 0.04 + Math.sin(time * 1.31 + n * 2) * 0.018;
+    kanto(c, th, 402, 0.94, w);
+    if (n % 2 === 0) kanto(c, th, 1010, 0.8, -w * 0.9 + 0.015);
+    // 山車は1枚の端から端までをゆっくり渡る。隣の1枚とは半分ずらす
+    dashi(c, th, (((time * 7 + 760 + n * 611) % TOWN_W) + TOWN_W) % TOWN_W, time);
   },
 };
 
-const fair: Scene['layers'][number] = {
+// ======== 近景: 岸に並ぶ屋台 ========
+const FAIR_W = 1960;
+const BANK = 238;
+const POLES: readonly (readonly [number, number])[] = [[36, 24], [322, 44], [560, 16], [872, 36], [1178, 22], [1420, 46], [1700, 14]];
+/** 柱から柱へ渡した提灯の位置 */
+const LAMPS = POLES.flatMap(([x, y], i) => {
+  const [x1, y1] = i + 1 < POLES.length ? POLES[i + 1] : [POLES[0][0] + FAIR_W, POLES[0][1]];
+  const n = Math.round((x1 - x) / 35);
+  const sag = 30 + hash(i, 8) * 16;
+  return Array.from({ length: n - 1 }, (_, j) => sagAt(x, y + 8, x1, y1 + 8, sag, (j + 1) / n));
+});
+/** 幟。竿の先から縦に長い布 */
+function nobori(c: C2, x: number, y: number, h: number, cloth: string, dark: string, light: string, mark: string): void {
+  c.fillStyle = dark;
+  c.fillRect(x - 1.6, y - h - 8, 3.2, h + 8);
+  c.fillRect(x - 1.6, y - h - 2, 25, 2);
+  const p = path((q) => {
+    q.moveTo(x + 2, y - h);
+    q.lineTo(x + 23, y - h);
+    q.bezierCurveTo(x + 27, y - h * 0.7, x + 18, y - h * 0.5, x + 23, y - 34);
+    q.lineTo(x + 4, y - 31);
+    q.bezierCurveTo(x - 1, y - h * 0.5, x + 7, y - h * 0.7, x + 2, y - h);
+    q.closePath();
+  });
+  card(c, p, cloth, { hi: light, hk: 1.4, lo: mix(cloth, dark, 0.45), lk: 4 });
+  c.fillStyle = mark;
+  for (let i = 0; i < 3; i++) {
+    c.beginPath();
+    c.arc(x + 12.6 + (i % 2 ? 1.5 : 0), y - h + 18 + i * 20, 5.4, 0, TAU);
+    c.arc(x + 12.6 + (i % 2 ? 1.5 : 0), y - h + 18 + i * 20, 2.4, 0, TAU, true);
+    c.fill();
+  }
+}
+/** 菰樽。3段に積む */
+function taru(c: C2, x: number, y: number, N: string): void {
+  const straw = mix('#b89a78', N, 0.52);
+  const rows = [3, 2, 1];
+  rows.forEach((n, r) => {
+    for (let i = 0; i < n; i++) {
+      const X = x + (i - (n - 1) / 2) * 40;
+      const Y = y - r * 33;
+      const p = path((q) => {
+        q.moveTo(X - 16, Y);
+        q.quadraticCurveTo(X - 21, Y - 17, X - 16, Y - 33);
+        q.lineTo(X + 16, Y - 33);
+        q.quadraticCurveTo(X + 21, Y - 17, X + 16, Y);
+        q.closePath();
+      });
+      card(c, p, straw, { hi: mix(straw, '#e6cfb0', 0.45), hk: 1.8, lo: mix(straw, N, 0.6), lk: 6 });
+      c.fillStyle = mix([ '#8c4a50', '#4c5590', '#7a5a86' ][(r + i) % 3], N, 0.36);
+      c.beginPath();
+      c.arc(X, Y - 16, 8.4, 0, TAU);
+      c.fill();
+      c.fillStyle = straw;
+      c.beginPath();
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * TAU - TAU / 4;
+        c.moveTo(X, Y - 16);
+        c.arc(X + Math.cos(a) * 3.6, Y - 16 + Math.sin(a) * 3.6, 2.7, 0, TAU);
+      }
+      c.fill();
+      c.fillStyle = mix(N, INK, 0.3);
+      c.fillRect(X - 19, Y - 28.4, 38, 1.8);
+      c.fillRect(X - 19, Y - 5, 38, 1.8);
+    }
+  });
+}
+/** 川端の柳。細い枝を奥(暗い)から手前(明るい)へ3回垂らす */
+function yanagi(c: C2, x: number, y: number, N: string, seed: number): void {
+  const bark = mix(N, '#6a5a74', 0.3);
+  card(
+    c,
+    path((p) => {
+      p.moveTo(x - 13, y);
+      p.bezierCurveTo(x - 4, y - 40, x - 20, y - 70, x - 5, y - 104);
+      p.quadraticCurveTo(x - 18, y - 132, x - 46, y - 143);
+      p.quadraticCurveTo(x - 14, y - 139, x + 1, y - 118);
+      p.quadraticCurveTo(x + 14, y - 142, x + 50, y - 148);
+      p.quadraticCurveTo(x + 18, y - 132, x + 9, y - 98);
+      p.bezierCurveTo(x - 2, y - 66, x + 14, y - 40, x + 14, y);
+      p.closePath();
+    }),
+    bark,
+    { hi: mix(bark, '#a596ae', 0.4), hk: 2, lo: mix(N, INK, 0.4), lk: 4 },
+  );
+  for (let k = 0; k < 3; k++) {
+    const col = mix(mix(N, INK, 0.24), mix(N, '#6d7a9c', 0.5), k * 0.5);
+    c.fillStyle = c.strokeStyle = col;
+    const n = 17;
+    for (let i = 0; i < n; i++) {
+      const u = (i + hash(i, seed + k)) / n - 0.5;
+      const X = x + 4 + u * 166;
+      const top = y - 154 + Math.abs(u) ** 1.7 * 86 + hash(i, seed + k + 9) * 12;
+      const len = (0.62 + hash(i, seed + k + 20) * 0.6) * (108 - Math.abs(u) * 58);
+      const s = u * 26 + (hash(i, seed + k + 30) - 0.5) * 9;
+      // 枝は外へ弧を描いてから落ちる
+      const at = (t: number): [number, number] => sagAt(X - u * 34, top + 4, X + s, top + len, -14 + len * 0.02, t);
+      c.lineWidth = 1.1;
+      c.beginPath();
+      for (let j = 0; j <= 8; j++) c.lineTo(...at(j / 8));
+      c.stroke();
+      c.beginPath();
+      for (let j = 1; j < len / 5.4; j++) {
+        const [px, py] = at(j / (len / 5.4));
+        const q = j % 2 ? 1 : -1;
+        const z = 4.6 - (j / (len / 5.4)) * 1.6;
+        c.moveTo(px, py);
+        c.quadraticCurveTo(px + q * z * 1.1, py + z * 0.6, px + q * z * 0.8, py + z * 2.1);
+        c.quadraticCurveTo(px + q * 0.2, py + z * 1.4, px, py);
+      }
+      c.fill();
+    }
+  }
+}
+const fair: SceneLayer = {
   depth: 0.44,
   depthY: 0.3,
   w: FAIR_W,
-  h: 330,
+  h: 340,
   bottom: 540,
   draw(c, w, h, th) {
     const N = th.near;
-    const base = 226; // 屋台の足もと
-    const L = lamp(th, N, 0.1);
-    const pole = mix(N, '#8a6a5a', 0.24);
-    const poleD = mix(N, '#05061a', 0.4);
-    const xs = [40, 300, 590, 850, 1140, 1420, 1650];
-    const ty = [22, 40, 16, 34, 26, 12, 38];
-    // 柱から柱へ渡した提灯
-    wrapX(c, w, () => {
-      xs.forEach((x, i) => {
-        const x1 = i + 1 < xs.length ? xs[i + 1] : xs[0] + w;
-        const y0 = ty[i] + 8;
-        const y1 = ty[(i + 1) % ty.length] + 8;
-        const sag = 34 + hash(i, 8) * 16;
-        c.strokeStyle = poleD;
-        c.lineWidth = 1.3;
-        c.beginPath();
-        c.moveTo(x, y0);
-        c.quadraticCurveTo((x + x1) / 2, (y0 + y1) / 2 + sag * 2, x1, y1);
-        c.stroke();
-        const n = Math.round((x1 - x) / 34);
-        for (let j = 1; j < n; j++) {
-          const u = j / n;
-          const X = (1 - u) * (1 - u) * x + 2 * u * (1 - u) * ((x + x1) / 2) + u * u * x1;
-          const Y = (1 - u) * (1 - u) * y0 + 2 * u * (1 - u) * ((y0 + y1) / 2 + sag * 2) + u * u * y1;
-          halo(c, X, Y + 12, 21, th.accent, 0.045, 2);
-          chochin(c, X, Y, 7.4, L);
-        }
-      });
+    const o = lamp(th, N, 0.1);
+    const dark = mix(N, INK, 0.45);
+    const pole = mix(N, '#8a6a5a', 0.26);
+    POLES.forEach(([x, y], i) => {
+      const [x1, y1] = i + 1 < POLES.length ? POLES[i + 1] : [POLES[0][0] + w, POLES[0][1]];
+      const sag = 30 + hash(i, 8) * 16;
+      loopX(c, w, (x + x1) / 2, (x1 - x) / 2, () => rope(c, (x - x1) / 2, y + 8, (x1 - x) / 2, y1 + 8, sag, dark, 1.4));
     });
-    wrapX(c, w, () => {
-      xs.forEach((x, i) => {
-        c.fillStyle = poleD;
-        c.fillRect(x - 3, ty[i], 6, base - ty[i] + 10);
-        c.fillStyle = pole;
-        c.fillRect(x - 3, ty[i], 2.2, base - ty[i] + 10);
-        c.fillStyle = mix(pole, th.light, 0.3);
-        c.beginPath();
-        c.arc(x, ty[i] - 1, 4, 0, TAU);
-        c.fill();
-      });
+    for (const [x, y] of LAMPS) loopX(c, w, x, 24, () => {
+      halo(c, 0, y + 12, 21, th.accent, 0.045, 2);
+      chochin(c, 0, y, 7.4, o);
     });
-    const st: [number, number, number][] = [[168, 146, 0], [446, 168, 1], [716, 130, 3], [1000, 152, 2], [1290, 138, 0], [1532, 160, 1], [1742, 118, 3]];
-    st.forEach(([x, ww, k], i) => wrapX(c, w, () => stall(c, x, base, ww, k, th, i % 2 > 0)));
+    for (const [x, y] of POLES) {
+      c.fillStyle = dark;
+      c.fillRect(x - 3, y, 6, BANK - y);
+      c.fillStyle = pole;
+      c.fillRect(x - 3, y, 2.2, BANK - y);
+      c.fillStyle = mix(pole, th.light, 0.24);
+      c.beginPath();
+      c.arc(x, y - 1, 4, 0, TAU);
+      c.fill();
+    }
+    // 柳と菰樽と幟で、屋台の並びの調子を崩す
+    yanagi(c, 684, BANK, N, 3);
+    yanagi(c, 1586, BANK, N, 51);
+    taru(c, 1262, BANK, N);
+    nobori(c, 812, BANK, 172, mix('#8c5a66', N, 0.5), dark, mix('#c9a2ac', N, 0.45), mix('#d8c9c4', N, 0.5));
+    nobori(c, 846, BANK, 150, mix('#5a66a0', N, 0.5), dark, mix('#a2acd8', N, 0.45), mix('#d8c9c4', N, 0.5));
+    nobori(c, 1660, BANK, 164, mix('#7a5a86', N, 0.5), dark, mix('#b9a2c9', N, 0.45), mix('#d8c9c4', N, 0.5));
+    const cloth = ['#8c4a50', '#4c5590', '#7a5a86', '#8f6a4a', '#46707e'];
+    const shop = (x: number, ww: number, hh: number, k: Shop, i: number): void => {
+      const set: Yatai = {
+        a: mix(cloth[i], N, 0.44),
+        b: mix('#cfc4c0', N, 0.54),
+        lit: mix('#c08456', N, 0.56),
+        litL: mix('#e2a868', N, 0.5),
+        goods: mix(mix('#c08456', N, 0.56), dark, 0.62),
+        post: mix(N, '#8a6a5a', 0.32),
+        dark,
+      };
+      loopX(c, w, x, ww / 2 + 16, () => {
+        yatai(c, 0, BANK, ww, hh, k, set, i % 2 > 0);
+        // 軒の両わきの提灯
+        for (const q of [-1, 1]) chochin(c, q * (ww / 2 + 3), BANK - hh + 31, 6.4, o, 1.3);
+      });
+    };
+    shop(178, 156, 122, 'ame', 0);
+    shop(448, 176, 128, 'men', 1);
+    shop(1030, 164, 126, 'kaza', 2);
+    shop(1430, 144, 118, 'nabe', 3);
+    shop(1836, 170, 124, 'kingyo', 4);
     // 石垣の岸
-    c.fillStyle = mix(N, '#05061a', 0.12);
-    c.fillRect(0, base, w, h);
-    c.fillStyle = mix(N, '#8a86b4', 0.26);
-    c.fillRect(0, base, w, 3);
+    c.fillStyle = mix(N, INK, 0.14);
+    c.fillRect(0, BANK, w, h);
+    const nx = Math.round(w / 47);
     for (let r = 0; r < 5; r++)
-      for (let i = 0; i < w / 46; i++) {
-        const x = i * 46 + (r % 2) * 23;
+      for (let i = 0; i < nx; i++) {
         const q = hash(i, r + 60);
-        c.fillStyle = mix(N, q > 0.5 ? '#8a86b4' : '#05061a', 0.04 + q * 0.08);
-        wrapX(c, w, () => {
+        const ww = w / nx;
+        c.fillStyle = mix(N, q > 0.5 ? '#7c78a6' : INK, 0.03 + q * 0.09);
+        loopX(c, w, (i + 0.5 + (r % 2) * 0.5) * ww, ww, () => {
           c.beginPath();
-          c.roundRect(x + 1.4, base + 5 + r * 21, 43 + q * 2, 18.6, 5);
+          c.roundRect(-ww / 2 + 1.2, BANK + 7 + r * 21, ww - 2.4 - q * 2, 18.8, 5);
           c.fill();
         });
       }
-    fiber(c, w, h, fade('#ffffff', 0.04), '');
+    c.fillStyle = mix(N, '#8a86b4', 0.3);
+    c.fillRect(0, BANK, w, 3.2);
+    c.fillStyle = mix(N, INK, 0.14);
+    c.fillRect(0, h - 3, w, 3);
   },
-  live(c, time, th, n) {
-    // 灯りのゆらぎ。同じ間隔で光らないよう、提灯ごとに速さを変える
-    void time;
-    void th;
-    void n;
-    void c;
+  live(c, time, th) {
+    // 火のゆらぎ。4つに1つだけ、ふっと明るくなる
+    const cv = stamp('ni-glow', 60, 60, (s) => {
+      halo(s, 30, 30, 28, th.light, 0.1, 3);
+      s.fillStyle = fade(th.light, 0.5);
+      s.beginPath();
+      s.ellipse(29, 30, 4.4, 7, 0, 0, TAU);
+      s.fill();
+    });
+    for (let i = 1; i < LAMPS.length; i += 4) {
+      const a = Math.sin(time * (1.1 + hash(i, 5) * 0.9) + i * 2.4);
+      if (a < 0.05) continue;
+      c.globalAlpha = a * 0.55;
+      c.drawImage(cv, LAMPS[i][0] - 30, LAMPS[i][1] - 18, 60, 60);
+    }
+    c.globalAlpha = 1;
   },
 };
-
-export const scene: Scene = {
-  layers: [
-    {
-      depth: 0.02,
-      w: 1200,
-      h: 420,
-      bottom: 420,
-      draw(c, w, h, th) {
-        void h;
-        for (let i = 0; i < 90; i++) {
-          const x = hash(i, 1) * w;
-          const y = hash(i, 2) ** 1.4 * 300;
-          const r = 0.5 + hash(i, 3) * 0.9;
-          c.fillStyle = fade(mix(th.sky[2], '#e8e2f0', 0.7), 0.35 + hash(i, 4) * 0.4);
-          c.beginPath();
-          c.moveTo(x, y - r * 1.8);
-          c.lineTo(x + r, y);
-          c.lineTo(x, y + r * 1.8);
-          c.lineTo(x - r, y);
-          c.fill();
-        }
-        const a = path((p) => {
-          kumo(p, 196, 15, 6, [[90, 430], [30, 520], [150, 380]], 34);
-          kumo(p, 232, 13, 5, [[700, 1010], [640, 1090]], 40);
-        });
-        card(c, a, mix(th.sky[1], th.sky[2], 0.5), { hi: mix(th.sky[2], '#b9a6bd', 0.25), hk: 1.2 });
-        const b = path((p) => kumo(p, 92, 11, 5, [[820, 1040], [760, 990]], 30));
-        card(c, b, mix(th.sky[0], th.sky[1], 0.75), { hi: mix(th.sky[1], '#a9a2cc', 0.2), hk: 1 });
-      },
-      live(c, time, _th, n) {
-        fireworks(c, time, n, 1200);
-      },
-    },
-    far,
-    town,
-    fair,
-  ],
-};
+export const scene: Scene = { layers: [sky, far, town, fair] };

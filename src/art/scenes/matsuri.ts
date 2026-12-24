@@ -328,6 +328,36 @@ export function kingyo(p: Path2D, x: number, y: number, s: number, dir = 1): voi
   p.bezierCurveTo(X(-0.15), Y(0.72), X(0.8), Y(0.6), X(1), Y(0));
   p.closePath();
 }
+/** お面。狐か、ひょっとこ風の丸顔 */
+function men(c: C2, x: number, y: number, r: number, round: boolean, o: Yatai): void {
+  const face = mix(o.b, o.litL, 0.35);
+  const red = mix(o.a, '#b0443c', 0.45);
+  const p = path((q) => {
+    if (round) q.ellipse(x, y, r * 0.9, r * 1.05, 0, 0, TAU);
+    else {
+      q.moveTo(x - r * 0.95, y - r * 1.45);
+      q.quadraticCurveTo(x - r * 0.42, y - r * 1.2, x - r * 0.3, y - r * 0.78);
+      q.lineTo(x + r * 0.3, y - r * 0.78);
+      q.quadraticCurveTo(x + r * 0.42, y - r * 1.2, x + r * 0.95, y - r * 1.45);
+      q.bezierCurveTo(x + r * 1.15, y - r * 0.2, x + r * 0.8, y + r * 0.5, x, y + r * 1.1);
+      q.bezierCurveTo(x - r * 0.8, y + r * 0.5, x - r * 1.15, y - r * 0.2, x - r * 0.95, y - r * 1.45);
+    }
+    q.closePath();
+  });
+  card(c, p, face, { lo: mix(face, o.goods, 0.5), lk: 1.6, drop: fade(o.dark, 0.4), dk: 2.4 });
+  c.fillStyle = red;
+  if (round) {
+    c.fillRect(x - r * 0.9, y - r * 0.86, r * 1.8, r * 0.34);
+    c.beginPath();
+    c.arc(x + r * 0.12, y + r * 0.52, r * 0.2, 0, TAU);
+    c.fill();
+  } else {
+    c.fill(shape(x - r * 0.8, y - r * 1.12, x - r * 0.42, y - r * 0.82, x - r * 0.78, y - r * 0.5));
+    c.fill(shape(x + r * 0.8, y - r * 1.12, x + r * 0.42, y - r * 0.82, x + r * 0.78, y - r * 0.5));
+  }
+  c.fillStyle = o.goods;
+  for (const s of [-1, 1]) c.fill(shape(x + s * r * 0.14, y - r * 0.02, x + s * r * 0.6, y - r * 0.32, x + s * r * 0.56, y - r * 0.02));
+}
 /** 屋台1軒。x は中央、y は足もと、w は幅、h は柱の高さ。flip で店の人の立ち位置を変える */
 export function yatai(c: C2, x: number, y: number, w: number, h: number, shop: Shop, o: Yatai, flip = false): void {
   const L = x - w / 2;
@@ -352,15 +382,6 @@ export function yatai(c: C2, x: number, y: number, w: number, h: number, shop: S
       c.moveTo(X + 5.2, Y);
       c.arc(X, Y, 5.2, 0, TAU);
       c.rect(X - 0.8, Y, 1.6, desk - Y);
-    } else if (shop === 'men') {
-      // 狐のお面
-      const Y = eave + 21 + (i & 1) * 16;
-      c.moveTo(X - 6.4, Y - 11);
-      c.quadraticCurveTo(X - 2.6, Y - 9, X - 2, Y - 5.6);
-      c.lineTo(X + 2, Y - 5.6);
-      c.quadraticCurveTo(X + 2.6, Y - 9, X + 6.4, Y - 11);
-      c.quadraticCurveTo(X + 7.8, Y, X, Y + 8);
-      c.quadraticCurveTo(X - 7.8, Y, X - 6.4, Y - 11);
     } else if (shop === 'kaza') {
       // 風車
       const Y = desk - 18 - (i % 3) * 9;
@@ -382,6 +403,8 @@ export function yatai(c: C2, x: number, y: number, w: number, h: number, shop: S
     }
   }
   c.fill();
+  if (shop === 'men')
+    for (let i = 0; i < n; i++) men(c, L + 20 + ((w - 40) * (i + 0.5)) / n, eave + 23 + (i & 1) * 17, 7.4, i % 3 === 1, o);
   if (shop === 'kingyo') {
     // 金魚の袋をつるす
     c.fillStyle = fade(b, 0.3);
