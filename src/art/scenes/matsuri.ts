@@ -111,6 +111,19 @@ export function kumo(p: Path2D, y: number, h: number, gap: number, rows: readonl
   p.closePath();
 }
 
+/** 遠くを飛ぶ鳥。t は羽ばたきの位相 */
+export function tori(c: C2, x: number, y: number, r: number, t: number, col: string): void {
+  const f = Math.sin(t) * 0.55 + 0.2;
+  c.fillStyle = col;
+  c.beginPath();
+  c.moveTo(x + r * 0.5, y);
+  c.quadraticCurveTo(x - r * 0.1, y - r * 0.6 * f, x - r * 0.9, y - r * 1.5 * f);
+  c.quadraticCurveTo(x - r * 0.35, y - r * 0.2 * f, x - r * 0.1, y + r * 0.24);
+  c.quadraticCurveTo(x + r * 0.6, y - r * 0.3 * f, x + r * 1.3, y - r * 1.35 * f);
+  c.quadraticCurveTo(x + r * 0.7, y - r * 0.5 * f, x + r * 0.5, y);
+  c.fill();
+}
+
 // ---- 瓦屋根 ----
 export interface Roof {
   base: string;

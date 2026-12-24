@@ -953,7 +953,10 @@ function signs(c: C2, p: MusubiPose): void {
 }
 
 // ---- 具 ----
-/** 具16種。合言葉は電話口で読み上げるので、似た音の名前を入れない(たらこ・たかな・みそ・しそ 等は避けた) */
+/**
+ * 具16種。合言葉は電話口で読み上げるので、似た音の名前を入れない。
+ * どの2つを取っても「たらこ/たかな」より遠い音になるように選んだ(卵は、ツナマヨと音が近い「たまご」を避けて「はんじゅく」)
+ */
 export const FILLINGS: { name: string; color: string; accent: string }[] = [
   { name: 'うめ', color: PAL.ume, accent: PAL.umeL },
   { name: 'しゃけ', color: '#ff8560', accent: '#ffe0cf' },
@@ -967,7 +970,7 @@ export const FILLINGS: { name: string; color: string; accent: string }[] = [
   { name: 'えだまめ', color: '#79bd3d', accent: '#d2f08a' },
   { name: 'チーズ', color: '#ffcd38', accent: '#e8981c' },
   { name: 'うなぎ', color: '#7b3a20', accent: '#d58a44' },
-  { name: 'たまご', color: '#ffab1c', accent: '#fffdf6' },
+  { name: 'はんじゅく', color: '#ffab1c', accent: '#fffdf6' },
   { name: 'なす', color: '#64348f', accent: '#ab7fdb' },
   { name: 'カニ', color: '#e2382f', accent: '#ffd9cf' },
   { name: 'さんま', color: '#4f86c0', accent: '#dbeaf5' },
@@ -1088,7 +1091,7 @@ const FILL: (() => void)[] = [
     solid('M23,-12 C27,-21 37,-22 44,-18 C41,-10 33,-7 24,-10Z', '#6cb33f', '#3c7a2c', '#b5e06c', 2.6, 1.6);
     pen.c.restore();
   },
-  // たまご(半熟)
+  // はんじゅく(煮卵を半分に切ったもの)
   () => {
     solid('M0,-41 C18,-41 32,-26 32,-11 C32,4 18,13 0,13 C-18,13 -32,4 -32,-11 C-32,-26 -18,-41 0,-41Z', '#c58a4e', '#8d5a30', '#e8b981', 4, 2);
     solid('M0,-36 C15,-36 27,-23.6 27,-11 C27,1 15,8.6 0,8.6 C-15,8.6 -27,1 -27,-11 C-27,-23.6 -15,-36 0,-36Z', '#fffdf6', '#e4d3c4', '', 4);

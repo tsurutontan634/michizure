@@ -29,13 +29,14 @@
 ## 2. 地図
 ```ts
 registerStage({
-  id: '3-1', ch: 3, name: '床あるって!', theme: 'me', music: 'me', rules: { see: true },
+  id: '3-1', ch: 3, name: '床あるって!', theme: 'me', music: 'ch3', rules: { see: true },
   par: { time: 200, deaths: 6 },           // 金メダルの目安(秒と、やられた回数)
   intro: ['…'], outro: ['…'],               // ムスビさまの一言。1行が1画面。章の最初と最後のステージに
   sections: [{ hint: '見える方が、声で教える', map: `…`, ents: {...}, tiles: {...} }, …],
 });
 ```
 - 1文字=1タイル(32px)。`dir:'h'`(標準)は区画を左から右へ、`'v'` は下から上へつなぐ。`shift` で前の区画とのずれ(横並びなら縦に何タイル)。
+- `music` は `ch1`〜`ch9`(各章)`shusho` `boss`(ボス戦) `final`(最終決戦) `tower`。`theme` は `ART2.md` の情景の id。
 - 使える文字: `.` 空 / `#` 地面 / `=` すり抜け床 / `i` 氷 / `(` `)` ベルト左右 / `X` つるつるの壁(つかめない) / `^ v { }` とげ(上下左右) / `~` 液体(落ちたらやられる) /
   `r` `b` 朱・青緑の跳ね床 / `N` `S` 磁石面 / `M` 鉄 / `P` 穴を開けられる白い面 / `p` 縄の杭。
 - 決まった部品の文字: `1` `2` 2人の出発点 / `C` 灯籠(区画の頭に必ず1つ。最初の区画は `1` `2` でもよい) / `G` 鳥居(最後の区画。文字の位置が足元の中央、幅3高さ3) /
@@ -103,6 +104,7 @@ registerStage({
 | `node tools/stage.ts 3-1 --sec 2 --view 20` | 区画2だけを動かし、20フレームごとに文字で表示 |
 | `node tools/stage.ts 3-1 --roll` | 最後まで通る。盤面に変な値がない。巻き戻してもズレない |
 | `node tools/stage.ts 3-1 --human 10` | 反応に最大10フレームの遅れを混ぜて20回。**各区画16回以上の成功**が目安 |
+| `node tools/stage.ts 3-1 --fuzz` | でたらめな操作を流し続けても、落ちない・値が壊れない・ズレない |
 | `node tools/solo.ts 3-1` | 1人だけで抜けられない(設計で許した区画は報告に理由を書く) |
 | `node tools/shot.mjs --solve 3-1 --sec 2 --at 60,200 --me 0 --dir <scratchpad>` | 実際の画面。必ず Read で見て、直す |
 | `node --test tests/plat-*.test.ts` | エンジンと縁の試験 |

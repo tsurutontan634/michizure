@@ -4,7 +4,7 @@
 import { bake, fade, hash, mix } from '../ink.ts';
 import { TAU, curve, dice, lerp, loopX, stamp, swell, wrap } from './kit.ts';
 import type { Pt } from './kit.ts';
-import { card, eaves, gable, haze, kumo, path, shape } from './matsuri.ts';
+import { card, eaves, gable, haze, kumo, path, shape, tori } from './matsuri.ts';
 import type { C2, Roof } from './matsuri.ts';
 import type { Scene, SceneLayer } from './types.ts';
 
@@ -144,22 +144,10 @@ const sky: SceneLayer = {
     for (let i = 0; i < 7; i++) {
       const s = i % 2 ? 1 : -1;
       const k = Math.ceil(i / 2);
-      bird(c, X - k * 21, Y + s * k * 9 + k * 5, 6.6 - k * 0.5, time * 5.2 + i * 0.7);
+      tori(c, X - k * 21, Y + s * k * 9 + k * 5, 6.6 - k * 0.5, time * 5.2 + i * 0.7, fade(SUMI, 0.42));
     }
   },
 };
-function bird(c: C2, x: number, y: number, r: number, t: number): void {
-  const f = Math.sin(t) * 0.55 + 0.2;
-  c.fillStyle = fade(SUMI, 0.42);
-  c.beginPath();
-  c.moveTo(x + r * 0.5, y);
-  c.quadraticCurveTo(x - r * 0.1, y - r * 0.6 * f, x - r * 0.9, y - r * 1.5 * f);
-  c.quadraticCurveTo(x - r * 0.35, y - r * 0.2 * f, x - r * 0.1, y + r * 0.24);
-  c.quadraticCurveTo(x + r * 0.6, y - r * 0.3 * f, x + r * 1.3, y - r * 1.35 * f);
-  c.quadraticCurveTo(x + r * 0.7, y - r * 0.5 * f, x + r * 0.5, y);
-  c.fill();
-}
-
 // ======== 山 ========
 /** 切り立った峰。左上の面は白く残し、右の面に墨を差し、裾は霞に消す */
 function mine(c: C2, w: number, x: number, base: number, ww: number, hh: number, ink: number, seed: number, paper: string): void {
@@ -528,14 +516,15 @@ const wall: SceneLayer = {
     const top = 118;
     const HY = 182; // 穴の中心の高さ
     // 竹。節のある幹を墨の濃淡で
-    const bamboo = (x: number, hh: number, r: number, lean: number, ink: number, seed: number): void => {
+    const bamboo = (x: number, hh: number, thick: number, lean: number, ink: number, seed: number): void => {
       const col = mix('#e3e2df', '#565c62', ink);
       const colL = mix(col, mix('#e3e2df', ROKU, 0.35), 0.45);
       const n = Math.round(hh / 34);
       loopX(c, w, x, 90, () => {
-        for (let i = 0; i < n; i++) {
+        for (let i = 0; i <= n; i++) {
           const a = i / n;
-          const b = (i + 1) / n;
+          const b = (i + (i < n ? 1 : 0.7)) / n;
+          const r = i < n ? thick : thick * 0.4; // いちばん先は細い若い節
           const x0 = lean * a * a;
           const x1 = lean * b * b;
           const y0 = base + 6 - a * hh;
@@ -640,7 +629,7 @@ const wall: SceneLayer = {
 
 export const scene: Scene = {
   layers: [sky, far, mid, kasumi, town, wall],
-  air(c, _cam, time) {
+  air(c, cam, time) {
     // 墨の笹の葉が、ときどき風に流れる
     const cv = stamp('ana-leaf', 26, 10, (s) => {
       s.fillStyle = fade('#55585f', 0.8);
@@ -653,7 +642,7 @@ export const scene: Scene = {
     for (let i = 0; i < 6; i++) {
       const T = 13 + hash(i, 1) * 8;
       const u = wrap(time / T + hash(i, 2), 1);
-      const x = lerp(1010, -60, u) + Math.sin(time * 0.9 + i * 2) * 22;
+      const x = wrap(lerp(1080, 0, u) + Math.sin(time * 0.9 + i * 2) * 22 - cam.x * 1.15, 1080) - 60;
       const y = lerp(-20, 400, u * (0.6 + hash(i, 3) * 0.5)) + hash(i, 4) * 170 + Math.sin(time * 1.4 + i) * 12;
       c.save();
       c.globalAlpha = 0.5 * Math.sin(u * Math.PI);

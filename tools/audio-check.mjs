@@ -103,7 +103,8 @@ if (has('--tune')) {
     const s = await each(wantSfx, (p, x) => call(p, 'sfxRow', x));
     const t = await each(wantTracks, async (p, x) => call(p, 'trackRow', x, { sec: Math.min(150, await call(p, 'wholeSec', x)) }));
     const cur = await call(pages[0], 'getDb');
-    for (const x of s) await all('setSfxDb', x.name, Math.round(((cur.sfx[x.name] ?? 0) - x.off) * 10) / 10);
+    // 打つ音は大きくしすぎると、圧縮器で頭がつぶれて鈍くなる。圧縮前のピークが +5dB を超えない所で止める
+    for (const x of s) await all('setSfxDb', x.name, Math.round(((cur.sfx[x.name] ?? 0) + Math.min(-x.off, 5 - x.raw)) * 10) / 10);
     for (const x of t) await all('setTrackDb', x.id, Math.round(((cur.track[x.id] ?? 0) - x.off) * 10) / 10);
     const worst = (a) => Math.max(0, ...a.map((x) => Math.abs(x.off)));
     console.log(`補正 ${n + 1}回目: ずれの最大 効果音 ${worst(s).toFixed(1)}dB / 曲 ${worst(t).toFixed(1)}dB`);

@@ -5,6 +5,7 @@
 //   node tools/stage.ts 1-2 --map           地図全体と区画を表示
 //   node tools/stage.ts 1-2 --human 10      反応の遅れ(最大10フレーム)を混ぜて20回試し、成功率を出す
 //   node tools/stage.ts 1-2 --roll          通信の巻き戻しをまねて、計算がズレないかを確かめる
+//   node tools/stage.ts 1-2 --fuzz          でたらめな操作を全区画で流し続け、落ちない・値が壊れない・ズレないかを確かめる(--frames 4000)
 //   node tools/stage.ts --all [--ch 2]      全部。区画ごとの秒数も出す。巻き戻しの確認も行う
 import './only.mjs';
 
@@ -15,7 +16,7 @@ const { clone, hashState } = await import('../src/core/state.ts');
 const { asciiView } = await import('../src/plat/ascii.ts');
 const { allStages, getLevel } = await import('../src/plat/level.ts');
 const { runSolve } = await import('../src/plat/run.ts');
-const { initPlat, stepPlat } = await import('../src/plat/step.ts');
+const { initPlat, jumpToSection, stepPlat } = await import('../src/plat/step.ts');
 
 const arg = process.argv.slice(2);
 const has = (n: string) => arg.includes(n);
@@ -48,9 +49,13 @@ export function badValue(v: unknown, path = ''): string {
  * 記録した入力をもう一度流しながら、ときどき「外れた予測」で先へ進めては捨てる(ロールバック通信と同じこと)。
  * 盤面の外に状態を持っていたり、$ の中身を書き換えていたりすると、ここでズレる。
  */
-export function rollCheck(stage: string, log: [number, number][]): string {
+export function rollCheck(stage: string, log: [number, number][], sec = 0): string {
   const a = initPlat(stage, 1);
   let b = initPlat(stage, 1);
+  if (sec > 0) {
+    jumpToSection(a, sec);
+    jumpToSection(b, sec);
+  }
   const no = () => {};
   let p: [number, number] = [0, 0];
   let r = 12345;
@@ -80,7 +85,63 @@ export function rollCheck(stage: string, log: [number, number][]): string {
   return hashState(a) === hashState(b) ? '' : '巻き戻すと最後にズレる';
 }
 
-if (has('--all')) {
+/** でたらめだが、人がやりそうな入力の列。少しの間同じ操作を続けては変える */
+function randomLog(n: number, seed: number): [number, number][] {
+  let r = seed * 7919 + 17;
+  const rnd = () => ((r = (Math.imul(r, 1103515245) + 12345) >>> 0) / 4294967296);
+  const one = (): number[] => {
+    const out: number[] = [];
+    while (out.length < n) {
+      const dir = [1, 2, 2, 2, 0, 4, 8, 6][Math.floor(rnd() * 8)];
+      const b = [0, 0, 16, 16, 16, 32, 32, 64, 48][Math.floor(rnd() * 9)];
+      const len = 2 + Math.floor(rnd() * 34);
+      const at = Math.floor(rnd() * len);
+      const hold = rnd() < 0.3 ? len : 4 + Math.floor(rnd() * 12);
+      for (let k = 0; k < len; k++) out.push(dir | (k >= at && k < at + hold ? b : 0));
+    }
+    return out.slice(0, n);
+  };
+  const a = one();
+  const z = one();
+  return a.map((v, i) => [v, z[i]] as [number, number]);
+}
+function fuzz(stage: string, frames: number): string {
+  const lv = getLevel(stage);
+  for (const q of lv.secs)
+    for (let seed = 1; seed <= 3; seed++) {
+      const log = randomLog(frames, seed + q.i * 10);
+      const s = initPlat(stage, seed);
+      if (q.i) jumpToSection(s, q.i);
+      let p: [number, number] = [0, 0];
+      let deaths = 0;
+      const at = `区画${q.i + 1} 種${seed}`;
+      try {
+        for (let f = 0; f < log.length && !s.over; f++) {
+          stepPlat(s, [makePad(log[f][0], p[0]), makePad(log[f][1], p[1])], () => {});
+          p = log[f];
+          if (f % 50 === 0) {
+            const b = badValue(s);
+            if (b) return `${at} ${f}フレーム目: ${b}`;
+          }
+          deaths = s.deaths;
+        }
+      } catch (e: any) {
+        return `${at}: 落ちた ${e?.stack?.split('\n').slice(0, 3).join(' ') ?? e}`;
+      }
+      if (seed === 1) {
+        const r = rollCheck(stage, log.slice(0, 1500), q.i);
+        if (r) return `${at}: ${r}`;
+      }
+      if (seed === 3) console.log(`区画${q.i + 1}: 異常なし(${frames}フレーム×3。最後の回でやられた回数 ${deaths}、着いた区画 ${s.sec + 1})`);
+    }
+  return '';
+}
+
+if (has('--fuzz') && id) {
+  const r = fuzz(id, val('--frames', 4000));
+  console.log(r ? `✗ ${r}` : '○ でたらめな操作でも壊れない');
+  process.exit(r ? 1 : 0);
+} else if (has('--all')) {
   let bad = 0;
   const ch = val('--ch', -1);
   for (const d of allStages()) {

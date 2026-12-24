@@ -1077,13 +1077,8 @@ const HAT_ART: (HatArt | null)[] = [
   {
     mage: 'back',
     draw(t, sway) {
-      deco('M-13,2 L13,2 L9.4,8.4 L5.6,3.6 L0,9.4 L-5.6,3.6 L-9.4,8.4Z', PAL.white);
+      flat('M-13,2 L13,2 L9.4,8.4 L5.6,3.6 L0,9.4 L-5.6,3.6 L-9.4,8.4Z', PAL.white);
       line('M-13,2 L-9.4,8.4 L-5.6,3.6 L0,9.4 L5.6,3.6 L9.4,8.4 L13,2', PAL.red, 1);
-      if (pen.edge > 0) {
-        c.lineWidth = pen.edge;
-        c.strokeStyle = pen.edgeCol;
-        c.stroke(shape('M-13,2 L13,2 L9.4,8.4 L5.6,3.6 L0,9.4 L-5.6,3.6 L-9.4,8.4Z').p);
-      }
       solid('M-13,-1 C-13,-5.6 -7,-7 0,-7 C7,-7 13,-5.6 13,-1 C13,2.6 8,3.8 0,3.8 C-8,3.8 -13,2.6 -13,-1Z', PAL.paperL, '#dccbc4', PAL.white, 2.6, 1);
       c.save();
       c.translate(-sway * 1.4, 0);
@@ -1156,11 +1151,8 @@ const HAT_ART: (HatArt | null)[] = [
     mage: 'back',
     draw(t, sway) {
       const bowl = 'M-6.6,-21 C-14.6,-18 -15.4,-4 -8.4,1.6 Q0,5.4 8.4,1.6 C15.4,-4 14.6,-18 6.6,-21Z';
-      if (pen.edge > 0) {
-        c.lineWidth = pen.edge;
-        c.strokeStyle = pen.edgeCol;
-        c.stroke(shape(bowl).p);
-      } else {
+      if (pen.edge > 0) flat(bowl, '');
+      else {
         c.save();
         c.clip(shape(bowl).p);
         c.fillStyle = '#d9f4fb';

@@ -709,8 +709,8 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
     dip: [0.45, 0.7],
     play(k) {
       // 花火のように「どーん…ぱらぱら」
-      k.taiko({ kind: 'oo', rate: 0.6, vol: 1.3, rev: 0.4 });
-      k.taiko({ kind: 'oo', rate: 0.78, at: 0.03, vol: 0.8 });
+      k.taiko({ kind: 'oo', rate: 0.6, vol: 1.1, rev: 0.4 });
+      k.taiko({ kind: 'oo_soft', rate: 0.8, at: 0.05, vol: 0.8 });
       k.noise({ kind: 'lp', f: [[0, 6500], [0.12, 1500], [0.9, 130]], dur: 1, vol: 1.3, rev: 0.4 });
       k.grains({ kind: 'fire', dur: 0.95, n: 60, seed: 1 + (k.turn % 2), at: 0.2, vol: 0.6 });
     },
@@ -888,9 +888,9 @@ export const SFX_DEFS: Record<SfxName, SfxDef> = {
       // 呼ぶ側は 3・2・1 と rate を 0.08 ずつ上げてくる。それを音階の1段ずつに読みかえる(ソ・ラ・ド)
       const d = 3 + Math.max(0, Math.min(4, Math.round((k.rate - 1) / 0.08)));
       k.rate = 1;
-      k.taiko({ kind: 'shime', vol: 0.8 });
+      k.taiko({ kind: 'shime', vol: 0.45 });
       k.mallet({ f: k.deg(d), vol: 0.9 });
-      k.tone({ type: 'triangle', f: k.deg(d), dur: 0.2, vol: 0.9 });
+      k.tone({ type: 'triangle', f: k.deg(d), dur: 0.26, vol: 1.3 });
     },
   },
   count_go: {

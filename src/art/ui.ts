@@ -1106,6 +1106,74 @@ export function progress(c: Ctx, x: number, y: number, w: number, h: number, k: 
   c.restore();
 }
 
+/**
+ * 2人の割合を見せる綱引きの棒。k はミチの取り分 0〜1(0.5 で五分)、a と b は両端に書く数。
+ * 境目の赤い結び目が、多い側に押されて動く。t を渡すと矢羽根が境目へ押しよせる。例: どちらのせい? 5 対 2
+ */
+export function tug(c: Ctx, x: number, y: number, w: number, h: number, k: number, o: { a?: string | number; b?: string | number; t?: number } = {}): void {
+  const b = Math.max(1.5, h * 0.12); // 外枠
+  const ix = x + b;
+  const iy = y + b;
+  const iw = w - b * 2;
+  const ih = h - b * 2;
+  const mid = ix + iw * clamp01(k);
+  c.save();
+  roundRect(c, x + 2, y + 3, w, h, h / 2);
+  c.fillStyle = PAL.shadow;
+  c.fill();
+  roundRect(c, x, y, w, h, h / 2);
+  c.fillStyle = PAL.ink;
+  c.fill();
+  c.save();
+  roundRect(c, ix, iy, iw, ih, ih / 2);
+  c.clip();
+  for (const side of [0, 1]) {
+    const x0 = side ? mid : ix;
+    const len = side ? ix + iw - mid : mid - ix;
+    if (len < 0.5) continue;
+    c.save();
+    c.beginPath();
+    c.rect(x0, iy, len, ih);
+    c.clip();
+    c.fillStyle = side ? PAL.zure : PAL.michi;
+    c.fillRect(x0, iy, len, ih);
+    // 境目へ押しよせる矢羽根
+    const dir = side ? -1 : 1;
+    const step = ih * 1.35;
+    const run = ((o.t ?? 0) * ih * 0.7) % step;
+    c.beginPath();
+    for (let d = -run; d < len + step; d += step) {
+      const tip = mid - dir * (d - ih * 0.2);
+      c.moveTo(tip, iy + ih / 2);
+      c.lineTo(tip - dir * ih * 0.5, iy);
+      c.lineTo(tip - dir * ih * 1.05, iy);
+      c.lineTo(tip - dir * ih * 0.55, iy + ih / 2);
+      c.lineTo(tip - dir * ih * 1.05, iy + ih);
+      c.lineTo(tip - dir * ih * 0.5, iy + ih);
+      c.closePath();
+    }
+    c.fillStyle = side ? PAL.zureD : PAL.michiD;
+    c.globalAlpha *= 0.45;
+    c.fill();
+    c.restore();
+  }
+  c.fillStyle = fade(PAL.white, 0.3);
+  c.fillRect(ix, iy + ih * 0.1, iw, ih * 0.13);
+  c.fillStyle = PAL.paperL;
+  c.fillRect(mid - b * 0.6, iy, b * 1.2, ih);
+  c.restore();
+  // 数は、自分の色の上に書けるときだけ出す(5対0 の 0 を相手の色に重ねない)
+  for (const side of [0, 1]) {
+    const v = side ? o.b : o.a;
+    if (v === undefined) continue;
+    const size = h * 0.66;
+    const to: TextOpt = { font: 'head', size, base: 'middle', align: side ? 'right' : 'left', color: PAL.paperL, stroke: side ? PAL.zureX : PAL.michiX, strokeW: h * 0.07 };
+    if ((side ? ix + iw - mid : mid - ix) > textWidth(c, String(v), to) + h * 1.1) text(c, String(v), side ? x + w - h * 0.5 : x + h * 0.5, y + h * 0.5, to);
+  }
+  bow(c, Math.min(x + w - h * 0.6, Math.max(x + h * 0.6, mid)), y + h * 0.36, h * 1.55);
+  c.restore();
+}
+
 // ======== 題字の形 ========
 // 書体が届く前でも、のれん・合図・題字は必ず同じ形で出したいので、使う字だけ輪郭を持っておく。
 // Dela Gothic One(The Dela Gothic Project Authors, SIL Open Font License 1.1)の輪郭。1字=1000、下が+
