@@ -53,12 +53,12 @@ export const isSolidCode = (c: number): boolean => IS_SOLID[c] === 1;
 
 /** 縁の力の組み合わせ。灯籠(区画の頭)で切り替えられる */
 export interface Rules {
-  flip?: boolean; // 1章 跳ね: 跳ぶたびに朱と青緑が入れ替わる
+  flip?: boolean | { clap?: boolean }; // 1章 跳ね: 跳ぶたびに朱と青緑が入れ替わる
   rope?: boolean | { len?: number }; // 2章 縄
   see?: boolean; // 3章 目
   size?: boolean; // 4章 重さ
   mag?: boolean; // 5章 磁
-  sky?: boolean; // 6章 天地(ヅレの重力が逆)
+  sky?: boolean | { c?: number; sock?: number; cap?: number; wrap?: [number, number]; free?: number }; // 6章 天地(ヅレの重力が逆)
   bomb?: boolean; // 7章 荷
   portal?: boolean; // 8章 穴
   robo?: boolean; // 9章 体
@@ -123,6 +123,8 @@ export interface StageDef {
   /** 金メダルの目安 */
   par?: { time: number; deaths: number };
   boss?: boolean;
+  /** カメラをふだんより上へずらす量(px)。登るステージで、頭の上を広く見せたいとき */
+  up?: number;
   /** 境内(ハブ)。ゴールもやり直しもない */
   hub?: boolean;
   /** 章の仕組みへ渡す自由な設定 */
@@ -225,7 +227,8 @@ export function compileStage(def: StageDef): Level {
         const py = Y * T;
         const add = (d: EntDef) => ents.push({ ...d, x: px + (d.dx ?? 0) * T, y: py + (d.dy ?? 0) * T, sec: si, ch0: chr });
         if (s.ents && chr in s.ents) {
-          add(s.ents[chr]);
+          // 具を独自の文字で置いたとき(see などを付けたいとき)も、通し番号を振る
+          add(s.ents[chr].t === 'gu' && s.ents[chr].n === undefined ? { ...s.ents[chr], n: gu++ } : s.ents[chr]);
           continue;
         }
         if (s.tiles && chr in s.tiles) {
@@ -369,10 +372,15 @@ export function registerStage(d: StageDef): StageDef {
   LEVELS.delete(d.id);
   return d;
 }
+/** 番号から毎回同じ物を作るステージ(無限塔)。id の頭が prefix なら、初めて要るときに make で作る */
+const MAKERS: [string, (id: string) => StageDef][] = [];
+export function registerMaker(prefix: string, make: (id: string) => StageDef): void {
+  MAKERS.push([prefix, make]);
+}
 export function getLevel(id: string): Level {
   let l = LEVELS.get(id);
   if (!l) {
-    const d = DEFS.get(id);
+    const d = DEFS.get(id) ?? MAKERS.find(([p]) => id.startsWith(p))?.[1](id);
     if (!d) throw new LevelError(`ステージ ${id} が見つからない`);
     l = compileStage(d);
     LEVELS.set(id, l);

@@ -29,7 +29,7 @@ export function handleFx(v: View, gv: GameView, w: World, name: string, x = 0, y
     if (far < 1) audio.sfx(n, { vol: vol * (VOL[n] ?? 1) * (1 - far * 0.85), pan: Math.max(-0.8, Math.min(0.8, pan * 0.7)), ...(rate ? { rate } : {}) });
   };
   const own = FX_LOOK[name];
-  if (own && (s.t === 'stage' || s.t === 'hub')) {
+  if (own && (s.t === 'stage' || s.t === 'hub' || s.t === 'tower')) {
     own({ v, s: s.s, play, emit: (n, px, py, c, d) => p.emit(n, px, py, c, d), squash: (i, n) => gv.plat.squash(i, n), shake: (n) => v.shake(n * (1 - far)) }, x, y, a, b);
     return;
   }
@@ -156,6 +156,22 @@ export function handleFx(v: View, gv: GameView, w: World, name: string, x = 0, y
     case 'flip':
       play('flip', 0.8, b ? 1.12 : 1);
       return;
+    case 'cord_cut':
+      play('rope_yank', 1.1, 1.5);
+      play('break', 0.6);
+      return;
+    case 'cord_tie':
+      play('bell');
+      play('rope_tight', 0.9, 1.3);
+      return;
+    case 'tower_rec':
+      play('fanfare');
+      return;
+    case 'tower_end':
+      play('boss_roar');
+      play('rope_yank', 1.2, 0.8);
+      v.shake(11);
+      return;
     case 'crumble':
       play('crumble');
       p.emit('dust', x, y);
@@ -181,7 +197,7 @@ export function musicOf(w: World): string | null {
       const m = miniOf(s.id)?.mode;
       return s.phase === 'how' ? 'ennichi' : s.phase === 'end' ? null : s.m && m?.music ? m.music(s.m) : 'mini_fast';
     }
-    case 'tower': return 'tower';
+    case 'tower': return s.end ? null : 'tower';
     case 'result': return 'result';
     case 'ending': return 'ending';
     default: return null;

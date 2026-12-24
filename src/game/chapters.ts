@@ -12,7 +12,7 @@ export interface Chapter {
 }
 export const CHAPTERS: Chapter[] = [
   { ch: 0, kan: '境', name: '序の縁', sub: 'まずは2人で歩く', ability: [['A', 'ジャンプ'], ['B', 'つかむ・投げる']] },
-  { ch: 1, kan: '跳', name: '跳ねの縁', sub: '跳ぶたびに、足場が入れ替わる', ability: [['A', '跳ぶと床が入れ替わる']] },
+  { ch: 1, kan: '跳', name: '跳ねの縁', sub: '跳ぶたびに、足場が入れ替わる', ability: [['A', '跳ぶと入れ替わる'], ['B', 'ふんばる'], ['C', '柏手']] },
   { ch: 2, kan: '縄', name: '縄の縁', sub: '2人は1本の縄でつながっている', ability: [['B', 'ふんばる・壁につかまる'], ['C', '縄を引く']] },
   { ch: 3, kan: '目', name: '目の縁', sub: '見えているものが、2人で違う', ability: [['C', '指さす']] },
   { ch: 4, kan: '重', name: '重さの縁', sub: '大きさを2人で分け合う', ability: [['C', '相方から大きさをもらう']] },
@@ -76,6 +76,12 @@ export function chapterOpen(p: Progress, ch: number): boolean {
   for (let c = 1; c <= 9; c++) if (chapterPassed(p, c)) past++;
   return ch <= 3 + past;
 }
+/** 無限塔が開くか。塔の部屋は1〜3章の縁を使うので、その3つを越えたら入れる */
+const TOWER_NEED = [1, 2, 3];
+export const towerOpen = (p: Progress): boolean => p.open === 1 || TOWER_NEED.every((c) => chapterPassed(p, c));
+export const towerWhy = (p: Progress): string => `${TOWER_NEED.filter((c) => !chapterPassed(p, c)).map((c) => `${c}章`).join('と')}を越えると開く`;
+/** 塔のメダル。銅=5階 銀=15階 金=25階 */
+export const towerMedal = (top: number): 0 | 1 | 2 | 3 => (top >= 25 ? 3 : top >= 15 ? 2 : top >= 5 ? 1 : 0);
 /** 開いている章の番号(境内の鳥居の見た目に使う) */
 export const openChapters = (p: Progress): number[] => CHAPTERS.filter((c) => chapterOpen(p, c.ch)).map((c) => c.ch);
 /** ステージが開いているか。前のステージを終えていれば次へ進める */
@@ -100,5 +106,5 @@ const bits = (n: number): number => {
   for (let v = n; v; v &= v - 1) c++;
   return c;
 };
-/** 集めた具。ステージで拾った数と、縁日のメダル(銅1 銀2 金3) */
-export const guTotal = (p: Progress): number => Object.values(p.stages).reduce((a, s) => a + bits(s.gu), 0) + Object.values(p.minis).reduce((a, m) => a + m.medal, 0);
+/** 集めた具。ステージで拾った数と、縁日と塔のメダル(銅1 銀2 金3) */
+export const guTotal = (p: Progress): number => Object.values(p.stages).reduce((a, s) => a + bits(s.gu), 0) + Object.values(p.minis).reduce((a, m) => a + m.medal, 0) + towerMedal(p.tower);

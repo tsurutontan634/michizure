@@ -6,10 +6,11 @@ import { rndInt } from '../core/state.ts';
 import { getLevel, hasStage } from '../plat/level.ts';
 import { initPlat, stepPlat, skipSection } from '../plat/step.ts';
 import { respawnNow } from '../plat/flow.ts';
-import { platAwards } from './awards.ts';
-import { chapterOpen, nextStage, openChapters, pastChapters, stageOpen, stagesOf } from './chapters.ts';
+import { addTotals, platAwards } from './awards.ts';
+import { chapterOpen, nextStage, openChapters, pastChapters, stageOpen, stagesOf, towerOpen } from './chapters.ts';
 import { stepHub } from './hub.ts';
 import { stepMini } from './minirun.ts';
+import { makeTower, redoFloor, stepTower } from './tower.ts';
 import { NO_TAP } from './world.ts';
 import type { Menu, Req, ResultScene, Scene, World } from './world.ts';
 import '../levels/all.ts';
@@ -37,7 +38,7 @@ export function makeScene(w: World, r: Req): Scene {
     case 'ending':
       return { t: 'ending', k: 0 };
     case 'tower':
-      return makeScene(w, { t: 'hub' });
+      return makeTower(w, r.next === 1);
     default: {
       const s = initPlat('hub', rndInt(w, 1 << 30));
       if (r.at) {
@@ -52,6 +53,7 @@ export function makeScene(w: World, r: Req): Scene {
       s.x.open = openChapters(w.prog);
       s.x.past = pastChapters(w.prog);
       s.x.fin = w.prog.seen.ending ? 1 : 0;
+      s.x.tower = towerOpen(w.prog) ? 1 : 0;
       return { t: 'hub', s, menu: null };
     }
   }
@@ -88,7 +90,7 @@ const canPause = (w: World): boolean => w.scene.t === 'stage' || w.scene.t === '
 export function pauseItems(w: World): { id: 'go' | 'redo' | 'skip' | 'set' | 'hub' | 'leave'; name: string }[] {
   const s = w.scene;
   if (s.t === 'hub') return [{ id: 'go', name: 'つづける' }, { id: 'set', name: '設定' }, { id: 'leave', name: '題名へもどる' }];
-  const redo = s.t === 'mini' ? '最初からやり直す' : s.t === 'tower' ? 'この階からやり直す' : '灯籠からやり直す';
+  const redo = s.t === 'mini' ? '最初からやり直す' : s.t === 'tower' ? 'やり直す(緒が1本切れる)' : '灯籠からやり直す';
   const items = [{ id: 'go' as const, name: 'つづける' }, { id: 'redo' as const, name: redo }, { id: 'set' as const, name: '設定' }, { id: 'hub' as const, name: '境内へもどる' }];
   // 何度もやられた所は、先へ進めるようにする(メダルは付かない)
   if (s.t === 'stage' && !s.end && s.s.fails >= SKIP_AFTER) return [...items.slice(0, 2), { id: 'skip', name: '次の灯籠へ飛ばす' }, ...items.slice(2)];
@@ -129,6 +131,7 @@ function stepPause(w: World, pads: Pads, fx: Fx): void {
         const sc = w.scene;
         if (sc.t === 'stage' && !sc.end) respawnNow(sc.s, fx);
         else if (sc.t === 'mini') go(w, { t: 'mini', id: sc.id });
+        else if (sc.t === 'tower') redoFloor(sc, fx);
       } else if (id === 'skip') {
         if (w.scene.t === 'stage') skipSection(w.scene.s, fx);
       } else if (id === 'hub') go(w, { t: 'hub', at: homeGate(w) });
@@ -203,10 +206,7 @@ function toStageResult(w: World): void {
   w.prog.stages[sc.id] = old
     ? { time: best ? s.t : old.time, deaths: full ? Math.min(old.medal ? old.deaths : s.deaths, s.deaths) : old.deaths, medal: Math.max(old.medal, medal), gu: old.gu | s.gu, n: old.n + 1 }
     : { time: full ? s.t : 0, deaths: s.deaths, medal, gu: s.gu, n: 1 };
-  for (const k of ['blame', 'jumps', 'heads', 'shove', 'gu'] as const) {
-    const t = w.prog.tot[k] ?? [0, 0];
-    w.prog.tot[k] = [t[0] + s.st[k][0], t[1] + s.st[k][1]];
-  }
+  addTotals(w.prog, s.st);
   w.progN++;
   const res: ResultScene = {
     t: 'result', kind: 'stage', id: sc.id, k: 0, medal, best: best as 0 | 1, time: s.t, deaths: s.deaths, score: 0, winner: -1,
@@ -286,7 +286,7 @@ function stepCall(w: World, pads: Pads, fx: Fx): void {
   // 2人のジャンプが「ハイ!」からどれだけずれたか。いちばん近い1回だけを見る
   const off = t - CALL_GO;
   if (off >= -CALL_WIN && off <= CALL_WIN) for (const i of [0, 1] as const) if (pads[i].pressed & BTN.A && Math.abs(off) < Math.abs(a[i])) a[i] = off;
-  if (off === CALL_WIN && w.scene.t === 'stage' && a[0] !== NO_TAP && a[1] !== NO_TAP && Math.abs(a[0] - a[1]) > 15) w.scene.s.st.callMiss[by]++;
+  if (off === CALL_WIN && (w.scene.t === 'stage' || w.scene.t === 'tower') && a[0] !== NO_TAP && a[1] !== NO_TAP && Math.abs(a[0] - a[1]) > 15) w.scene.s.st.callMiss[by]++;
   if (t === CALL_BEAT) fx('count', 0, 0, 2);
   else if (t === CALL_BEAT * 2) fx('count', 0, 0, 1);
   else if (t === CALL_GO) fx('count_go');
@@ -324,6 +324,7 @@ export const director: Sim<World> = {
       case 'hub': stepHub(w, pads, fx); break;
       case 'stage': stepStage(w, pads, fx); break;
       case 'mini': stepMini(w, pads, fx); break;
+      case 'tower': stepTower(w, pads, fx); break;
       case 'result': stepResult(w, pads, fx); break;
       case 'ending':
         w.scene.k++;

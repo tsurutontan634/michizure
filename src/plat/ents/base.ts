@@ -720,7 +720,8 @@ registerEnt('boulder', {
 registerEnt('rise', {
   // せり上がるもの(溶岩・川)。文字の行が最初の高さ。to=止まる高さ(上へ何タイル) spd  ch か、その区画の灯籠がともると動き出す
   // 2人が離れすぎると少し速くなる(back タイル以上離れたら catchup 倍)
-  make: (d) => ({ x: 0, y: d.y, w: 1, h: 1, solid: 0, by: d.y, go: 0, wide: 1, tm: 0 }),
+  // keep: 灯籠がともるたび(やり直しでも)、その灯籠の keep タイル下から始め直す  spds: 今の区画ごとの速さ
+  make: (d) => ({ x: 0, y: d.y, w: 1, h: 1, solid: 0, by: d.y, go: 0, wide: 1, tm: 0, at: -1 }),
   step(e, k) {
     const d = k.def(e);
     if (!e.go) {
@@ -731,10 +732,18 @@ registerEnt('rise', {
       return;
     }
     e.tm++;
+    if (d.keep && e.at !== k.s.sec) {
+      // 下がるのは見えるように、上がるのは画面の外なので一度に
+      const y = k.lv.secs[k.s.sec].spawn[0].y + d.keep * T;
+      if (e.y < y) e.y = Math.min(y, e.y + 9);
+      else e.y = y;
+      if (e.y === y) e.at = k.s.sec;
+      return;
+    }
     if (e.tm < (d.delay ?? 40)) return;
     const low = Math.max(k.s.h[0].y + k.s.h[0].h, k.s.h[1].y + k.s.h[1].h);
     const far = e.y - low > (d.back ?? 10) * T;
-    e.y = Math.max(e.by - (d.to ?? 60) * T, e.y - (d.spd ?? 0.9) * (far ? d.catchup ?? 2.2 : 1));
+    e.y = Math.max(e.by - (d.to ?? 60) * T, e.y - (d.spds ? d.spds[k.s.sec] ?? 0 : d.spd ?? 0.9) * (far ? d.catchup ?? 2.2 : 1));
     for (let i = 0; i < 2; i++) {
       const h = k.s.h[i];
       if (h.y + h.h > e.y + 8) k.kill(i as 0 | 1, d.kind ?? 'lava');

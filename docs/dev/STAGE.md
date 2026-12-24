@@ -49,6 +49,8 @@ registerStage({
   `pats`(型の数)、`opt`(章の仕組みへ渡す自由な設定。`k.lv.secs[k.s.sec].opt`)。
 - 型: `pats: 8` とすると、開始時と、やり直すたびに 0〜7 から直前と違う番号を選ぶ。部品の `pos: [[dx,dy],…]` で番号ごとの位置、`pats: [0,3]` でその番号のときだけ存在、を決める。
   今の番号は `s.pat[区画]`、自動操作では `b.pat`。覚えて解く遊びにしたくない所で使う。
+- 縦に登るステージでは、`registerStage` に `up: 100` のように書くと、カメラがその分だけ上を広く映す(下にいる人は画面に残る)。
+- 番号から毎回同じ物を作るステージ(無限塔)は `registerMaker('tw-', (id) => StageDef)`。`src/levels/ch11.ts`。検査は `node tools/tower.ts`。
 - 部品に共通の項目: `dx dy`(文字からのずれ、タイル)、`see`(0/1 その人にだけ見える)、`only`(0/1 その人にだけ固い)、`ch`(信号)。
 
 ## 3. 基本の部品(`ents/base.ts` のコメントに全部の項目がある)
@@ -64,7 +66,7 @@ registerStage({
 | logic | op: and or not latch delay, in:[信号…], ch, time |
 | door | ch, w h, need, inv, latch, dir(開く向き), spd |
 | saw dart laser press fan boulder | それぞれ dir every phase spd path r など |
-| rise / chase | せり上がる・追ってくる。to spd back catchup delay kind。その区画の灯籠がともると動く(ch でも可) |
+| rise / chase | せり上がる・追ってくる。to spd back catchup delay kind。その区画の灯籠がともると動く(ch でも可)。rise は keep(灯籠がともる・やり直すたびに、灯籠の下◯タイルから始め直す)と spds(区画ごとの速さ)も |
 | box / key / lock / cannon / walker / flyer / sign / deco | 押せる箱、鍵と錠、人間大砲、敵、立て札(text)、飾り |
 
 ## 4. 縁の力と部品を書く

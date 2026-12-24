@@ -51,6 +51,8 @@ export interface RuleLook {
   cam?(t: CamAim, k: LookCtx): void;
   /** true を返す間、この画面を左右反対に映す(文字は反対にしない) */
   mirror?(k: LookCtx): boolean;
+  /** だれの目で見るか(LookCtx.eye)を差し替える。undefined ならそのまま */
+  eye?(k: LookCtx): -1 | 0 | 1 | undefined;
   /** 主役の絵に渡す値を変える */
   pose?(p: HeroPose, i: 0 | 1, k: LookCtx): void;
 }

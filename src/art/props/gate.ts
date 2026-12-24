@@ -617,7 +617,7 @@ export const gate: PropDraw = (c, e, d, k, layer) => {
   const x = e.x + e.w / 2;
   const y = e.y + e.h;
   const t = k.time;
-  const open = d.to !== 'chapter' || isOpen(d, k);
+  const open = d.to === 'tower' ? k.s.x.tower !== 0 : d.to !== 'chapter' || isOpen(d, k);
   const both = e.in === 3;
   if (open && both) {
     glowAt(c, '#ffe2a0', x, y - 46, 96 + sin(t * 6) * 3, 1, t * 0.2);
@@ -642,6 +642,10 @@ export const gate: PropDraw = (c, e, d, k, layer) => {
   }
   if (d.to === 'tower') {
     put(c, towerGate(), x, y);
+    if (!open) {
+      put(c, sealed(), x, y);
+      return;
+    }
     for (let i = 0; i < 4; i++) {
       const q = (t * 0.22 + i / 4) % 1;
       twinkle(c, x - 15 + hash(i, 3) * 30, y - 8 - q * 36, 3.4 * sin(q * Math.PI), '#fff3c4');

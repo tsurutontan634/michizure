@@ -312,7 +312,7 @@ function baseB(i: 0 | 1, h: Hero, p: Pad, k: Ctx): void {
     }
   }
   if (h.grab === 2) {
-    if (!(p.held & BTN.B) || !h.on) h.grab = 0;
+    if (!(p.held & BTN.B) || !h.on || (h.on === 3 && !riding(s, i))) h.grab = 0; // 頭の上でふんばっていても、相方がどいたら落ちる
   } else if (h.grab === 0 && h.on && p.held & BTN.B && !isDuck(h)) {
     h.grab = 2;
     h.grabId = h.on === 2 ? h.onId : -1;

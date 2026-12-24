@@ -11,6 +11,8 @@ npm run dev                      # http://localhost:8123 で配り、変更を�
 npm run check                    # 型
 npm test                         # 計算・通信の試験
 node tools/stage.ts --all        # 全ステージを自動操作でクリアできるか、巻き戻してもズレないか
+node tools/mini.ts mochi         # 縁日のミニゲームを、上手・普通・下手・棒立ちの組で20回ずつ
+node tools/tower.ts --climb 6    # 無限塔。部屋ごとの検査は引数なしで
 node tests/e2e-game.mjs          # 2つのブラウザを実際につないで、部屋づくりから結果画面まで
 node tools/shot.mjs --help       # 画面を撮る(使い方はファイルの先頭)
 ```

@@ -124,6 +124,7 @@ export class PlatView {
       mir: false,
     };
     const rules = Object.keys(s.rules).filter((q) => s.rules[q] && RULE_LOOK[q]).map((q) => RULE_LOOK[q]);
+    for (const r of rules) k.eye = r.eye?.(k) ?? k.eye;
     updateCam(cam, s, lv, v.me, [mid(0), mid(1)], v.dt, v.time, (t) => {
       for (const r of rules) r.cam?.(t, k);
     });
@@ -161,7 +162,7 @@ export class PlatView {
     c.translate(VIEW_W / 2 + cam.ox, VIEW_H / 2 + cam.oy);
     c.scale(cam.z, cam.z);
     c.translate(-cam.x, -cam.y);
-    const ts = { flip: s.flip, flipT: v.time - this.flipAt, me: k.eye < 0 ? k.eye : (((k.eye as number) ^ s.swap) as 0 | 1), see: !!s.rules.see, time: v.time };
+    const ts = { flip: s.flip, flipT: v.time - this.flipAt, me: k.eye < 0 ? k.eye : (((k.eye as number) ^ s.swap) as 0 | 1), see: !!s.rules.see, time: v.time, warn: s.x.flip?.t ?? 0 };
     const ents = (layer: 'back' | 'mid' | 'front') => {
       for (const e of s.e) {
         if (e.off || (e.wide !== 1 && e.tall !== 1 && e.t !== 'laser' && (e.x > x1 + 60 || e.x + e.w < x0 - 60 || e.y > y1 + 60 || e.y + e.h < y0 - 60))) continue;
@@ -320,7 +321,7 @@ export class PlatView {
       }
     }
     // 道連れの数(どちらのせいか)
-    if (lv.def.ch >= 0 && !lv.def.hub) {
+    if (lv.def.ch >= 0 && lv.def.ch !== 11 && !lv.def.hub) {
       const y = 24;
       const cx = VIEW_W / 2;
       panel(c, cx - 82, y - 15, 164, 30, { kind: 'dark', r: 15, alpha: 0.72 });

@@ -42,7 +42,7 @@ export type Req =
   | { t: 'hub'; at?: string }
   | { t: 'stage'; id: string }
   | { t: 'mini'; id: string }
-  | { t: 'tower' }
+  | { t: 'tower'; next?: 1 }
   | { t: 'talk'; lines: string[]; then: Req; seen?: string }
   | { t: 'ending' };
 
@@ -86,7 +86,21 @@ export interface MiniScene {
 export interface TowerScene {
   t: 'tower';
   k: number;
-  m: any;
+  seed: number;
+  /** 何本目の10階か(0から) */
+  part: number;
+  s: PlatState;
+  /** 残っている堪忍袋の緒 */
+  life: number;
+  /** だれが何本切ったか */
+  cut: [number, number];
+  /** 最後に切れたときの k と、切った人(-1=2人とも・やり直し) */
+  cutK: number;
+  by: -1 | 0 | 1;
+  /** 登り切った最高の階と、始める前の最高記録 */
+  top: number;
+  best: number;
+  /** 0=登っている。緒が全部切れてからのフレーム */
   end: number;
 }
 export interface ResultScene {
@@ -102,6 +116,8 @@ export interface ResultScene {
   winner: -1 | 0 | 1;
   gu: number;
   guMax: number;
+  /** 塔: それまでの最高の階 */
+  old?: number;
   blame: [number, number];
   awards: Award[];
   sel: number;

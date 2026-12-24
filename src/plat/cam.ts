@@ -72,6 +72,12 @@ export function updateCam(cam: Cam, s: PlatState, lv: Level, me: -1 | 0 | 1, pos
     const far = Math.max(Math.abs(dx) / (VIEW_W * 0.8), Math.abs(dy) / (VIEW_H * 0.8));
     z *= clamp(1.06 - Math.max(0, far - 0.6) * 0.28, 0.82, 1);
   }
+  const up = lv.def.up ?? 0;
+  if (up && !free) {
+    // 上を広く見せる。下にいる人は、必ず画面に残す
+    const low = me < 0 || mode === 'both' ? Math.max(p[1], q[1]) : pos[me === 1 ? 1 : 0][1];
+    fy = Math.max(fy - up, Math.min(fy, low - VIEW_H / z / 2 + 70));
+  }
   if (tweak) {
     const a: CamAim = { x: fx, y: fy, z, free };
     tweak(a);

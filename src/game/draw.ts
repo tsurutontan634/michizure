@@ -11,13 +11,14 @@ import { PlatView } from '../plat/view.ts';
 import { getLevel } from '../plat/level.ts';
 import { MINIS, fmtScore, miniOf } from '../mini/index.ts';
 import { CALL_BEAT, CALL_END, CALL_GO, RESULT_ITEMS, WIPE_END, WIPE_MID, pauseItems } from './director.ts';
-import { CHAPTERS, chapterDone, chapterOf, chapterOpen, guTotal, sealedWhy, stageOpen, stagesOf } from './chapters.ts';
+import { CHAPTERS, chapterDone, chapterOf, chapterOpen, guTotal, sealedWhy, stageOpen, stagesOf, towerOpen, towerWhy } from './chapters.ts';
 import { gateAt, hatNeed, hatOpen } from './hub.ts';
 import { Demo, roleCard } from './howto.ts';
 import { keyOf, labels } from './labels.ts';
 import { COUNT_BEAT } from './minirun.ts';
+import { towerHud, towerMenu, towerResult } from './towerview.ts';
 import { NO_TAP, heroName } from './world.ts';
-import type { HubScene, Menu, MiniScene, ResultScene, StageScene, TalkScene, World } from './world.ts';
+import type { HubScene, Menu, MiniScene, ResultScene, StageScene, TalkScene, TowerScene, World } from './world.ts';
 
 type C2D = CanvasRenderingContext2D;
 export const fmtTime = (f: number): string => {
@@ -44,6 +45,11 @@ export class GameView {
     switch (s.t) {
       case 'hub': this.hub(v, w, s, p.scene as HubScene); break;
       case 'stage': this.stage(v, s, p.scene as StageScene); break;
+      case 'tower': {
+        this.plat.draw(v, s.s, (p.scene as TowerScene).s);
+        towerHud(v, s);
+        break;
+      }
       case 'talk': talk(v, s); break;
       case 'mini': mini(v, w, s, p.scene as MiniScene, this.demo); break;
       case 'result': result(v, w, s); break;
@@ -83,7 +89,10 @@ export class GameView {
         open = chapterOpen(w.prog, d.ch);
         name = open ? ch.name : '???';
         sub = chapterDone(w.prog, d.ch) ? '済' : '';
-      } else name = { fair: '縁日', tower: '無限塔', closet: '着替え', board: '記録' }[d.to as string] ?? '';
+      } else {
+        name = { fair: '縁日', tower: '無限塔', closet: '着替え', board: '記録' }[d.to as string] ?? '';
+        if (d.to === 'tower') open = towerOpen(w.prog);
+      }
       text(c, name, x, y, { size: 17, align: 'center', base: 'bottom', color: open ? PAL.paperL : fade(PAL.paperL, 0.6), stroke: PAL.ink, strokeW: 3 });
       if (sub) text(c, sub, x + 44, y - 14, { size: 13, align: 'center', base: 'middle', color: PAL.gold, stroke: PAL.ink, strokeW: 3 });
     }
@@ -92,8 +101,9 @@ export class GameView {
       if (g && !w.wipe) {
         const wait = g.in === 1 ? v.names[1] : v.names[0];
         panel(c, VIEW_W / 2 - 170, VIEW_H - 74, 340, 46, { kind: 'paper', r: 14 });
-        if (g.to === 'chapter' && !chapterOpen(w.prog, g.ch)) {
-          text(c, sealedWhy(w.prog, g.ch), VIEW_W / 2, VIEW_H - 51, { size: 18, align: 'center', base: 'middle', color: PAL.ink, max: 310 });
+        const shut = g.to === 'chapter' ? !chapterOpen(w.prog, g.ch) : g.to === 'tower' && !towerOpen(w.prog);
+        if (shut) {
+          text(c, g.to === 'tower' ? towerWhy(w.prog) : sealedWhy(w.prog, g.ch), VIEW_W / 2, VIEW_H - 51, { size: 18, align: 'center', base: 'middle', color: PAL.ink, max: 310 });
         } else if (g.both) {
           keycap(c, '↑', VIEW_W / 2 - 60, VIEW_H - 51, { align: 'center', hot: true });
           text(c, '入る', VIEW_W / 2 - 34, VIEW_H - 51, { size: 19, base: 'middle', color: PAL.ink });
@@ -108,8 +118,8 @@ export class GameView {
     else if (s.menu.kind === 'closet') closet(v, w, s.menu);
     else if (s.menu.kind === 'board') board(v, w, s.menu);
     else {
-      panel(c, 280, 180, 400, 180, { kind: 'paper', r: 18 });
-      text(c, '準備中', VIEW_W / 2, 270, { size: 30, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
+      towerMenu(v, w);
+      ready(v, s.menu, VIEW_W / 2 + 20, 406);
     }
   }
 
@@ -428,7 +438,7 @@ function result(v: View, w: World, s: ResultScene): void {
     text(c, v.names[i], x, 446, { size: 19, align: 'center', base: 'middle', color: i ? PAL.zureD : PAL.michiD });
   }
   // まん中の札
-  panel(c, 300, 22, 360, s.kind === 'stage' ? 330 : 250, { kind: 'paper', r: 20 });
+  panel(c, 300, 22, 360, s.kind === 'mini' ? 250 : s.kind === 'tower' ? 300 : 330, { kind: 'paper', r: 20 });
   text(c, title, VIEW_W / 2, 58, { size: 29, font: 'head', align: 'center', base: 'middle', color: PAL.ink, max: 330 });
   if (s.kind === 'stage') {
     if (k > 70) medal(c, VIEW_W / 2, 128, 40 * (1 + Math.max(0, 0.7 - (k - 70) / 12)), clamp(s.medal, 0, 3) as 0 | 1 | 2 | 3);
@@ -458,7 +468,8 @@ function result(v: View, w: World, s: ResultScene): void {
     c.fillRect(339 + 282 * g, y - 10, 282 * (1 - g), 22);
     if (s.blame[0]) text(c, String(s.blame[0]), 348, y + 1, { size: 17, base: 'middle', color: PAL.paperL });
     if (s.blame[1]) text(c, String(s.blame[1]), 612, y + 1, { size: 17, align: 'right', base: 'middle', color: PAL.paperL });
-  } else {
+  } else if (s.kind === 'tower') towerResult(v, s);
+  else {
     const md = s.kind === 'mini' ? miniOf(s.id) : undefined;
     const vs = s.winner >= 0;
     if (vs) {

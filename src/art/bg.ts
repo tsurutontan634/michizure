@@ -156,12 +156,13 @@ function fillSky(c: C2D, cols: readonly string[], W: number, H: number, y1: numb
 export function drawBackground(c: C2D, theme: Theme, cam: BgCam, time: number, px: number): void {
   const b = bakedFor(theme, px);
   const m = c.getTransform();
-  const k = m.a; // 論理1px が、いま実際の何画素か
+  const k = Math.abs(m.a); // 論理1px が、いま実際の何画素か
+  const side = m.a < 0 ? -1 : 1; // 鏡写し(3章)では左右を返して描く
   const W = Math.ceil(VIEW_W * k);
   const H = Math.ceil(VIEW_H * k);
   const ox = Math.round(m.e);
   const oy = Math.round(m.f);
-  c.setTransform(1, 0, 0, 1, ox, oy);
+  c.setTransform(side, 0, 0, 1, ox, oy);
   if (!b) {
     fillSky(c, theme.sky, W, H, H);
     c.setTransform(m);
@@ -223,7 +224,7 @@ export function drawBackground(c: C2D, theme: Theme, cam: BgCam, time: number, p
       if (y0 > H || y0 + th < -pad) continue;
       for (let j = a0; j <= a1; j++) {
         c.save();
-        c.setTransform(k, 0, 0, k, ox + j * tw - scroll, oy + y0);
+        c.setTransform(side * k, 0, 0, k, ox + side * (j * tw - scroll), oy + y0);
         l.live(c, time, theme, j + v * 7);
         c.restore();
       }

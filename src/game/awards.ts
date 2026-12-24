@@ -1,7 +1,7 @@
 // 結果発表の「賞」。通話のネタになるように、ほめるより茶化す。
 // 統計(s.st)のうち、2人の差が大きいものから選ぶ。章ごとの統計も同じ表で競わせる。
 import type { PlatStats } from '../plat/state.ts';
-import type { Award } from './world.ts';
+import type { Award, Progress } from './world.ts';
 
 interface Cand { who: 0 | 1; name: string; why: string; w: number }
 /** k: 統計の名前 / min: この数から / w: 選ばれやすさ / why: ひとこと(n=本人の数) / to: 'other' なら相方に渡す */
@@ -53,6 +53,14 @@ const BOTH: { ok: (st: PlatStats) => boolean; name: string; why: (st: PlatStats)
   { ok: (s) => (s.pitari?.[0] ?? 0) >= 6, name: '以心伝心', why: (s) => `${s.pitari[0]}回、同時に跳んだ`, w: 2 },
   { ok: (s) => (s.bump?.[0] ?? 0) >= 4, name: '石頭コンビ', why: (s) => `頭を${s.bump[0]}回ぶつけ合った`, w: 2.4 },
 ];
+
+/** 通算の記録(境内の掲示板)に足す */
+export function addTotals(p: Progress, st: PlatStats): void {
+  for (const k of ['blame', 'jumps', 'heads', 'shove', 'gu'] as const) {
+    const t = p.tot[k] ?? [0, 0];
+    p.tot[k] = [t[0] + st[k][0], t[1] + st[k][1]];
+  }
+}
 
 /** 差が大きいものから、1人2つまで選ぶ。前のステージで出た賞(last)は出にくくして、顔ぶれを変える */
 export function platAwards(st: PlatStats, last: readonly string[] = []): Award[] {

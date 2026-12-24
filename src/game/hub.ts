@@ -6,7 +6,7 @@ import { getLevel } from '../plat/level.ts';
 import { overlap } from '../plat/phys.ts';
 import { stepPlat } from '../plat/step.ts';
 import { MINIS } from '../mini/index.ts';
-import { chapterOpen, guTotal, stageOpen, stagesOf } from './chapters.ts';
+import { chapterOpen, guTotal, stageOpen, stagesOf, towerOpen } from './chapters.ts';
 import { go, startFromMenu } from './director.ts';
 import type { HubScene, Menu, World } from './world.ts';
 
@@ -53,6 +53,9 @@ export function stepHub(w: World, pads: Pads, fx: Fx): void {
     let sel = st.findIndex((d) => !w.prog.stages[d.id]);
     if (sel < 0) sel = 0;
     s.menu = { kind: 'chapter', ch: g.ch, sel, k: 0, ready: [0, 0] };
+  } else if (g.to === 'tower' && !towerOpen(w.prog)) {
+    fx('ui_error');
+    return;
   } else s.menu = { kind: g.to as Menu['kind'], ch: 0, sel: 0, k: 0, ready: [0, 0] };
   fx('ui_ok');
 }

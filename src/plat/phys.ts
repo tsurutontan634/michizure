@@ -170,7 +170,7 @@ export const overlap = (a: { x: number; y: number; w: number; h: number }, b: { 
 
 export const anchored = (h: Hero): boolean => h.grab !== 0;
 /** 主役どうしが固いか。章によっては重ならせる */
-export const heroesSolid = (s: PlatState): boolean => !s.rules.ghost && !s.h[0].gone && !s.h[1].gone;
+export const heroesSolid = (s: PlatState): boolean => !s.rules.ghost && !s.h[0].gone && !s.h[1].gone && !(s.x.sky?.thru > 0); // 天地の縁では、すれ違う間と足裏がくっついている間はすり抜ける
 /** 縄の章では、どちらかが空中にいる間は横と下からすり抜ける(釣り上げた相方が自分の体に引っかからないように)。頭には乗れる */
 const passing = (s: PlatState): boolean => !!(s.rules.rope || s.rules.soft) && (!s.h[0].on || !s.h[1].on);
 

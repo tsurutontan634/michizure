@@ -17,6 +17,8 @@ export interface TerrainState {
   /** 見え方の章か。true のとき、see 付きのタイルは本人の画面にだけ出す */
   see: boolean;
   time: number;
+  /** 跳ね床の予告の残りフレーム(0=なし)。実体の側が震える */
+  warn?: number;
 }
 export interface Terrain {
   /** 見えている範囲(世界px)だけ描く。世界座標の変換がかかった状態で呼ばれる */
@@ -1719,7 +1721,9 @@ function spikes(b: Bk): void {
     const up = k === TL.SPIKE_U || k === TL.SPIKE_D;
     const s = k === TL.SPIKE_U || k === TL.SPIKE_R ? 1 : -1;
     const same = (n: number): boolean => (up ? b.code(x + s * n, y) : b.code(x, y + s * n)) === k;
-    if (same(-1)) return;
+    // 列の頭が隣の焼き枚にあるときは、この枚の端から描き始める
+    const edge = up ? x === (s > 0 ? b.w.x0 : b.w.x1 - 1) : y === (s > 0 ? b.w.y0 : b.w.y1 - 1);
+    if (!edge && same(-1)) return;
     let n = 1;
     while (n < 60 && same(n)) n++;
     c.save();
@@ -2701,6 +2705,12 @@ export function createTerrain(lv: Level, theme: Theme, px: number): Terrain {
           c.drawImage(tagOf(q.blue, on, q.mask), X - TP * sx, Y + (T / 2) * sy - h / 2, (T + TP * 2) * sx, h);
         };
         const on = (st.flip === 1) === q.blue;
+        if (st.warn && on) {
+          // 予告: もうすぐ消える側が、かたかた震える
+          const j = ((st.warn >> 1) + q.x * 3 + q.y) & 1 ? 1 : -1;
+          c.drawImage(tagOf(q.blue, on, q.mask), X + (j * 2 - TP) * sx, Y + (j - TP) * sy, (T + TP * 2) * sx, (T + TP * 2) * sy);
+          continue;
+        }
         const t = st.flipT - ((q.x * 5 + q.y * 3) & 3) * 0.007;
         const veil = q.see && st.see && st.me < 0 ? 0.72 : 1;
         if (t > 0.3) {

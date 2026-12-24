@@ -18,7 +18,8 @@ export function stubOf(path) {
   if (!on) return null;
   let m = /src\/levels\/(solve\/)?ch(\d\d)(\.ts|\/)/.exec(path);
   if (m) {
-    if (want.includes(m[2])) return null;
+    // 無限塔(11)はゲームの進行役が直接使う
+    if (want.includes(m[2]) || m[2] === '11') return null;
     return m[1] ? 'export const SOLVE = {};' : 'export {};';
   }
   m = /src\/plat\/(rules|ents|look)\/(\w+)\.ts/.exec(path);
