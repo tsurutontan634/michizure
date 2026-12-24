@@ -105,11 +105,12 @@ function* over(b: Bot, dir: 1 | -1): BotGen {
     }
   }
   // 向こう側へ降りる。梅干しが転がっている間は、頭の上で待つ
-  for (let t = 0; t < 130 && b.me.on === 2; t++) {
+  for (let t = 0; t < 170 && b.me.on !== 1; t++) {
     const k = kami(b, 'kami1');
     const m = k.k - plan1(k.n).ume;
     const busy = k.act === 'fight' && m > -20 && m < K1.ume + (k.n ? 130 : 60);
-    if (!busy && !b.s.e.some((o) => o.t === 'ume' && Math.abs(o.x - px(b)) < T * 6)) break;
+    if (b.me.on && !busy && !b.s.e.some((o) => o.t === 'ume' && Math.abs(o.x - px(b)) < T * 6)) break;
+    if (!b.me.on && b.me.y + b.me.h > k.fy - T * 5) break; // 頭より下まで落ちた
     const d = k.cx + dir * 8 - px(b) - b.me.vx * 7;
     yield word(Math.abs(d) < 8 ? '' : d > 0 ? 'R' : 'L');
   }
