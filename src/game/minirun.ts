@@ -8,6 +8,7 @@ import { betterScore } from './world.ts';
 import type { MiniRec, ResultScene, World } from './world.ts';
 
 export const COUNT_BEAT = 36;
+const END_WAIT = 26;
 
 export function stepMini(w: World, pads: Pads, fx: Fx): void {
   const s = w.scene;
@@ -58,12 +59,12 @@ export function stepMini(w: World, pads: Pads, fx: Fx): void {
         s.res = r;
         s.phase = 'end';
         s.k = 0;
-        fx('fanfare');
+        if (r.medal) fx('fanfare');
       }
       break;
     }
-    default:
-      if (s.k >= 100) finish(w);
+    default: // 終わりの見せ場はゲームごとに済んでいるので、すぐ結果へ
+      if (s.k >= END_WAIT) finish(w);
   }
 }
 

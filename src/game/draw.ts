@@ -420,7 +420,6 @@ function mini(v: View, w: World, s: MiniScene, p: MiniScene, demo: Demo): void {
     text(c, String(n), 0, 0, { size: 130, font: 'head', align: 'center', base: 'middle', color: PAL.gold, stroke: PAL.ink, strokeW: 10, alpha: clamp(1.4 - k, 0, 1) });
     c.restore();
   } else if (s.phase === 'play' && s.k < 40) text(c, 'はじめ!', VIEW_W / 2, VIEW_H / 2, { size: 84, font: 'head', align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.michiD, strokeW: 9, alpha: clamp((40 - s.k) / 16, 0, 1) });
-  else if (s.phase === 'end') text(c, 'そこまで!', VIEW_W / 2, VIEW_H / 2, { size: 84, font: 'head', align: 'center', base: 'middle', color: PAL.gold, stroke: PAL.ink, strokeW: 9, alpha: clamp(s.k / 8, 0, 1) });
 }
 
 /** 結果発表。左右に2人、まん中に記録。賞は本人の上に1枚ずつ貼られていく */

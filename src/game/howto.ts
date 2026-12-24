@@ -75,7 +75,7 @@ export class Demo {
 export function roleCard(v: View, who: 0 | 1 | -1, r: MiniRole, x: number, y: number, w: number, mine: boolean, held: number): number {
   const c = v.c;
   const rows = r.keys.length;
-  const step = mine ? 42 : 27;
+  const step = mine ? 38 : 25;
   const h = (mine ? 58 : 42) + rows * step;
   const col = who === 1 ? PAL.zureD : who === 0 ? PAL.michiD : PAL.ink;
   panel(c, x, y, w, h, { kind: 'paper', r: 14, color: mine ? PAL.paperL : PAL.paper });
@@ -86,7 +86,7 @@ export function roleCard(v: View, who: 0 | 1 | -1, r: MiniRole, x: number, y: nu
     let cx = x + 18;
     for (const q of [...k]) {
       const on = (held & (BIT[q] ?? 0)) !== 0;
-      cx += keycap(c, keyOf(q), cx, yy, { size: mine ? 31 : 20, hot: on, press: on ? 1 : 0 }) + 5;
+      cx += keycap(c, keyOf(q), cx, yy, { size: mine ? 30 : 19, hot: on, press: on ? 1 : 0 }) + 5;
     }
     text(c, s, cx + 7, yy, { size: mine ? 19 : 13, base: 'middle', color: mine ? PAL.ink : fade(PAL.ink, 0.75), max: x + w - cx - 18 });
   });
