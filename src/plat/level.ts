@@ -56,7 +56,7 @@ export interface Rules {
   flip?: boolean | { clap?: boolean }; // 1章 跳ね: 跳ぶたびに朱と青緑が入れ替わる
   rope?: boolean | { len?: number }; // 2章 縄
   see?: boolean; // 3章 目
-  size?: boolean; // 4章 重さ
+  size?: boolean | { pow?: number }; // 4章 重さ(pow: 力まわし)
   mag?: boolean; // 5章 磁
   sky?: boolean | { c?: number; sock?: number; cap?: number; wrap?: [number, number]; free?: number }; // 6章 天地(ヅレの重力が逆)
   bomb?: boolean; // 7章 荷

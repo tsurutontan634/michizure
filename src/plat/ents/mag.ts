@@ -6,7 +6,7 @@
 //            { t: 'maggong', ch: 'g', stops: [0, 3, -3] }
 // magita   引き出しの板(上からだけ乗れる)。信号 ch が出ている間、time(30) かけて伸びる。w(4) from('L' | 'R' 根もと)
 //            need(1) on(1=信号で引っこむ) back(30 引っこむ時間)。だれも運ばないので、引っこむと落ちる
-// maglamp  触れると time のあいだ信号を出す提灯。time(300) ch  { t: 'maglamp', ch: 1, dy: 0.2 }
+// maglamp  触れると time のあいだ信号を出す提灯。time(300) ch low(0。当たりを下へ何タイルのばすか)  { t: 'maglamp', ch: 1, dy: 0.2 }
 // magjet   下から噴く蒸気・火柱。文字の位置が噴き口(その下の端から上へ)。触れるとやられ
 //            h(6) w(1) on(50) off(90) phase(0) warn(30 噴く前のふるえ) kind('steam' | 'fire') ch(その信号の間だけ動く)
 // maghook  吊り金具。下の面だけが磁石で、1人だけぶら下がれる。文字の位置が金具(1×1)。mpol = pol
@@ -19,15 +19,21 @@
 //              'drive' 運転。左右の信号 L R(床のボタンなど)で動く。acc(0.08) max(2.4) range([左, 右])
 //              'swing' 振り子。文字の位置が支点。len(8) amp(50度) per(200) phase(0。0で左の端から)
 //              'cross' 相方の ←→ で動く。chain('名前' と hook の name が同じ物どうしで、横のずれは8まで) take(0/1 着いたらその人をつかむ)
+//              'cart'  籠(magcart)つきの金具。籠に人が乗り、金具に人がぶら下がると spd で右へ len。景品を置き忘れたまま
+//                      端に着いたら、空のまま左へ戻ってやり直し。ch=籠に人がいる信号 stay=戻らなくなる信号
+//            grip: 1  ぶら下がった人は A で手を離せない(運転手に離してもらう)
 //            flip: 信号の名前。立ち上がるたびに色が反転(運転席の maglever や、seatC)
-//            seatC: [信号, who]  その信号が出ている間、who の C で色が反転(運転席の btn や zone とつなぐ)
+//            seatC: [信号, who](その間、その人自身の色は変わらない)  その信号が出ている間、who の C で色が反転(運転席の btn や zone とつなぐ)
+// magcart  名前 hook の金具(name)の上を一緒に走る、運転席の籠。w(4) dy で高さ。だれかが乗ると ch の信号
 // magswap  範囲 w h の N と S の面の色をまとめて変える。地図の文字の位置が左上。絵も自動で変わる
 //            mode 'siren'(周期 per(300) のうち warn(60) 予告、neu(40) 灰色、のあと反転)  start(1=最初から逆)
-//            mode 'ch'  信号 ch が出ている間は逆。変わるのは delay(10) 後
+//            mode 'ch'  信号 ch が出ている間は逆(レバーが2つなら、引くたびに入れ替わる)。変わるのは delay(10) 後
+//            mode 'ch' と time  信号が立ち上がると逆になり、time で勝手に戻る(ゼンマイの床。レバーは mode:'pulse')
 // maglever B で引くレバー。引くたびに信号 ch が入り切り(mode:'pulse' なら 6 フレームだけ)。who(その人だけ) cd(20)
 // magvalve 乗って B を need(90) 押し続ける弁。離すと戻る。回し切ると ch が出しっぱなし。くぎ虫がたかると回せない
 // magmushi くぎ虫の群れ。いつも N の人を追う。w(2.4) lv を上げる信号の一覧 chs(出ている数だけ速い) spds([2.6,2.9,3.1])
-// magfuda  貼り紙(絵だけ)。kind 'ban'(who の C が効かない) | 'pair'(連名) w(2) h(2)。決まりそのものは区画の opt に書く
+// maghanabi 信号 ch が出たら、まわりに花火が上がる(1回だけ)。n(9 発)
+// magfuda  貼り紙(絵だけ)。kind 'arrow'(to: 'L' | 'R') | 'ban'(who の C が効かない) | 'pair'(連名) w(2) h(2)。決まりそのものは区画の opt に書く
 // 基本の部品で足りる物: すだれ=door 引き出し床と橋=mover(mode:'sig') 溶鉄=rise と ~ 波=chase ノコ=saw 崩れる足場=crumble
 //   天井の押し板=btn(side:'U')。2人同時は logic の and と delay
 // ──────────────────────────────────────────────────────────────
@@ -36,7 +42,7 @@ import { BTN } from '../../core/types.ts';
 import { EPS, T } from '../consts.ts';
 import { isSolidCode, tileAt } from '../level.ts';
 import type { EntDef } from '../level.ts';
-import { overlap, sweepY } from '../phys.ts';
+import { moveSolid, overlap, sweepY } from '../phys.ts';
 import { registerEnt } from '../reg.ts';
 import type { Ent } from '../state.ts';
 import { bondOf, magOf } from '../rules/mag.ts';
@@ -100,8 +106,11 @@ registerEnt('magita', {
 
 registerEnt('maglamp', {
   make: (d) => ({ x: d.x + 2, w: T - 4, h: 26, solid: 0, tm: 0 }),
-  step(e) {
+  step(e, k) {
     if (e.tm > 0) e.tm--;
+    const low = k.def(e).low ?? 0;
+    if (!low) return;
+    for (const i of [0, 1] as const) if (!k.s.h[i].gone && overlap(k.s.h[i], { x: e.x - 6, y: e.y, w: e.w + 12, h: T * low })) this.touch!(e, k.s.h[i], i, k);
   },
   touch(e, _h, i, k) {
     const time = k.def(e).time ?? 300;
@@ -145,7 +154,7 @@ const hookPol = (d: EntDef, u: number): number => {
 registerEnt('maghook', {
   make: (d: D) => ({
     x: d.x, y: d.y, w: T, h: T, solid: 0, bx: d.x, by: d.y, mpol: hookPol(d, 0), mf: 'b', mr: d.mr ?? 96, hook: 1, who: -1,
-    u: (d.at ?? 0) * T, v: 0, wy: 0, dx: 0, dy: 0, tm: d.phase ?? 0, inv: 0, fs: 0, ...(d.mode === 'swing' ? swingAt(d, d.phase ?? 0) : null),
+    u: (d.at ?? 0) * T, v: 0, wy: 0, dx: 0, dy: 0, tm: d.phase ?? 0, inv: 0, fs: 0, run: 0, seat: -1, grip: d.grip ? 1 : 0, ...(d.mode === 'swing' ? swingAt(d, d.phase ?? 0) : null),
   }),
   step(e, k) {
     const d = k.def(e);
@@ -177,6 +186,24 @@ registerEnt('maghook', {
         nx += e.u * ((d.len ?? 20) < 0 ? -1 : 1);
         break;
       }
+      case 'cart': {
+        const L = (d.len ?? 20) * T;
+        if (!e.run) {
+          const go = e.u <= 0 ? who >= 0 && k.sig(d.ch) > 0 : who < 0 && !k.sig(d.stay);
+          e.tm = go ? e.tm + 1 : 0;
+          if (e.tm > (e.u <= 0 ? d.wait ?? 40 : 70)) {
+            e.run = e.u <= 0 ? 1 : -1;
+            e.tm = 0;
+            k.fx('mag_jara', e.x + 16, e.y, 1);
+          }
+        } else {
+          e.u = clamp(e.u + e.run * (e.run > 0 ? d.spd ?? 2.6 : 5), 0, L);
+          if (e.u <= 0 || e.u >= L) e.run = 0;
+        }
+        e.mf = e.run < 0 ? '' : 'b'; // 戻る間は、つかめない
+        nx += e.u;
+        break;
+      }
       case 'swing': {
         e.tm++;
         const q = swingAt(d, e.tm);
@@ -198,8 +225,9 @@ registerEnt('maghook', {
         if (Math.abs(u - e.u) < Math.abs(e.v) - EPS) e.v = 0;
         e.u = u;
         nx += e.u;
+        if (e.took && who < 0 && e.u > (hi - 6) * T) e.mf = ''; // 終点で手を離したら、もうつかまない
         // 着いたら、決まった人をつかむ
-        if (d.take !== undefined && k.s.sec === e.sec && who < 0 && !e.took) {
+        if (d.take !== undefined && k.s.sec === e.sec && m.sec === e.sec && !bondOf(k.s) && who < 0 && !e.took) {
           const h = k.s.h[d.take as 0 | 1];
           h.x = e.x + e.w / 2 - h.w / 2;
           h.y = e.y + e.h + 2;
@@ -226,6 +254,7 @@ registerEnt('maghook', {
       ny += e.wy;
     }
     // 色
+    e.seat = d.seatC && k.sig(d.seatC[0]) > 0 ? d.seatC[1] : -1;
     const flip = (d.flip !== undefined && k.sig(d.flip) > 0) || (d.seatC && k.sig(d.seatC[0]) > 0 && (k.pads[d.seatC[1]].pressed & BTN.C) > 0) ? 1 : 0;
     if (flip && !e.fs) {
       e.inv ^= 1;
@@ -244,6 +273,19 @@ registerEnt('maghook', {
     if (Math.abs(e.dx) > 60) e.dx = e.dy = 0;
   },
 });
+registerEnt('magcart', {
+  make: (d) => ({ w: T * (d.w ?? 4), h: 14, solid: 2, bx: d.x, dx: 0, dy: 0, sit: 0 }),
+  step(e, k) {
+    const d = k.def(e);
+    const q = k.s.e.find((o) => o.t === 'maghook' && k.def(o).name === d.hook);
+    if (!q) return;
+    const nx = e.bx + q.u;
+    e.dx = nx - e.x;
+    if (e.dx) moveSolid(k.s, k.lv, e, e.dx, 0);
+    e.sit = k.s.h.some((h) => !h.gone && h.on > 0 && h.y + h.h < e.y + 8 && h.y + h.h > e.y - 60 && h.x + h.w > e.x && h.x < e.x + e.w) ? 1 : 0;
+  },
+  on: (e) => !!e.sit,
+});
 function swingAt(d: any, t: number): { x: number; y: number } {
   const a = -((d.amp ?? 50) * TAU / 360) * dcos((TAU * (t % (d.per ?? 200))) / (d.per ?? 200));
   const L = (d.len ?? 8) * T;
@@ -252,11 +294,33 @@ function swingAt(d: any, t: number): { x: number; y: number } {
 
 // ── 色の変わる面 ──
 registerEnt('magswap', {
-  make: (d) => ({ w: T * (d.w ?? 4), h: T * (d.h ?? 4), solid: 0, minv: d.start ? 1 : 0, neu: 0, warn: 0, tm: 0 }),
+  make: (d) => ({ w: T * (d.w ?? 4), h: T * (d.h ?? 4), solid: 0, minv: d.start ? 1 : 0, neu: 0, warn: 0, tm: 0, sg: 0, left: 0 }),
   step(e, k) {
     const d = k.def(e);
+    if (d.mode === 'ch' && d.time) {
+      // 信号が立ち上がるたびに逆になり、time で勝手に戻る。戻る前にもう一度引くと、すぐ戻る
+      const sg = k.sig(d.ch) > 0 ? 1 : 0;
+      if (sg && !e.sg && !e.tm) {
+        e.tm = d.delay ?? 10;
+        e.warn = 1;
+        k.fx('mag_yokoku', e.x + e.w / 2, e.y + e.h / 2, 0);
+      }
+      e.sg = sg;
+      if (e.left > 0 && --e.left === 20 && !e.tm) {
+        e.tm = 20;
+        e.warn = 1;
+        k.fx('mag_yokoku', e.x + e.w / 2, e.y + e.h / 2, 1);
+      }
+      if (e.tm > 0 && --e.tm === 0) {
+        e.minv ^= 1;
+        e.warn = 0;
+        e.left = e.minv ? d.time : 0;
+        k.fx('mag_kawaru', e.x + e.w / 2, e.y + e.h / 2, 2);
+      }
+      return;
+    }
     if (d.mode === 'ch') {
-      const want = (k.sig(d.ch) > 0) !== !!d.start ? 1 : 0;
+      const want = (k.sig(d.ch) % 2 === 1) !== !!d.start ? 1 : 0;
       if (want === e.minv) {
         e.tm = 0;
         e.warn = 0;
@@ -342,12 +406,17 @@ registerEnt('magmushi', {
   },
   step(e, k) {
     const d = k.def(e);
-    if (k.s.sec < e.sec) return;
+    if (k.s.sec !== e.sec) return;
     if (++e.go < (d.delay ?? 60)) return;
     let lv = 0;
     for (const c of d.chs ?? []) if (k.sig(c)) lv++;
     if (lv !== e.lv) {
       e.lv = lv;
+      if (lv >= d.chs.length) {
+        e.gone = 1; // 弁が全部回ったら、ちりぢりに逃げる
+        k.fx('mag_chiru', e.x + e.w / 2, e.y + e.h / 2, 0);
+        return;
+      }
       k.fx('mag_mushi', e.x + e.w / 2, e.y, lv);
     }
     const X = e.x + e.w / 2;
@@ -386,3 +455,13 @@ registerEnt('magmushi', {
   },
 });
 registerEnt('magfuda', { make: (d) => ({ w: T * (d.w ?? 2), h: T * (d.h ?? 2), solid: 0 }) });
+registerEnt('maghanabi', {
+  make: () => ({ w: T, h: T, solid: 0, n: 0, tm: 0 }),
+  step(e, k) {
+    const n = k.def(e).n ?? 9;
+    if (e.n >= n || (!e.tm && !k.sig(k.def(e).ch))) return;
+    if (e.tm++ % 13) return;
+    const i = e.n++;
+    k.fx('mag_hanabi', e.x + ((i * 5) % 9) * 44 - 150, e.y - 130 - ((i * 7) % 5) * 34, i);
+  },
+});

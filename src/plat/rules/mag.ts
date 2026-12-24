@@ -19,7 +19,7 @@
 //   magPull(k, i, vx) 床にいる人をその分だけ引きずる(番長の「集合!」)。ふんばっていれば動かない。塊なら塊ごと
 //   polAt(k, tx, ty)  そのタイルのいまの色(1 -1 0=鉄や灰色 null=磁石でない)
 // 部品を磁石の面にするには: e.mpol(1/-1/0) e.mf(面の向きの文字。上面 t 下面 b 左面 l 右面 r) を持たせる。
-//   e.mr=吸う距離(px。標準48) e.dx e.dy=そのフレームに動いた量 e.hook=1(1人だけ・歩けない・中央へ寄る)
+//   e.grip=1 なら A で手を離せない  e.mr=吸う距離(px。標準48) e.dx e.dy=そのフレームに動いた量 e.hook=1(1人だけ・歩けない・中央へ寄る)
 //
 // 自動操作で使う短い道具は levels/solve/ch05/1.ts にある(stickTo turn climb both top stuck)。
 // 作るときの注意:
@@ -75,6 +75,9 @@ export interface Bond {
   gr: 0 | 1; // 床に支えられている
   jt: number; // 塊のジャンプの1人目からのフレーム。-1=まだ
   jw: number;
+  hg?: number; // 上の人だけが床に立ち、下の人が宙づりのフレーム
+  vd?: number; // 壁の上へ乗り越える間の、横の速さ
+  wj?: number; // 壁から跳んだ勢いが残っている間
 }
 interface In { x: number; y: number; b: 0 | 1; A: 0 | 1; C: 0 | 1; U: 0 | 1; D: 0 | 1 }
 export interface MagState {
@@ -82,6 +85,7 @@ export interface MagState {
   st: [Stick | null, Stick | null];
   link: 0 | 1; // 引き合い中(線が実線)
   air: [number, number]; // 空中で相方に引かれている
+  vw: [number, number]; // 壁の上へ乗り越えている残り(符号が向き)
   roof: [number, number]; // 引かれて天井に押しつけられている
   drag: [number, number]; // 床を引きずられている
   ln: [number, number]; // 発射・弾かれた直後
@@ -235,6 +239,13 @@ function slide(k: Ctx, hs: Hero[], dx: number, dy: number): { x: boolean; y: boo
     r.x = Math.abs(lim) < Math.abs(dx) - EPS;
   }
   return r;
+}
+/** 壁を登り切った。その先が開いていれば、上へ乗り越える */
+function vault(k: Ctx, h: Hero, st: Stick, up: boolean): boolean {
+  if (!up || st.id >= 0 || (st.f !== 'l' && st.f !== 'r')) return false;
+  const tx = Math.floor((cx(h) - OUT[st.f][0] * (h.w / 2 + 3)) / T);
+  const ty = Math.floor((cy(h) - MAG.WW) / T);
+  return !isSolidCode(tileAt(k.lv, tx, ty)) && !isSolidCode(tileAt(k.lv, tx, ty - 1));
 }
 /** 足の下に床がある。0=ない 1=地形 2=部品 */
 function floorUnder(k: Ctx, h: Hero): number {
@@ -450,7 +461,7 @@ export function unbond(m: MagState): void {
   m.bond = null;
 }
 /** 支えのない方の位置替え。to: 1=上 -1=下 0=横 */
-function swapPos(k: Ctx, m: MagState, i: 0 | 1, to: number): void {
+function swapPos(k: Ctx, m: MagState, i: 0 | 1, to: number, quiet = false): void {
   const b = m.bond!;
   const h = k.s.h[i];
   const o = k.s.h[1 - i];
@@ -475,7 +486,7 @@ function swapPos(k: Ctx, m: MagState, i: 0 | 1, to: number): void {
   }
   h.x = old[0];
   h.y = old[1];
-  k.fx('mag_dame', cx(h), cy(h), i);
+  if (!quiet) k.fx('mag_dame', cx(h), cy(h), i);
 }
 function lumpBounce(k: Ctx, m: MagState, f: Face): void {
   const b = m.bond!;
@@ -600,11 +611,13 @@ function stepBond(k: Ctx, m: MagState): void {
     const q = m.in[ai];
     const ex = e?.dx ?? 0;
     const ey = e?.dy ?? 0;
-    if (q.A && st.f !== 't') {
+    if (q.A && st.f !== 't' && !e?.grip) {
       m.st = [null, null];
-      m.lump = 12;
+      m.lump = e?.hook ? 40 : 12;
       b.vy = st.f === 'b' ? 1 : -MAG.WJY;
       b.vx = OUT[st.f][0] * MAG.WJX;
+      b.wj = 45;
+      b.vd = 0;
       k.fx(st.f === 'b' ? 'mag_hanasu' : 'jump', cx(h), cy(h), ai);
       return finishBond(k, m);
     }
@@ -617,6 +630,16 @@ function stepBond(k: Ctx, m: MagState): void {
     if (!e?.hook && (mx || my)) {
       const on = faceOn(k, h, st, mx, my);
       if (on === 2) m.st[ai] = null; // 磁石の床から、ふつうの床へ
+      else if (!on && vault(k, h, st, my < 0)) {
+        m.st = [null, null];
+        m.lump = 24;
+        b.vy = -9;
+        b.vx = -OUT[st.f][0] * 2.6;
+        b.vd = b.vx;
+        b.wj = 34;
+        k.fx('mag_hop2', cx(h), h.y + h.h, ai);
+        return finishBond(k, m);
+      }
       else if (!on) mx = my = 0;
     }
     if (b.v) {
@@ -640,14 +663,22 @@ function stepBond(k: Ctx, m: MagState): void {
   // 支えのある人の足で動く
   const low = [sup[0] && !(b.v && b.up === 0), sup[1] && !(b.v && b.up === 1)];
   const top = b.v && sup[b.up] && !low[1 - b.up];
+  // 崖の上の人にぶら下がったまま困っていたら、横に立たせる
+  b.hg = top ? (b.hg ?? 0) + 1 : 0;
+  if (b.hg > 14 && b.hg % 10 === 0) {
+    swapPos(k, m, (1 - b.up) as 0 | 1, 0, true);
+    if (!b.v) return finishBond(k, m);
+  }
   const mover: -1 | 0 | 1 = top ? b.up : low[0] !== low[1] ? (low[0] ? 0 : 1) : -1;
   const ix = mover >= 0 ? m.in[mover as 0 | 1].x : (m.in[0].x + m.in[1].x) / 2;
   const g = low[0] || low[1] || top;
   b.gr = g ? 1 : 0;
   if (b.v && low[1 - b.up] && m.in[b.up].x) shiftOff(k, b, b.up, m.in[b.up].x);
   const tx = ix * RUN;
-  if (!g && Math.abs(b.vx) > RUN && ix === 0) b.vx = approach(b.vx, 0, 0.04);
+  if (b.wj && --b.wj === 0) b.vd = 0;
+  if (!g && (Math.abs(b.vx) > RUN || b.wj) && ix === 0) b.vx = approach(b.vx, 0, 0.04);
   else b.vx = approach(b.vx, tx, g ? ACC_G : ACC_A);
+  if (b.vd) b.vx = b.vd;
   // ジャンプ。15フレーム以内に2人とも押せば高い
   if (b.jt >= 0) b.jt++;
   for (const i of [0, 1] as const) {
@@ -742,10 +773,11 @@ function stepStick(k: Ctx, m: MagState, i: 0 | 1): boolean {
   const ey = e?.dy ?? 0;
   if (pol === null) detach(m, i, 12);
   else if (!diff(h, pol)) {
+    if (e?.hook) h.vx = ex; // 金具から落とされたら、金具の勢いのまま
     bounce(k, m, i, st.f);
     if (m.q[i] === -1) k.s.st.osuna[i]++; // 自分で C を押して落ちた
-  } else if (q.A && st.f !== 't') {
-    detach(m, i, 12);
+  } else if (q.A && st.f !== 't' && !e?.grip) {
+    detach(m, i, e?.hook ? 40 : 12); // 吊り金具は遠くから吸うので、しばらくつかまらない
     h.vx = st.f === 'b' ? ex : OUT[st.f][0] * MAG.WJX;
     h.vy = st.f === 'b' ? ey + 1 : -MAG.WJY;
     h.air = 0;
@@ -764,6 +796,19 @@ function stepStick(k: Ctx, m: MagState, i: 0 | 1): boolean {
     if (!e?.hook && (mx || my)) {
       const on = faceOn(k, h, st, mx, my);
       if (on === 2) detach(m, i);
+      else if (!on && vault(k, h, st, my < 0)) {
+        detach(m, i, 20);
+        h.vx = -OUT[st.f][0] * 2.6;
+        m.vw[i] = -OUT[st.f][0] * 24;
+        h.vy = -7.5;
+        h.air = 0;
+        m.ln[i] = 14;
+        m.fired[i] = 1;
+        h.on = 0;
+        h.grab = 0;
+        k.fx('jump', cx(h), cy(h), i);
+        return false;
+      }
       else if (!on) mx = my = 0;
     }
     slide(k, [h], mx + ex, 0);
@@ -877,6 +922,10 @@ function stepFree(k: Ctx, m: MagState, i: 0 | 1): void {
     return; // 基本の操作のまま(床から弾かれたときの速さは bounce が入れてある)
   }
   if (!m.air[i]) vx = airCtrl(m, i, vx);
+  if (m.vw[i]) {
+    vx = sign(m.vw[i]) * 2.6;
+    m.vw[i] -= sign(m.vw[i]);
+  }
   if (!pulled) vy = fall(vy);
   h.vx = vx;
   h.vy = vy;
@@ -902,6 +951,9 @@ function turnPol(k: Ctx, m: MagState, i: 0 | 1): void {
 }
 export const banned = (k: { s: PlatState; lv: Level }, i: number): boolean => !!(k.lv.secs[k.s.sec].opt.magBan as number[] | undefined)?.includes(i);
 
+/** 運転席(金具の seatC)にいる */
+const atSeat = (k: Ctx, i: number): boolean => !m0bond(k.s) && k.s.e.some((e) => e.t === 'maghook' && e.seat === i && e.sec === k.s.sec);
+const m0bond = (s: PlatState): boolean => !!s.x.mag?.bond;
 function stepC(k: Ctx, m: MagState): void {
   const { s } = k;
   const pair = !!opt(k).magPair;
@@ -909,6 +961,7 @@ function stepC(k: Ctx, m: MagState): void {
   for (const i of [0, 1] as const) {
     if (!m.in[i].C) continue;
     const h = s.h[i];
+    if (atSeat(k, i)) continue; // 運転席にいる人の C は、金具の色を変えるのに使う
     if (banned(k, i)) {
       k.fx('mag_dame', cx(h), h.y, i);
       continue;
@@ -994,7 +1047,7 @@ registerRule('mag', {
   start(k) {
     const { s } = k;
     const m: MagState = {
-      bond: null, st: [null, null], link: 0, air: z2(), roof: z2(), drag: z2(), ln: z2(), ns: z2(), lump: 0, fired: z2(), ft: z2(), q: z2(), cd: z2(), cb: z2(), jp: z2(),
+      bond: null, st: [null, null], link: 0, air: z2(), vw: z2(), roof: z2(), drag: z2(), ln: z2(), ns: z2(), lump: 0, fired: z2(), ft: z2(), q: z2(), cd: z2(), cb: z2(), jp: z2(),
       hit: 0, py: z2(), in: [NOIN(), NOIN()], v0: [0, 0, 0, 0], jd: z2(), gr0: z2(), own: z2(), wv: z2(), turn: z2(), tdx: z2(), tdy: z2(), sec: s.sec, t: 0, soft: 0,
     };
     s.x.mag = m;

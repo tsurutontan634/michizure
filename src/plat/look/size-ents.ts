@@ -66,6 +66,7 @@ registerEntLook('sz_ishi', only('mid', (c, e, d, k) => {
 
 // ── ひび割れ床 ──
 registerEntLook('sz_hibi', only('mid', (c, e, _d, k) => {
+  if (e.br > 30 || (e.br > 0 && Math.floor(k.time * 12) % 2)) return;
   const sh = e.u > 0 && !e.gone ? sin(k.time * 70) * 1.6 * e.u : 0;
   put(c, spr(`szhibi${e.w}_${e.h}`, -3, -4, e.w + 3, e.h + 5, () => {
     slab(0, 0, e.w, e.h, 3, WARA, WARAD, WARAL, 3, 1.4);
@@ -498,14 +499,51 @@ registerEntLook('sz_bane', only('mid', (c, e, d, k) => {
   }
 }));
 // ── 鍋のふた ──
-registerEntLook('sz_futa', only('mid', (c, e) => {
-  if (e.st) return;
-  put(c, spr(`szfuta${e.w}`, -5, -26, e.w + 5, e.h + 5, () => {
-    plank(0, 0, e.w, e.h, { base: '#b9824a', dark: '#6f4524', light: '#e6b67c', seed: 9 });
-    for (let x = 60; x < e.w; x += 120) flat(rr(x, 2, 7, e.h - 4, 2), '#6f4524');
-    slab(e.w / 2 - 60, -22, 120, 20, 7, '#8c5a30', '#573418', '#c98f56', 3, 1.4);
-  }, RIM), e.x, e.y);
-}));
+const futa = (w: number, h: number) => spr(`szfuta${w}`, -5, -26, w + 5, h + 5, () => {
+  plank(0, 0, w, h, { base: '#b9824a', dark: '#6f4524', light: '#e6b67c', seed: 9 });
+  for (let x = 60; x < w; x += 120) flat(rr(x, 2, 7, h - 4, 2), '#6f4524');
+  slab(w / 2 - 60, -22, 120, 20, 7, '#8c5a30', '#573418', '#c98f56', 3, 1.4);
+}, RIM);
+registerEntLook('sz_futa', (c, e, _d, k, layer) => {
+  if (layer !== (e.st ? 'front' : 'mid')) return;
+  if (!e.st) {
+    put(c, futa(e.w, e.h), e.x, e.y);
+    return;
+  }
+  const t = e.tb + k.v.a;
+  if (t > 170) return;
+  // 破れた穴から、光がふき出す
+  const u = 1 - t / 60;
+  if (u > 0) {
+    c.save();
+    c.translate(e.hx, e.y + e.h);
+    for (let i = 0; i < 9; i++) {
+      const a = (i - 4) * 0.27 + sin(k.time * 3 + i) * 0.04;
+      const L = 420 * (1 - u * u * u);
+      c.fillStyle = fade(i % 2 ? PAL.goldL : PAL.paperL, 0.55 * u);
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(sin(a - 0.07) * L, -Math.cos(a) * L);
+      c.lineTo(sin(a + 0.07) * L, -Math.cos(a) * L);
+      c.fill();
+    }
+    c.restore();
+  }
+  // ふたは、まっぷたつに割れて飛んでいく
+  for (const d of [-1, 1]) {
+    const x0 = d < 0 ? e.x : e.hx;
+    const w = d < 0 ? e.hx - e.x : e.x + e.w - e.hx;
+    if (w < 8) continue;
+    c.save();
+    c.translate(x0 + w / 2 + d * t * 2.4, e.y + e.h / 2 - t * 10 + t * t * 0.13);
+    c.rotate(d * t * 0.024);
+    c.beginPath();
+    c.rect(-w / 2 - (d < 0 ? 6 : 0), -30, w + 6, e.h + 40);
+    c.clip();
+    put(c, futa(e.w, e.h), e.x - x0 - w / 2, -e.h / 2);
+    c.restore();
+  }
+});
 // ── 投球線 ──
 registerEntLook('sz_sen', only('mid', (c, e, d, k) => {
   const on = k.s.h.some((h) => !h.gone && h.size === 1 && h.x < e.x + e.w && h.x + h.w > e.x && abs(h.y + h.h - e.y - e.h) < 6);

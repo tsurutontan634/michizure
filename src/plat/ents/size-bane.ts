@@ -1,6 +1,7 @@
 // 4章の、重さで動く大きな仕掛け(溜めバネ・重さシーソー・天秤ゴンドラ・鍋のふた・投球線・秤と行司)
 import { approach, clamp } from '../../core/dmath.ts';
 import { T } from '../consts.ts';
+import { isFree } from '../hero.ts';
 import { moveSolid, overlap } from '../phys.ts';
 import { registerEnt } from '../reg.ts';
 import type { Ctx } from '../reg.ts';
@@ -117,7 +118,23 @@ registerEnt('sz_shiso', {
         heavy = true;
       }
     }
-    const want = w[0] === w[1] ? e.tilt : w[0] > w[1] ? 1 : -1;
+    let want = w[0] === w[1] ? e.tilt : w[0] > w[1] ? 1 : -1;
+    // 支点の近くを歩く間は、板が水平に近づく(反対側へ歩いて渡れるように)。残った段差は、足をのせ替える
+    const px = e.x + T * 3;
+    let ends = 0;
+    let near = 0;
+    for (const h of s.h) for (const j of [0, 1]) {
+      if (h.gone || h.on !== 2 || h.onId !== P[j].id) continue;
+      const dx = h.x + h.w / 2 - px;
+      if (Math.abs(dx) < T) near++;
+      else ends++;
+      const q = P[1 - j];
+      if ((j ? dx < 0 : dx > 0) && q.y < P[j].y && h.vy >= 0 && isFree(s, k.lv, { x: h.x, y: q.y - h.h, w: h.w, h: h.h }, h)) {
+        h.y = q.y - h.h;
+        h.onId = q.id;
+      }
+    }
+    if (near && !ends && !s.e.some((b) => b.t === 'sz_tsuke' && b.on === 2 && (b.onId === e.l || b.onId === e.r))) want = 0;
     const t0 = e.tilt;
     // 打ち上げは、板が動く前に決める
     if (hit >= 0 && v > 5) {
@@ -129,7 +146,7 @@ registerEnt('sz_shiso', {
       k.fx('sz_batan', e.x + e.w / 2, e.py, heavy ? 1 : 0);
       if (heavy) k.stop(4);
     }
-    e.tilt = approach(e.tilt, hit >= 0 ? (hit ? -1 : 1) : want, hit >= 0 ? 0.6 : 0.05);
+    e.tilt = approach(e.tilt, hit >= 0 ? (hit ? -1 : 1) : want, hit >= 0 ? 0.6 : want ? 0.05 : 0.1);
     const dy = (e.tilt - t0) * T;
     if (dy) {
       moveSolid(s, k.lv, P[0], 0, dy);
@@ -179,9 +196,12 @@ registerEnt('sz_gon', {
 });
 registerEnt('sz_futa', {
   // 鍋のふた。下から勢いよく(速さ8以上で)ぶつかると、突き破れる。破ると信号
-  make: (d) => ({ w: T * (d.w ?? 26), h: T * (d.h ?? 1), solid: 1, st: 0, hx: 0 }),
+  make: (d) => ({ w: T * (d.w ?? 26), h: T * (d.h ?? 1), solid: 1, st: 0, hx: 0, tb: 0 }),
   step(e, k) {
-    if (e.st) return;
+    if (e.st) {
+      if (e.tb < 200) e.tb++;
+      return;
+    }
     for (const h of k.s.h) {
       if (h.gone || h.vy > -8 || h.x + h.w < e.x || h.x > e.x + e.w) continue;
       const gap = h.y - (e.y + e.h);

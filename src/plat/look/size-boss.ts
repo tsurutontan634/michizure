@@ -200,9 +200,14 @@ registerEntLook('sz_tegata', only('mid', (c, e, _d, k) => {
 }));
 registerEntLook('sz_ikabe', only('mid', (c, e, _d, k) => {
   // 胃の壁。迫ってくる側だけ、ひだが動く
-  const inX = e.side ? e.x : e.x + e.w;
   const d = e.side ? 1 : -1;
+  const p = k.s.e.find((q) => q.t === 'sz_ibuk' && q.sec === e.sec);
+  if (!p || (p.st && p.tb > 24)) return;
+  const inX = (e.side ? e.x : e.x + e.w) + (p.st ? d * p.tb * p.tb * 0.6 : 0);
   c.save();
+  c.beginPath();
+  c.rect(p.x - 8, p.y, p.w + 16, p.h);
+  c.clip();
   c.beginPath();
   c.moveTo(e.side ? e.x + e.w : e.x, e.y);
   for (let y = 0; y <= e.h; y += 8) c.lineTo(inX + d * (3 + 3 * sin(y * 0.09 + k.time * 4)), e.y + y);
@@ -213,9 +218,10 @@ registerEntLook('sz_ikabe', only('mid', (c, e, _d, k) => {
   c.strokeStyle = '#ff9eb0';
   c.lineWidth = 5;
   c.stroke();
+  c.restore();
+  c.save();
   // ツボ
-  const p = k.s.e.find((q) => q.t === 'sz_ibuk' && q.sec === e.sec);
-  const on = p ? p.p[e.side] > 0 : false;
+  const on = p.p[e.side] > 0;
   const ty = e.y + e.h - 24;
   c.fillStyle = on ? PAL.gold : PAL.paperL;
   c.strokeStyle = PAL.redD;
@@ -237,13 +243,122 @@ registerEntLook('sz_ibuk', (c, e, d, k, layer) => {
     for (let i = 0; i < (d.need ?? 3); i++) put(c, spr(`szibn${i < e.n ? 1 : 0}`, -9, -9, 9, 9, () => face(circle(0, 0, 6), i < e.n ? PAL.gold : PAL.inkL, i < e.n ? PAL.goldD : PAL.ink, '', 1.6, 0), RIM), 776 + i * 20, 96);
     return;
   }
-  if (layer !== 'back') return;
+  if (e.st && layer === 'mid') musubi(c, e, k);
+  if (layer === 'front' && !e.go && !e.st) {
+    // 飲まれるまでは、下に何があるか見せない
+    c.fillStyle = '#4a2c27';
+    c.fillRect(e.x - 4, e.y - 6, e.w + 8, e.h + 10);
+  }
+  if (layer !== 'back' || (e.st && e.tb > 30)) return;
+  c.save();
+  if (e.st) c.globalAlpha = 1 - e.tb / 31;
+  // 残りが せまいほど、赤くどくどくする
+  const close = clamp((e.in * 2) / (e.w - 66), 0, 1);
   c.fillStyle = '#7d2a3e';
   c.fillRect(e.x, e.y, e.w, e.h);
+  if (close > 0.45) {
+    c.fillStyle = fade(ON.r, (close - 0.45) * (0.5 + 0.4 * sin(k.time * 14)));
+    c.fillRect(e.x, e.y, e.w, e.h);
+  }
   c.fillStyle = '#93364c';
   for (let x = 20; x < e.w; x += 64) {
     c.beginPath();
     c.ellipse(e.x + x, e.y + e.h * 0.45 + sin(k.time * 1.4 + x) * 5, 20, e.h * 0.4, 0, 0, TAU);
     c.fill();
   }
+  c.restore();
 });
+/** 結び。破裂した大関は、ちいさな丸餅になって落ちてくる */
+function musubi(c: C2D, e: Ent, k: LookCtx): void {
+  const t = e.tb + k.v.a;
+  const x = e.x + e.w / 2;
+  const fy = e.y + e.h;
+  const u = 1 - t / 70;
+  if (u > 0) {
+    c.save();
+    c.beginPath();
+    c.rect(e.x, e.y, e.w, e.h);
+    c.clip();
+    c.translate(x, fy - 90);
+    for (let i = 0; i < 14; i++) {
+      const a = (i * TAU) / 14 + t * 0.012;
+      c.fillStyle = fade(i % 2 ? PAL.goldL : PAL.paperL, 0.6 * u);
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(sin(a - 0.12) * 560, -sin(a - 0.12 + TAU / 4) * 560);
+      c.lineTo(sin(a + 0.12) * 560, -sin(a + 0.12 + TAU / 4) * 560);
+      c.fill();
+    }
+    c.restore();
+  }
+  // 弾んで着地 → ときどき、ぴょこん
+  let up = 0;
+  if (t < 40) up = 150 * (1 - (t / 40) ** 2);
+  else if (t < 64) up = 44 * 4 * ((t - 40) / 24) * (1 - (t - 40) / 24);
+  else {
+    const q = (k.time % 1.5) / 0.4;
+    if (q < 1) up = 14 * 4 * q * (1 - q);
+  }
+  const sq = up < 3 ? 0.08 + sin(k.time * 6) * 0.03 : -0.06;
+  c.save();
+  c.translate(x, fy - up);
+  c.scale(1 + sq, 1 - sq);
+  put(c, spr('szoz_maru', -34, -52, 34, 6, () => {
+    face(poly(-26, 0, -30, -16, -18, -34, 0, -39, 18, -34, 30, -16, 26, 0), MOCHI, MOCHID, MOCHIL, 5, 2);
+    inner(rr(-10, -37, 20, 6, 3), '#b4743a');
+    for (const q of [-1, 1]) {
+      inner(circle(q * 10, -19, 3.6), PAL.ink);
+      inner(circle(q * 18, -12, 4), '#f29aa0');
+    }
+    wire([-5, -12, 0, -9, 5, -12], PAL.ink, 2.4);
+    flat(rr(-8, -45, 16, 6, 3), PAL.ink);
+  }, RIM), 0, 0);
+  c.restore();
+}
+// 三番の入口。ふくれきった大関が、床すれすれで大口をあけている
+registerEntLook('sz_kuchi', only('mid', (c, e, _d, k) => {
+  if (e.st) return;
+  const s = 2.1;
+  const fy = e.y + e.h;
+  const cx = e.x + e.w / 2 + 18;
+  const u = smooth(clamp(e.go / 60, 0, 1));
+  const on = e.go >= 60;
+  const full = (e.got & 1) + (e.got >> 1);
+  c.save();
+  c.beginPath();
+  c.rect(cx - 400, fy - 420, 800, 420);
+  c.clip();
+  c.translate(cx, fy + 84);
+  c.scale(s * (1 + full * 0.06 + sin(k.time * (on ? 30 : 3)) * 0.008), s);
+  put(c, body(), 0, 0);
+  put(c, mage(), 0, -126);
+  const [lx, ly] = lookAt(k as never, cx, fy - 110);
+  for (const q of [-1, 1]) evilEye(c, q * 22, -100, 9, [lx, ly], 1, 0.4 + u * 0.5, q * 0.5);
+  c.fillStyle = '#4a1224';
+  c.strokeStyle = PAL.ink;
+  c.lineWidth = 3;
+  c.beginPath();
+  c.ellipse(0, -62, 16 + u * 20 + (on ? sin(k.time * 40) : 0), 5 + u * 20, 0, 0, TAU);
+  c.fill();
+  c.stroke();
+  c.fillStyle = '#d8566e';
+  c.beginPath();
+  c.ellipse(0, -62 + u * 14, 10 + u * 12, 1 + u * 6, 0, 0, TAU);
+  c.fill();
+  c.restore();
+  if (!e.go) return;
+  c.save();
+  c.strokeStyle = fade(PAL.paperL, on ? 0.75 : 0.3);
+  c.lineWidth = 2.6;
+  c.lineCap = 'round';
+  for (let i = 0; i < 20; i++) {
+    const q = 1 - ((k.time * 1.4 + i * 0.137) % 1);
+    const o = ((i * 37) % 120) - 70;
+    const x = cx - 50 - q * 300;
+    c.beginPath();
+    c.moveTo(x, fy - 48 + o * q);
+    c.lineTo(x - 18 - q * 26, fy - 48 + o * q * 1.1);
+    c.stroke();
+  }
+  c.restore();
+}));

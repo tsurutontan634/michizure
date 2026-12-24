@@ -169,6 +169,7 @@ registerEnt('sz_kine', {
   make: (d) => ({ w: T * (d.w ?? 1), h: T * (d.h ?? 3), solid: 0, tm: d.phase ?? 0, shut: 0, u: 0 }),
   step(e, k) {
     const d = k.def(e);
+    if (k.s.sec < e.sec) return;
     const on = d.onT ?? 80;
     const t = ++e.tm % (on + (d.offT ?? 70));
     const was = e.shut;

@@ -222,3 +222,13 @@ registerFxLook('mag_kiri', (f, x, y, u) => { f.play('mag_kikori', 0.8, 0.8 + u *
 registerFxLook('mag_mawatta', (f, x, y) => { f.play('mag_akita'); f.emit('sparkle', x, y); f.emit('mag_kuzu', x, y, 8); f.shake(4); });
 registerFxLook('mag_mushi', (f, x, y) => { f.play('mag_ookami', 0.9); f.emit('mag_kuzu', x, y, 10, 3); f.shake(4); });
 registerFxLook('mag_kasa', (f, x, y) => { f.play('mag_mushi', 0.5); f.emit('dust', x, y); });
+registerFxLook('mag_hanabi', (f, x, y, i) => {
+  f.play(i ? 'mag_don' : 'mag_goon3', 0.8, 1 + (i % 4) * 0.12);
+  f.emit('ring', x, y, 60);
+  f.emit('ring', x, y, 110);
+  f.emit('confetti', x, y);
+  f.emit('mag_hibana', x, y, 18);
+  f.emit('sparkle', x, y);
+  f.shake(i ? 3 : 9);
+});
+registerFxLook('mag_chiru', (f, x, y) => { f.play('mag_akita'); f.play('mag_mushi', 0.9, 1.4); f.emit('mag_kuzu', x, y, 22, 4); f.emit('smoke', x, y); f.shake(6); });

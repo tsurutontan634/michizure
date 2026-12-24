@@ -3,7 +3,7 @@
 import { drawShape } from '../../art/parts.ts';
 import { PAL, fade } from '../../art/ink.ts';
 import { TAU, clamp, cos, lerp, outBack, sin, smooth } from '../../art/props/kit.ts';
-import { keycap, panel } from '../../art/ui.ts';
+import { keycap, panel, text } from '../../art/ui.ts';
 import { keyOf } from '../../game/labels.ts';
 import { HERO_H } from '../consts.ts';
 import { SIZE_BOX } from '../hero.ts';
@@ -129,6 +129,67 @@ function teach(c: C2D, k: LookCtx, z: SizeSt): void {
     if (h.gone) continue;
     const beat = sin(k.time * 7 + i * 3.1) > 0 ? 1 : 0;
     keycap(c, keyOf('C', i), k.at[i].x + h.w / 2, k.at[i].y - 24, { size: 23, align: 'center', hot: true, press: beat * 0.6 });
+  }
+}
+
+/**
+ * 区画の opt.tip に書いた動作だけ、ちょうど押せるときに、キーを頭の上へ出す(覚えたら邪魔にならないよう、教える区画だけに書く)
+ * f 前投げ  u 上投げ  sen 投球線  arm 受け止め  pull 引き上げ  uke 張り手にふんばる  tubo 胃のツボ(2人とも なみ で壁ぎわ)。f と u は、飛ぶ道すじの点線も出す
+ */
+const TIP: Record<string, [string, string]> = { f: ['', '前へ'], u: ['↑', '真上'], sen: ['↓', '転がす'], arm: ['', '受け止め'], pull: ['↓', '引き上げ'], uke: ['', 'ふんばる'], tubo: ['', 'せーの!'] };
+function tips(c: C2D, k: LookCtx, z: SizeSt): void {
+  const want = k.lv.secs[k.s.sec]?.opt?.tip as string[] | undefined;
+  if (!want || k.s.dead) return;
+  const { s } = k;
+  for (const i of [0, 1] as const) {
+    const h = s.h[i];
+    const o = s.h[1 - i];
+    if (h.gone || o.gone || z.wu || z.kite) continue;
+    const x = k.at[i].x + h.w / 2;
+    const y = k.at[i].y;
+    let on: string[] = [];
+    if (h.size === 0 && o.size === 0 && want.includes('tubo')) {
+      const w = s.e.find((e) => e.t === 'sz_ibuk' && e.sec === s.sec);
+      if (w && w.go && !w.st && Math.min(h.x - w.x - w.in, w.x + w.w - w.in - h.x - h.w) < 48) on = ['tubo'];
+    } else if (h.size !== 1) continue;
+    else if (want.includes('uke')) {
+      if (z.car !== i && !z.arm[i] && s.e.some((e) => (e.t === 'sz_ozeki' && e.sec === s.sec && e.act === 'hari' && !e.st) || (e.t === 'sz_tegata' && !e.gone))) on = ['uke'];
+    } else if (z.car === i) on = want.filter((n) => n === 'f' || n === 'u' || (n === 'sen' && s.e.some((e) => e.t === 'sz_sen' && !e.off && Math.abs(e.x + e.w / 2 - x) < 90 && Math.abs(e.y + e.h - y - h.h) < 40)));
+    else if (o.size < 0 && !o.on && o.vy > 0 && Math.abs(o.x - h.x) < 260 && o.y < y + h.h) on = want.filter((n) => n === 'arm' && !z.arm[i]);
+    else if (o.size < 0 && o.on && o.y > y + 170 && Math.abs(o.x - h.x) < 200) on = want.filter((n) => n === 'pull' && !z.pull[i]);
+    if (!on.length) continue;
+    c.save();
+    for (const n of on) {
+      if (n !== 'f' && n !== 'u') continue;
+      // 飛ぶ道すじ
+      let px = k.at[1 - i].x + o.w / 2;
+      let py = k.at[1 - i].y + o.h / 2;
+      let vy = n === 'u' ? -GRAB.UY : -GRAB.FY;
+      const vx = n === 'u' ? 0 : h.face * GRAB.FX;
+      for (let f = 1; f < (n === 'u' ? 34 : 70); f++) {
+        vy = Math.min(6, vy + 0.3);
+        px += vx;
+        py += vy;
+        if ((f + Math.floor(k.time * 24)) % 6) continue;
+        c.fillStyle = fade(PAL.paperL, 0.85 * (1 - f / 90));
+        c.strokeStyle = fade(PAL.ink, 0.45);
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.arc(px, py, 4 - f * 0.02, 0, TAU);
+        c.fill();
+        c.stroke();
+      }
+    }
+    const top = (z.car === i ? k.at[1 - i].y : y) - 26;
+    const W = on.length * 92;
+    on.forEach((n, j) => {
+      const at = x - W / 2 + j * 92 + 46;
+      const [arrow, word] = TIP[n];
+      if (arrow) keycap(c, arrow, at - 13, top - 18, { size: 22, align: 'center' });
+      keycap(c, keyOf('B', i), at + (arrow ? 13 : 0), top - 18, { size: 22, align: 'center', hot: true });
+      text(c, word, at, top + 4, { size: 14, align: 'center', color: PAL.paperL, stroke: PAL.ink });
+    });
+    c.restore();
   }
 }
 
@@ -302,6 +363,7 @@ registerRuleLook('size', {
       }
     }
     teach(c, k, z);
+    tips(c, k, z);
     c.restore();
   },
   hud(c, k) {

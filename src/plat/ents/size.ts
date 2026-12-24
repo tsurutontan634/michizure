@@ -1,4 +1,5 @@
 // 4章 重さだけで使う部品。計算は、このファイルと size-kaze.ts size-foe.ts size-bane.ts size-boss.ts に分けてある。
+// 押すキーの案内は、区画の opt.tip: ['f','u','sen','arm','pull','uke','tubo'](意味は look/size.ts の TIP)。投げる・受ける自動操作は levels/solve/ch04/grab.ts
 // 絵は look/size-ents.ts size-foe.ts size-boss.ts、粒と音は look/size-fx.ts。体格と「つかむ」の決まりは rules/size.ts の先頭。
 //
 // ■ 引き継ぎ書: 部品の一覧( / のうしろは省略したときの値。長さはタイル、時間はフレーム、速さは px/f)
@@ -9,11 +10,11 @@
 //   sz_ishi  重石の板。でか が乗っている間だけ信号を出す   w/2 ch once(1=出しっぱなし)     文字は、床のすぐ上のマス
 //   sz_hibi  ひびの床。でか が乗ると割れる                 w/3 h/1 delay/18 keep(1=乗った分をためる)
 //            delay が60より短いと、3タイル以上の高さから落ちた でか は、止まらずに突き抜ける
-//            4-3 滝の棚(合計300f)は { t: 'sz_hibi', w: 6, delay: 300, keep: 1 }
+//            back=割れてから元に戻るまで(0=戻らない)。4-3 滝の棚は { t: 'sz_hibi', w: 6, delay: 420, keep: 1, back: 150 }
 //   sz_tawara 俵の壁。でか だけが体で崩す  w/1 h/3      sz_iga いが栗。でか は平気  w/1
 //   sz_suzu  鈴。通り抜けた人が鳴らす。h:0 丸い鈴(1マス) / h>0 天井から下がる緒   h/0 ch time/0(0=出しっぱなし) big
 //   sz_hashi 信号で伸びる橋(上からだけ乗れる)   w/3 ch need/1 latch
-//   sz_tsuke 漬物石 2×2。でか だけが押せる。落ちるとシーソーを打つ   sz_fuda 絵の札 kind/1(1でか 0なみ -1ちび 2どすん)
+//   sz_tsuke 漬物石 2×2。でか だけが押せる。落ちるとシーソーを打つ。落ちて back/150 で元の所へ戻る   sz_fuda 絵の札 kind/1(1でか 0なみ -1ちび 2どすん)
 //   sz_bane  溜めバネ(幅2)。でか が30f乗ってから取られると、なみ のまま9.5飛ぶ。早いと5。big:1 なら12
 //   sz_shiso 重さシーソー(幅6)。文字は左端、支点の高さの行。左が+1、右が−1。left:1 で逆。落ちてきた でか か石で ちび が12.5、なみ が落ちても4
 //   sz_gon   天秤ゴンドラ。文字は後ろの皿の左端、つり合いの高さ。皿は幅3。1人ずつ乗ると出発   sep/10 to/58 spd/1.2 amp/4 ch(出発を出す)
@@ -99,16 +100,28 @@ registerEnt('sz_ishi', {
 });
 
 function crack(e: Ent, k: Ctx, fall: number): void {
-  e.gone = 1;
+  const back = k.def(e).back ?? 0;
+  if (back) e.br = back;
+  else e.gone = 1;
   e.solid = 0;
   k.fx('sz_ware', e.x + e.w / 2, e.y + 10, e.w, fall);
   if (fall) k.stop(3);
 }
 registerEnt('sz_hibi', {
-  make: (d) => ({ w: T * (d.w ?? 3), h: T * (d.h ?? 1), solid: 1, tm: 0, u: 0 }),
+  make: (d) => ({ w: T * (d.w ?? 3), h: T * (d.h ?? 1), solid: 1, tm: 0, u: 0, br: 0 }),
   step(e, k) {
     const { s } = k;
     const d = k.def(e);
+    if (e.br > 0) {
+      // 割れたあと、しばらくすると掛け直される
+      if (e.br > 1) e.br--;
+      else if (!s.h.some((h) => overlap(h, e))) {
+        e.br = e.tm = e.u = 0;
+        e.solid = 1;
+        k.fx('sz_put', e.x + e.w / 2, e.y, 0);
+      }
+      return;
+    }
     const delay = d.delay ?? 18;
     if (delay < 60) for (const i of [0, 1] as const) {
       const h = s.h[i];
@@ -222,8 +235,17 @@ registerEnt('sz_fuigo', {
 registerEnt('sz_fuda', { make: (d) => ({ w: T, h: T, solid: 0, kind: d.kind ?? 1 }) }); // 絵の札。kind=1 でか 0 なみ -1 ちび 2 どすん
 registerEnt('sz_tsuke', {
   // 漬物石。でか だけが 0.8px/f で押せる
-  make: (d) => ({ x: d.x + 1, y: d.y + 1, w: T * 2 - 2, h: T * 2 - 1, solid: 1, body: 1, push: 0, mass: 5 / 3, vx: 0, vy: 0, g: 1, on: 0, onId: -1, fy: 0 }),
+  make: (d) => ({ x: d.x + 1, y: d.y + 1, w: T * 2 - 2, h: T * 2 - 1, solid: 1, body: 1, push: 0, mass: 5 / 3, vx: 0, vy: 0, g: 1, on: 0, onId: -1, fy: 0, bx: d.x + 1, by: d.y + 1, hm: 0 }),
   step(e, k) {
+    // 落としたあと、back フレームで元の所へ戻る(落とし損ねても、やり直せる)
+    const home = { x: e.bx, y: e.by, w: e.w, h: e.h };
+    if (e.y > e.by + T * 2) {
+      if (++e.hm >= (k.def(e).back ?? 150) && !k.s.h.some((h) => !h.gone && overlap(h, home))) {
+        k.fx('smoke', e.x + e.w / 2, e.y + e.h / 2);
+        Object.assign(e, home, { vx: 0, vy: 0, on: 0, onId: -1, hm: 0, slam: 0 });
+        k.fx('smoke', e.x + e.w / 2, e.y + e.h / 2);
+      }
+    } else e.hm = 0;
     // 押せるのは、横に でか が付いているときだけ
     let p = 0;
     for (const h of k.s.h) if (!h.gone && isBig(h) && overlap(h, { x: e.x - 4, y: e.y + 4, w: e.w + 8, h: e.h - 8 })) p = 0.4;

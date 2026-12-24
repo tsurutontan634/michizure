@@ -11,8 +11,9 @@
 //   腹の中で でか を 60f(二番は120f)保つと破裂して信号。300f で消化されると2人ともやられる。
 //   一番で飲まれた人は s.x.szAte に残り、二番では同じ人を「もう飽きた」と吐き出す(必ず相方の番になる)
 // sz_ibuk 胃の中。文字の位置は左下のすみ
-//   w h   部屋の大きさ(省略 16×9)   spd 壁の速さ(0.3)   need 決める回数(3)   ch 破裂の信号
+//   2人とも中に入ると動き出す。w h   部屋の大きさ(省略 16×9)   spd 壁の速さ(0.3。1回決まるごとに +0.12)   need 決める回数(3)   ch 破裂の信号
 //   壁ぎわのツボを、なみ・なみ で 30f 以内に、左右同時に B。決まると3タイル戻り、体格が崩れる
+// sz_kuchi 三番の入口(大口)。2人とも吸い込んで、胃の中へ落とす。to=[列,行のずれ]
 import { approach, clamp } from '../../core/dmath.ts';
 import { BTN } from '../../core/types.ts';
 import { T } from '../consts.ts';
@@ -29,7 +30,7 @@ export const OZ = {
   HAKU: 6, // なみ を吐き飛ばす距離(タイル)
   HOLD: [60, 120], DIG: 300, // 破裂までの長さ・消化まで
   NOS1: 40, NOS2: 45, // のしかかり: 影が追う・止まる
-  HOP: 120, AIR: 90, HOPH: 5.5, HOPV: 1.5, // 跳ね歩き
+  HOP: 120, AIR: 90, HOPH: 5.5, HOPV: 1.5, SHITA: 2.6, // 跳ね歩き。SHITA=着地で下敷きになる幅(中央から、タイル)
 };
 const CYCLE = [['shiko', 'hari', 'shiko', 'sui'], ['shiko', 'nosi', 'hari', 'sui']];
 const mid = (h: { x: number; w: number }) => h.x + h.w / 2;
@@ -47,7 +48,7 @@ registerEnt('sz_ozeki', {
     const d = k.def(e);
     const { s } = k;
     const z = sizeOf_(s);
-    if (e.st || s.sec < e.sec || !z || s.dead) return;
+    if (e.st || s.sec !== e.sec || !z || s.dead) return;
     const ban = d.ban ?? 1;
     const next = (act: string, tm: number) => {
       e.act = act;
@@ -59,6 +60,11 @@ registerEnt('sz_ozeki', {
     switch (e.act) {
       case 'wait':
         e.up = approach(e.up, 0, 14);
+        if (ban > 1) {
+          // 端に落ちた後は、のしのし戻る(ふちに人が挟まれたままにしない)
+          const lim = ((d.w ?? 26) / 2 - 6) * T;
+          e.cx = approach(e.cx, clamp(e.cx, e.hx - lim, e.hx + lim), 3);
+        }
         if (e.tm === 0) {
           const c = CYCLE[ban > 1 ? 1 : 0];
           const a = c[e.n++ % c.length];
@@ -135,6 +141,15 @@ registerEnt('sz_ozeki', {
         const h = s.h[i];
         e.dig++;
         e.big = isBig(h) ? e.big + 1 : 0;
+        if (ban < 2) {
+          // 食べながらも、四股を1つ踏む。外の ちび は、縮んだ体で跳ぶ
+          const q = e.dig % 150;
+          if (q === 30) k.fx('sz_oz_up', e.cx, e.fy - e.h, 0);
+          if (q === 30 + OZ.SHIKO) {
+            k.fx('sz_oz_step', e.cx, e.fy);
+            for (const v of [-1, 1]) k.spawn('sz_nami', { x: e.cx + v * (e.w / 2 - 20) - 16, y: e.fy - 26, w: 32, h: 26, dir: v, l: 420 });
+          }
+        }
         if (e.big > 0 && e.big % 15 === 0) k.fx('sz_oz_mogu', e.cx, e.fy - e.h / 2, i);
         if (ban > 1) {
           // 跳ね歩き。外の人へ寄ってくる
@@ -146,7 +161,11 @@ registerEnt('sz_ozeki', {
             e.up = 4 * u * (1 - u) * OZ.HOPH * T;
             const lim = ((d.w ?? 26) * T) / 2 - e.w / 2 + 40;
             e.cx = clamp(e.cx + e.dir * OZ.HOPV, e.hx - lim, e.hx + lim);
-            if (t === OZ.AIR) k.fx('sz_dosun', e.cx, e.fy, 2, 4);
+            if (t === OZ.AIR) {
+              k.fx('sz_dosun', e.cx, e.fy, 2, 4);
+              // 下敷き。真下を走り抜ければ平気
+              if (!o.gone && Math.abs(mid(o) - e.cx) < OZ.SHITA * T && o.y + o.h > e.fy - T) k.kill((1 - i) as 0 | 1, 'ozeki');
+            }
           }
           if (e.tm === 0) e.tm = OZ.HOP;
         }
@@ -242,7 +261,7 @@ registerEnt('sz_ibuk', {
   make: (d) => {
     const w = T * (d.w ?? 16);
     const h = T * (d.h ?? 9);
-    return { x: d.x, y: d.y + T - h, w, h, solid: 0, hud: 1, in: 0, n: 0, p: [0, 0], who: -1, hot: 0, L: -1, R: -1, st: 0, sh: 0 };
+    return { x: d.x, y: d.y + T - h, w, h, solid: 0, hud: 1, in: 0, n: 0, p: [0, 0], who: -1, hot: 0, L: -1, R: -1, st: 0, sh: 0, go: 0, tb: 0 };
   },
   step(e, k) {
     const d = k.def(e);
@@ -253,8 +272,18 @@ registerEnt('sz_ibuk', {
       return;
     }
     if (e.sh > 0) e.sh--;
-    if (e.st || s.sec !== e.sec || s.dead) return;
-    e.in = e.sh > 0 ? Math.max(0, e.in - 4) : e.in + (d.spd ?? 0.3);
+    if (e.st) {
+      if (e.tb < 300) e.tb++;
+      return;
+    }
+    if (s.sec !== e.sec || s.dead) return;
+    // 2人とも胃に落ちてから、壁が動き出す
+    if (!e.go) {
+      if (!s.h.every((h) => !h.gone && overlap(h, e))) return;
+      e.go = 1;
+      k.fx('sz_oz_goro', e.x + e.w / 2, e.y + e.h / 2);
+    }
+    e.in = e.sh > 0 ? Math.max(0, e.in - 4) : e.in + (d.spd ?? 0.3) + e.n * 0.12;
     const L = s.e.find((q) => q.id === e.L)!;
     const R = s.e.find((q) => q.id === e.R)!;
     L.x = e.x - 200 + e.in;
@@ -303,3 +332,50 @@ registerEnt('sz_ibuk', {
   on: (e) => !!e.st,
 });
 registerEnt('sz_ikabe', {});
+
+registerEnt('sz_kuchi', {
+  // 三番の入口。ふくれきった大関の大口。区画の灯籠がともると、体格に関係なく2人とも吸い込む(よけられない)
+  // 文字は口の中央の足元のマス。to=[列,行のずれ](文字から、胃の床までのタイル)  w=吸い込む風の届く長さ(左へ)
+  make: (d) => ({ x: d.x - T, y: d.y - T * 2, w: T * 3, h: T * 3, solid: 0, got: 0, tm: 0, st: 0, go: 0 }),
+  step(e, k) {
+    const d = k.def(e);
+    const { s } = k;
+    if (e.st || s.sec !== e.sec || s.dead) return;
+    const near = s.h.map((h) => !h.gone && h.y + h.h < e.y + e.h + T && h.x < e.x + e.w);
+    if (!e.got && !near[0] && !near[1]) return;
+    if (e.go < 60) {
+      if (++e.go === 1) k.fx('sz_oz_up', e.x, e.y, 2);
+      if (e.go === 60) k.fx('sz_oz_sui', e.x, e.y);
+      return;
+    }
+    for (const i of [0, 1] as const) {
+      const h = s.h[i];
+      if (!near[i]) continue;
+      if (h.grab === 2) h.grab = 0;
+      windOn(s, i, 4.6, 0.12);
+      if (mid(h) < e.x + 10) continue;
+      if (sizeOf_(s)!.car >= 0) dropCarry(k, 0, 0);
+      h.gone = 1;
+      h.on = 0;
+      h.vx = h.vy = 0;
+      e.got |= 1 << i;
+      k.fx('sz_oz_nomu', e.x + T, e.y + T, i);
+      k.stop(6);
+    }
+    if (e.got !== 3 || ++e.tm < 40) return;
+    e.st = 1;
+    const to = d.to as [number, number];
+    for (const i of [0, 1] as const) {
+      const h = s.h[i];
+      h.size = 0;
+      h.w = 26;
+      h.h = 34;
+      h.x = e.x + T * 1.5 + (to[0] + (i ? 1.5 : -1.5)) * T - 13;
+      h.y = e.y + e.h + to[1] * T - T * 5;
+      h.gone = 0;
+      h.vx = 0;
+      h.vy = 2;
+    }
+    k.fx('sz_oz_haku', s.h[0].x, s.h[0].y, 0);
+  },
+});

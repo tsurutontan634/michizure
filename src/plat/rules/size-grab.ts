@@ -23,11 +23,11 @@ import type { SizeSt } from './size.ts';
 export const GRAB = {
   LIFT: 12, HAND: 88, // 持ち上げの長さと、ちび の足の高さ
   WIND: 8, FX: 4.6, FY: 8.5, FC: 0.04, FM: 1.0, // 前投げ
-  UY: 11, UC: 0.06, UM: 2.4, // 上投げ
+  UY: 11, UC: 0.09, UM: 2.4, // 上投げ
   ARM: 40, ARMX: 3 * T, ARMY: 4 * T, MISS: 20, // 受け止め
   PULL: 40, PULLY: 88, // 引き上げ
   LINE: 7 * T, HANDY: 80, TH0: 8, TH1: 75, // 凧
-  BALL: 7, BALLJ: 7.6, BALLG: 0.35, BALLR: 20, // 玉
+  BALL: 7, BALLJ: 7.6, BALLG: 0.05, BALLR: 20, // 玉(重力は、ちび の0.30に足して0.35)
 };
 const mid = (h: Hero): number => h.x + h.w / 2;
 const foot = (h: Hero): number => h.y + h.h;
@@ -159,6 +159,7 @@ export function grabControl(i: 0 | 1, h: Hero, p: Pad, k: Ctx, z: SizeSt): boole
       ot.x = mid(h) + dir * (h.w / 2 + r + 2) - r;
       ot.y = foot(h) - r * 2;
       ot.w = ot.h = r * 2;
+      ot.jumped = 0;
       z.ball = { who: o, dir, used: 0, t: 0, n: 0 };
       h.act = 'throw';
       h.actT = 14;

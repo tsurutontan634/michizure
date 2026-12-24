@@ -354,7 +354,7 @@ registerRule('size', {
       h.buf = 0;
       k.fx('sz_mugyu', mid(h), h.y, i);
     }
-    if (z.sq[i] || z.car === 1 - i) h.buf = 0;
+    if (z.sq[i] || z.car === 1 - i || z.ball?.who === i) h.buf = 0; // 玉の跳びは stepBall
     if (z.st[i] > 0) z.st[i]--;
     // なみ と でか はしゃがまない。すり抜け床を降りるときの ↓ は残す
     if (h.size >= 0 && p.y > 0 && !(h.buf > 0)) p.y = 0;

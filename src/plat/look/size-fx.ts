@@ -216,7 +216,7 @@ registerFxLook('sz_launch', (f, x, y, i, n) => { f.play('sz_poi', 1, 0.8 + n * 0
 registerFxLook('sz_bane_nobi', (f, x, y) => { f.play('spring', 0.6); f.emit('dust', x, y); });
 registerFxLook('sz_bane_ok', (f, x, y) => { f.play('tick'); f.emit('sparkle', x, y); });
 registerFxLook('sz_batan', (f, x, y, heavy) => { f.play('sz_batan', heavy ? 1 : 0.5); f.emit('dust', x, y); f.shake(heavy ? 5 : 1); });
-registerFxLook('sz_futa', (f, x, y, w) => { f.play('sz_kudake', 0.6); f.play('sz_dogon'); f.emit('sz_kakera', x, y, 0, w); f.shake(10); });
+registerFxLook('sz_futa', (f, x, y, w) => { f.play('sz_kudake', 0.6); f.play('sz_dogon'); f.emit('sz_kakera', x, y, 0, w); f.emit('confetti', x, y - 40); f.emit('confetti', x - 120, y - 40); f.emit('confetti', x + 120, y - 40); f.emit('ring', x, y, 160); f.shake(18); });
 registerFxLook('sz_gyoji', (f, x, y, ph) => { f.play(ph === 3 ? 'bonk' : 'sz_gyoji', 1, ph === 2 ? 1.25 : 1); if (ph === 2) f.emit('confetti', x, y - 20); });
 registerFxLook('sz_ochi', (f, x, y) => { f.play('sz_batan'); f.emit('dust', x, y); f.shake(4); });
 // 大関
@@ -225,6 +225,7 @@ registerFxLook('sz_oz_up', (f, x, y) => { f.play('sz_oz_koe'); f.emit('dust', x,
 registerFxLook('sz_oz_hari', (f, x, y) => { f.play('sz_poi', 1, 0.6); f.emit('wind', x, y, 1, 0); f.shake(4); });
 registerFxLook('sz_oz_uke', (f, x, y, i) => { f.play('sz_ukeru'); f.emit('spark', x, y); f.emit('ring', x, y, 50); f.squash(i, -14); f.shake(7); });
 registerFxLook('sz_oz_sui', (f) => { f.play('sz_oz_su'); f.shake(3); });
+registerFxLook('sz_oz_goro', (f) => { f.play('sz_oz_goku', 1, 0.6); f.play('sz_oz_koe', 0.7); f.shake(6); });
 registerFxLook('sz_oz_nomu', (f, x, y) => { f.play('sz_oz_goku'); f.emit('sweat', x, y); f.shake(4); });
 registerFxLook('sz_oz_haku', (f, x, y, i) => { f.play('sz_tobu'); f.emit('smoke', x, y); f.squash(i, 14); });
 registerFxLook('sz_oz_mogu', (f, x, y) => { f.play('sz_miri', 1, 0.7); f.emit('sz_tsubu', x, y, 0, 3); f.shake(1.5); });

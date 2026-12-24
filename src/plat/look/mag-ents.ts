@@ -325,6 +325,28 @@ registerEntLook('maghook', (c, e, d, k, layer) => {
   putAt(c, clamp0(e.mpol), x, y + 18, 0);
 });
 
+/** 金具の上を走る、運転席の籠 */
+registerEntLook('magcart', (c, e, d, k, layer) => {
+  if (layer !== 'back' && layer !== 'front') return;
+  const w = T * (d.w ?? 4);
+  const x = lerpAt(e, k).x + w / 2;
+  if (layer === 'back') {
+    putAt(c, spr('磁籠奥' + w, -w / 2 - 6, -66, w / 2 + 8, 20, () => {
+      for (const q of [-w / 2 + 6, w / 2 - 6]) slab(q - 3, -56, 6, 58, 2, IRON.m, IRON.d, IRON.l, 2, 1);
+      face(poly(-w / 2 - 2, -52, -w / 2 + 8, -62, w / 2 - 8, -62, w / 2 + 2, -52), RUST.m, RUST.d, RUST.l, 2.4, 1.2);
+      slab(-w / 2, 0, w, 14, 3, IRON.m, IRON.d, IRON.l, 2.4, 1.2);
+      if (pen.edge) return;
+      for (let q = -w / 2 + 14; q < w / 2 - 6; q += 22) stud(q, 7, 2.4);
+    }, { edge: 3.6, edgeCol: PAL.ink, shadow: 0.3 }), x, e.y, 0);
+  } else {
+    // 手前の柵
+    putAt(c, spr('磁籠前' + w, -w / 2 - 6, -26, w / 2 + 8, 6, () => {
+      slab(-w / 2 + 2, -20, w - 4, 5, 2, RUST.m, RUST.d, RUST.l, 1.6, 1);
+      for (let q = -w / 2 + 6; q <= w / 2 - 5; q += (w - 12) / 6) slab(q - 2, -17, 4, 18, 1, RUST.m, RUST.d, RUST.l, 1.4, 1);
+    }, { edge: 2.6, edgeCol: PAL.ink }), x, e.y, 0);
+  }
+});
+
 /** 色の変わる範囲。地形の磁石を、いまの色の板でおおう */
 registerEntLook('magswap', (c, e, _d, k, layer) => {
   if (layer !== 'mid') return;
@@ -359,6 +381,17 @@ registerEntLook('magswap', (c, e, _d, k, layer) => {
 });
 registerEntLook('magfuda', (c, e, d, k, layer) => {
   if (layer !== 'back') return;
+  if (d.kind === 'arrow') {
+    // 運転席の、左右と色の案内
+    const q = d.to as string;
+    put(c, spr('磁矢' + q, -22, -22, 24, 24, () => {
+      face(rr(-17, -17, 34, 34, 4), PAL.paperL, '#d8c6a6', '#fffdf2', 3, 1.4);
+      if (pen.edge) return;
+      const s = q === 'L' ? -1 : 1;
+      flat(poly(-11 * s, -5, 1 * s, -5, 1 * s, -12, 12 * s, 0, 1 * s, 12, 1 * s, 5, -11 * s, 5), PAL.ink);
+    }, { edge: 4, edgeCol: PAL.ink, shadow: 0.35 }), e.x + e.w / 2, e.y + e.h / 2);
+    return;
+  }
   const pair = d.kind === 'pair';
   const w = d.who as number;
   put(c, spr(`磁貼紙${pair ? 'p' : w}`, -34, -36, 36, 38, () => {
