@@ -1,5 +1,6 @@
 // 部品のファイルを全部読み込む
 import './base.ts';
+import './jo.ts';
 import './flip.ts';
 import './rope.ts';
 import './see.ts';

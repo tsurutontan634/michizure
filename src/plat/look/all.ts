@@ -1,4 +1,5 @@
 // 章ごとの見た目のファイルを全部読み込む
+import './jo.ts';
 import './flip.ts';
 import './rope.ts';
 import './see.ts';

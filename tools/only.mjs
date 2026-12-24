@@ -3,11 +3,13 @@
 //   stage.ts solo.ts shot.mjs は自動で効く。試験では MZ_CH=03 node --import ./tools/only.mjs --test tests/…
 import { registerHooks } from 'node:module';
 
-const KEY = { '01': 'flip', '02': 'rope', '03': 'see', '04': 'size', '05': 'mag', '06': 'sky', '07': 'ni', '08': 'portal', '09': 'robo', 10: 'fin' };
+const KEY = { '00': 'jo', '01': 'flip', '02': 'rope', '03': 'see', '04': 'size', '05': 'mag', '06': 'sky', '07': 'ni', '08': 'portal', '09': 'robo', 10: 'fin' };
 const want = (process.env.MZ_CH ?? '').split(',').filter(Boolean).map((c) => c.padStart(2, '0'));
 /** 終章と無限塔は全部の章を使うので、切り離さない */
 const on = want.length > 0 && !want.includes('10') && !want.includes('11');
 const keys = new Set(want.map((c) => KEY[c]));
+// 1章は序章の部品(お手本人形など)も使う
+if (keys.has('flip')) keys.add('jo');
 /** 土台として全章が使うもの */
 const BASE = new Set(['rules/flip', 'rules/rope', 'look/rope']);
 
