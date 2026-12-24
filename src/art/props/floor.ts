@@ -168,7 +168,7 @@ export function plaque(x: number, y: number, w: number, h: number, s: string, o:
   text(pen.c, s, x, y, { size: o.size ?? w * 0.72, font: 'head', align: 'center', base: 'middle', color: o.ink ?? PAL.goldL });
 }
 
-const TORII_RED: Pick<ToriiLook, 'base' | 'dark' | 'light' | 'cap' | 'capD' | 'capL'> = { base: '#c2402f', dark: '#852536', light: '#f0805a', cap: '#3f2f45', capD: '#271b2e', capL: '#77627c' };
+export const TORII_RED: Pick<ToriiLook, 'base' | 'dark' | 'light' | 'cap' | 'capD' | 'capL'> = { base: '#c2402f', dark: '#852536', light: '#f0805a', cap: '#3f2f45', capD: '#271b2e', capL: '#77627c' };
 /** 太い注連縄。両端が細く、真ん中が太い */
 export function shimenawa(x0: number, x1: number, y: number, sag: number, w: number, tassels = 3): void {
   rope(sagPts(x0, y, x1, y, sag, 26), (t) => w * (0.42 + 0.58 * sin(clamp(t, 0, 1) * Math.PI)));

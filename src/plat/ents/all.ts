@@ -12,3 +12,4 @@ import './portal.ts';
 import './robo.ts';
 import './fin.ts';
 import './hub.ts';
+import './shusho.ts';

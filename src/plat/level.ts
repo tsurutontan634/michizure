@@ -62,6 +62,7 @@ export interface Rules {
   bomb?: boolean; // 7章 荷
   portal?: boolean; // 8章 穴
   robo?: boolean | { mode?: string }; // 9章 体(walk step cart climb)
+  moji?: string; // 終章: 縁が替わるときに大きく出す一文字
   [k: string]: any;
 }
 
