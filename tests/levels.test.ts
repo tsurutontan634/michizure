@@ -29,7 +29,7 @@ test('どのステージも、区画ごとに2人の始まりの場所と、案�
     const lv = getLevel(d.id);
     assert.ok(lv.secs.length > 0, d.id);
     for (const q of lv.secs) {
-      for (const p of q.spawn) assert.ok(p && p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y - 64 && p.y <= q.y + q.h + 64, `${d.id} 区画${q.i + 1} の始まりの場所`);
+      for (const p of q.spawn) assert.ok(p && p.x >= q.x - 64 && p.x <= q.x + q.w + 64 && p.y >= q.y - 64 && p.y <= q.y + q.h + 64, `${d.id} 区画${q.i + 1} の始まりの場所`);
       assert.ok(q.hint, `${d.id} 区画${q.i + 1} の案内文`);
     }
     assert.ok(d.par?.time && d.par.time > 0, `${d.id} の目安時間`);

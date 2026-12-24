@@ -181,7 +181,7 @@ registerFxLook('sz_put', (f, x, y, i) => { f.play('land', 0.6); f.emit('dust', x
 registerFxLook('sz_throw', (f, x, y, i, up) => { f.play('sz_poi', 1, up ? 1.15 : 1); f.emit('wind', x, y, up ? 0 : 1, up ? -1 : 0); f.emit('ring', x, y, 40); f.squash(i, 14); f.squash(1 - i, 9); f.shake(3); });
 registerFxLook('sz_bonk', (f, x, y, i) => { f.play('headstep'); f.play('sz_tsukae', 0.6); f.emit('star', x, y); f.squash(i, -14); f.shake(2); });
 registerFxLook('sz_tako', (f, x, y, i) => { f.play('sz_tobu'); f.emit('wind', x, y, 1, 0); f.squash(i, 12); });
-registerFxLook('sz_balljump', (f, x, y) => { f.play('jump', 0.9, 0.9); f.emit('dust', x, y); });
+registerFxLook('sz_balljump', (f, x, y) => { f.play('jump0', 0.9, 0.9); f.emit('dust', x, y); });
 registerFxLook('sz_ballend', (f, x, y, i) => { f.play('sz_mugyu', 0.8, 1.2); f.emit('star', x, y); f.squash(i, -12); f.shake(3); });
 registerFxLook('sz_tobasare', (f, x, y, i) => { f.play('sz_tobu'); f.emit('sweat', x, y); f.emit('sz_moji', x, y - 24, 11, i); });
 
