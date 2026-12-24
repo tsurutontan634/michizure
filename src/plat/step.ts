@@ -17,7 +17,7 @@ const NO_FX: Fx = () => {};
 
 export function newStats(): PlatStats {
   const z = (): [number, number] => [0, 0];
-  return { blame: z(), jumps: z(), heads: z(), pushes: z(), shove: z(), dist: z(), power: z(), gu: z(), air: z(), first: z(), idle: z() };
+  return { blame: z(), jumps: z(), heads: z(), pushes: z(), shove: z(), dist: z(), power: z(), gu: z(), air: z(), first: z(), idle: z(), wait: z(), onjin: z(), fastDie: z(), callMiss: z(), sorry: z(), emo: z() };
 }
 
 function makeCtx(s: PlatState, pads: Pads, fx: Fx): Ctx {
@@ -48,7 +48,7 @@ export function initPlat(id: string, seed: number): PlatState {
   const s: PlatState = {
     id, f: 0, rng: seed >>> 0, t: 0, h: [null as any, null as any], e: [], nid: 1, sig: {},
     rules: { ...lv.secs[0].rules }, flip: 0, pat: lv.secs.map((q) => (q.pats > 1 ? -1 : 0)), swap: 0, rope: null, sec: 0, $cp: null, dead: null, clearT: 0, over: 0,
-    deaths: 0, fails: 0, skips: 0, gu: 0, guCp: 0, shakeT: 0, stop: 0, stopP: [0, 0], st: newStats(), x: {},
+    deaths: 0, fails: 0, rt: 0, skips: 0, gu: 0, guCp: 0, shakeT: 0, stop: 0, stopP: [0, 0], st: newStats(), x: {},
   };
   const k = makeCtx(s, [] as any, NO_FX);
   lv.ents.forEach((d, di) => {
@@ -106,6 +106,7 @@ export function stepPlat(s: PlatState, pads: Pads, fx: Fx): void {
   s.f++;
   if (s.over) return;
   s.t++;
+  s.rt++;
   if (s.stop > 0 && !s.dead) {
     s.stop--;
     for (let i = 0; i < 2; i++) s.stopP[i] |= pads[i].pressed;

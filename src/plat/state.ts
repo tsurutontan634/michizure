@@ -85,6 +85,12 @@ export interface PlatStats {
   air: [number, number]; // 空中にいたフレーム
   first: [number, number]; // 灯籠に先に着いた
   idle: [number, number]; // 何もしていないフレーム
+  wait: [number, number]; // 灯籠や鳥居で、相方を待たせたフレーム
+  onjin: [number, number]; // 落ちる相方を助けた
+  fastDie: [number, number]; // やり直して3秒以内に、また自分が原因でやられた
+  callMiss: [number, number]; // 自分が言った「せーの!」で、2人のジャンプがズレた
+  sorry: [number, number]; // 「ごめん!」の回数
+  emo: [number, number]; // ふきだしの回数
   [k: string]: [number, number];
 }
 
@@ -113,6 +119,7 @@ export interface PlatState {
   over: 0 | 1; // クリア済み
   deaths: number; // やり直した回数
   fails: number; // 今の灯籠に着いてからやられた回数
+  rt: number; // やり直してからのフレーム
   skips: number; // 飛ばして進んだ区画の数
   gu: number; // 拾った具(ビット)
   guCp: number; // 灯籠の時点で確定した具

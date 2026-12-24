@@ -108,13 +108,14 @@ export function killHero(k: Ctx, i: 0 | 1, why: string, by?: 0 | 1 | 2): void {
   }
   for (const key in s.rules) if (s.rules[key] && RULES[key]?.save?.(i, why, k)) return;
   s.dead = { t: 0, who: i, why, x: cx, y: cy };
-  if (by !== undefined) {
-    if (by !== 2) s.st.blame[by]++;
-  } else if (h.pushT > 0) {
-    // 押し出された直後の落下は、押した側のせい
-    s.st.shove[1 - i]++;
-    s.st.blame[1 - i]++;
-  } else s.st.blame[i]++;
+  // 押し出された直後の落下は、押した側のせい
+  const shoved = by === undefined && h.pushT > 0;
+  const fault = by ?? (shoved ? 1 - i : i);
+  if (shoved) s.st.shove[1 - i]++;
+  if (fault !== 2) {
+    s.st.blame[fault]++;
+    if (s.deaths > 0 && s.rt < 180) s.st.fastDie[fault]++;
+  }
   fx('die', cx, cy, i, why === 'lava' ? 1 : 0);
 }
 
@@ -154,6 +155,7 @@ export function respawn(k: Ctx): void {
   s.stop = 0;
   s.stopP = [0, 0];
   s.deaths++;
+  s.rt = 0;
   rollPattern(k, s.sec);
   placeHeroes(s);
   startRules(k);

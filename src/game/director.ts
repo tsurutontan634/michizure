@@ -10,13 +10,16 @@ import { platAwards } from './awards.ts';
 import { chapterOpen, nextStage, openChapters, stageOpen, stagesOf } from './chapters.ts';
 import { stepHub } from './hub.ts';
 import { stepMini } from './minirun.ts';
+import { NO_TAP } from './world.ts';
 import type { Menu, Req, ResultScene, Scene, World } from './world.ts';
 import '../levels/all.ts';
 
 export const WIPE_MID = 22; // のれんが閉まりきるフレーム
 export const WIPE_END = 46;
 export const CALL_BEAT = 34; // せーの!の1拍
-export const CALL_END = CALL_BEAT * 3 + 44;
+export const CALL_GO = CALL_BEAT * 3; // 「ハイ!」
+export const CALL_WIN = 45; // 「ハイ!」の前後、この幅のジャンプを数える
+export const CALL_END = CALL_GO + 112;
 
 export const go = (w: World, to: Req): void => {
   if (!w.wipe) w.wipe = { k: 0, to };
@@ -204,8 +207,9 @@ function toStageResult(w: World): void {
   w.progN++;
   const res: ResultScene = {
     t: 'result', kind: 'stage', id: sc.id, k: 0, medal, best: best as 0 | 1, time: s.t, deaths: s.deaths, score: 0, winner: -1,
-    gu: s.gu, guMax: lv.guCount, blame: [s.st.blame[0], s.st.blame[1]], awards: platAwards(s.st, s.t), sel: 0, ready: [0, 0],
+    gu: s.gu, guMax: lv.guCount, blame: [s.st.blame[0], s.st.blame[1]], awards: platAwards(s.st, w.aw), sel: 0, ready: [0, 0],
   };
+  w.aw = res.awards.map((a) => a.name);
   w.scene = res;
   w.n++;
 }
@@ -265,19 +269,24 @@ function stepResult(w: World, pads: Pads, fx: Fx): void {
 }
 
 function stepCall(w: World, pads: Pads, fx: Fx): void {
-  if (!w.call) {
+  if (!w.call || w.call.t > CALL_GO + CALL_WIN) {
     for (let i = 0; i < 2; i++)
       if (pads[i].pressed & BTN.CALL) {
-        w.call = { t: 0, by: i as 0 | 1 };
+        w.call = { t: 0, by: i as 0 | 1, a: [NO_TAP, NO_TAP] };
         fx('count', 0, 0, 3);
         return;
       }
-    return;
   }
+  if (!w.call) return;
+  const { a, by } = w.call;
   const t = ++w.call.t;
+  // 2人のジャンプが「ハイ!」からどれだけずれたか。いちばん近い1回だけを見る
+  const off = t - CALL_GO;
+  if (off >= -CALL_WIN && off <= CALL_WIN) for (const i of [0, 1] as const) if (pads[i].pressed & BTN.A && Math.abs(off) < Math.abs(a[i])) a[i] = off;
+  if (off === CALL_WIN && w.scene.t === 'stage' && a[0] !== NO_TAP && a[1] !== NO_TAP && Math.abs(a[0] - a[1]) > 15) w.scene.s.st.callMiss[by]++;
   if (t === CALL_BEAT) fx('count', 0, 0, 2);
   else if (t === CALL_BEAT * 2) fx('count', 0, 0, 1);
-  else if (t === CALL_BEAT * 3) fx('count_go');
+  else if (t === CALL_GO) fx('count_go');
   else if (t >= CALL_END) w.call = null;
 }
 

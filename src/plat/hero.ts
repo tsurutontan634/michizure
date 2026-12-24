@@ -140,6 +140,8 @@ export function controlHero(i: 0 | 1, pad: Pad, k: Ctx): void {
   if (p.emote && (h.emo !== p.emote || h.emoT < 70)) {
     h.emo = p.emote;
     h.emoT = 90;
+    s.st.emo[i]++;
+    if (p.emote === 2) s.st.sorry[i]++;
     fx('emote', h.x + h.w / 2, h.y, i, p.emote);
   } else if (h.emoT > 0 && --h.emoT === 0) h.emo = 0;
 
@@ -168,7 +170,7 @@ export function controlHero(i: 0 | 1, pad: Pad, k: Ctx): void {
   if (!ownB) baseB(i, h, p, k);
 
   // しゃがむ
-  const wantDuck = h.on !== 0 && h.grab === 0 && p.y === h.g && h.hold < 0;
+  const wantDuck = h.on !== 0 && h.grab === 0 && p.y === h.g && (h.hold < 0 || !!findEnt(s, h.hold)?.duck); // duck=持ったまましゃがめる物
   if (wantDuck && !isDuck(h)) setHeight(s, lv, i, fullH(h) * DUCK_K);
   else if (!wantDuck && isDuck(h)) setHeight(s, lv, i, fullH(h));
   const duck = isDuck(h);
@@ -378,6 +380,7 @@ export function moveHero(i: 0 | 1, k: Ctx): void {
       const soft = kind === 3;
       // 足先が角にかすっただけなら、少し持ち上げて越えさせる
       if (kind === 1 && !h.on && h.vy * h.g > -2 && stepUp(s, lv, h, i, want - mv)) mv = want;
+      else if (kind === 2 && hit.ent?.push && Math.abs(mv) > 0.02) h.vx = want; // 箱を押している間は、勢いを殺さない
       else if (!soft) h.vx = 0;
       else h.vx *= 0.7;
     }

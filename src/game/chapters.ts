@@ -44,15 +44,28 @@ export function chapterDone(p: Progress, ch: number): boolean {
   const s = stagesOf(ch);
   return s.length > 0 && s.every((d) => cleared(p, d.id));
 }
-/** 章が開いているか。序章の後は、終えた章の数に応じて先が開く */
+/** 章を越えたか。3つ目のステージまで終えていれば、先へ進める(全部でなくてよい) */
+export function chapterPassed(p: Progress, ch: number): boolean {
+  const s = stagesOf(ch);
+  return s.length > 0 && cleared(p, s[Math.min(2, s.length - 1)].id);
+}
+/** 終章が開くのに要る、1〜9章のクリア済みステージの数(全体の約6割) */
+export const FINAL_NEED = 28;
+const mids = (): StageDef[] => CHAPTERS.filter((c) => c.ch >= 1 && c.ch <= 9).flatMap((c) => stagesOf(c.ch));
+/** 終章まで、あといくつステージを終えればよいか */
+export function finalLeft(p: Progress): number {
+  const all = mids();
+  return Math.max(0, Math.min(FINAL_NEED, Math.ceil(all.length * 0.62)) - all.filter((d) => cleared(p, d.id)).length);
+}
+/** 章が開いているか。序章の後は3つ、そこからは越えた章の数だけ先が開く */
 export function chapterOpen(p: Progress, ch: number): boolean {
   if (!stagesOf(ch).length) return false;
   if (p.open || ch === 0) return true;
   if (!chapterDone(p, 0)) return false;
-  let done = 0;
-  for (let c = 1; c <= 9; c++) if (chapterDone(p, c)) done++;
-  if (ch <= 9) return ch <= 3 + done;
-  return done >= Math.min(6, CHAPTERS.filter((c) => c.ch >= 1 && c.ch <= 9 && stagesOf(c.ch).length).length);
+  if (ch > 9) return finalLeft(p) === 0;
+  let past = 0;
+  for (let c = 1; c <= 9; c++) if (chapterPassed(p, c)) past++;
+  return ch <= 3 + past;
 }
 /** 開いている章の番号(境内の鳥居の見た目に使う) */
 export const openChapters = (p: Progress): number[] => CHAPTERS.filter((c) => chapterOpen(p, c.ch)).map((c) => c.ch);

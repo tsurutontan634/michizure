@@ -129,9 +129,13 @@ export interface World {
   /** 場面の通し番号。画面側の記憶を作り直す合図 */
   n: number;
   wipe: { k: number; to: Req } | null;
-  call: { t: number; by: 0 | 1 } | null;
+  /** せーの! t=経過、by=言った人、a=2人のAが「ハイ!」から何フレームずれたか(まだなら NO_TAP) */
+  call: { t: number; by: 0 | 1; a: [number, number] } | null;
   pause: { by: 0 | 1; sel: number } | null;
+  /** 直前の結果発表で出た賞の名前 */
+  aw: string[];
 }
+export const NO_TAP = 999;
 
 export const newProgress = (): Progress => ({ v: 1, stages: {}, minis: {}, seen: {}, tot: {}, tower: 0, open: 0 });
 
@@ -203,7 +207,7 @@ export function cleanPerson(x: any, d: string): Person {
 }
 
 export function newWorld(seed: number, who: [Person, Person], prog: Progress, swap: 0 | 1, first: Scene): World {
-  return { f: 0, rng: seed >>> 0, p: [0, 0], swap, who, prog, progN: 0, scene: first, n: 1, wipe: null, call: null, pause: null };
+  return { f: 0, rng: seed >>> 0, p: [0, 0], swap, who, prog, progN: 0, scene: first, n: 1, wipe: null, call: null, pause: null, aw: [] };
 }
 /** ミチ・ヅレの順の名前 */
 export const heroName = (w: World, i: 0 | 1): string => w.who[(i ^ w.swap) as 0 | 1].name;

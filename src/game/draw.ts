@@ -10,13 +10,13 @@ import { callout, hint, keycap, medal, panel, paragraph, plate, text, vtext, wip
 import { PlatView } from '../plat/view.ts';
 import { getLevel } from '../plat/level.ts';
 import { MINIS, fmtScore, miniOf } from '../mini/index.ts';
-import { CALL_BEAT, RESULT_ITEMS, WIPE_END, WIPE_MID, pauseItems } from './director.ts';
+import { CALL_BEAT, CALL_END, CALL_GO, RESULT_ITEMS, WIPE_END, WIPE_MID, pauseItems } from './director.ts';
 import { CHAPTERS, chapterDone, chapterOf, chapterOpen, guTotal, stageOpen, stagesOf } from './chapters.ts';
 import { gateAt, hatNeed, hatOpen } from './hub.ts';
 import { Demo, roleCard } from './howto.ts';
 import { keyOf, labels } from './labels.ts';
 import { COUNT_BEAT } from './minirun.ts';
-import { heroName } from './world.ts';
+import { NO_TAP, heroName } from './world.ts';
 import type { HubScene, Menu, MiniScene, ResultScene, StageScene, TalkScene, World } from './world.ts';
 
 type C2D = CanvasRenderingContext2D;
@@ -54,7 +54,8 @@ export class GameView {
     if (w.call) {
       const t = w.call.t;
       const b = Math.min(3, Math.floor(t / CALL_BEAT));
-      callout(c, 3 - b, b < 3 ? (t % CALL_BEAT) / CALL_BEAT : (t - CALL_BEAT * 3) / 44);
+      callout(c, 3 - b, b < 3 ? (t % CALL_BEAT) / CALL_BEAT : (t - CALL_GO) / 44);
+      if (s.t !== 'mini') tapGap(v, w);
     }
     if (w.wipe) {
       const k = w.wipe.k + v.a;
@@ -140,6 +141,27 @@ export class GameView {
       c.restore();
     }
   }
+}
+
+/** せーの! の答え合わせ。2人のジャンプがどれだけずれたかを、その場で見せる */
+function tapGap(v: View, w: World): void {
+  const { t, a } = w.call!;
+  if (a[0] === NO_TAP || a[1] === NO_TAP) return;
+  const k = t - CALL_GO - Math.max(a[0], a[1], 32) + v.a; // 「ハイ!」の文字が引いてから
+  if (k < 4) return;
+  const gap = Math.abs(a[0] - a[1]);
+  const late = a[0] > a[1] ? 0 : 1;
+  const c = v.c;
+  const q = smooth(clamp((k - 4) / 7, 0, 1));
+  c.save();
+  c.translate(VIEW_W / 2, 112);
+  c.scale(1.5 - q * 0.5, 1.5 - q * 0.5);
+  c.globalAlpha = q * clamp((CALL_END - t - v.a) / 14, 0, 1);
+  const hit = gap <= 4;
+  panel(c, -150, -25, 300, 50, { kind: hit ? 'wood' : 'paper', r: 12 });
+  if (hit) text(c, 'ぴったり!', 0, 1, { size: 27, font: 'head', align: 'center', base: 'middle', color: PAL.gold });
+  else text(c, `${v.names[late]} が ${(gap / 60).toFixed(2)}秒おそい`, 0, 1, { size: 20, align: 'center', base: 'middle', color: gap > 15 ? (late ? PAL.zureD : PAL.michiD) : PAL.ink, max: 280 });
+  c.restore();
 }
 
 /** 会話や結果の後ろに敷く、和柄の紙 */

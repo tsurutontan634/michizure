@@ -144,6 +144,7 @@ registerEnt('lantern', {
       e.lit |= 1 << i;
       if (e.lit !== 3) k.fx('lantern1', e.x + 12, e.y, i);
     }
+    if (e.lit === 1 || e.lit === 2) k.s.st.wait[2 - e.lit]++;
     if (e.lit === 3) {
       k.fx('lantern2', e.x + 12, e.y);
       reachLantern(k, e.si);
@@ -159,6 +160,7 @@ registerEnt('goal', {
       const h = k.s.h[i];
       if (overlap(h, e, 6)) m |= 1 << i;
     }
+    if (m === 1 || m === 2) k.s.st.wait[2 - m]++;
     e.in = m;
   },
 });
