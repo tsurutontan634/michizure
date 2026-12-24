@@ -16,6 +16,7 @@ node tools/tower.ts --climb 6    # 無限塔。部屋ごとの検査は引数な
 node tools/play.ts --ch 2        # 1章まるごと、境内から結果画面まで自動で遊ぶ(引数なしで、まっさらな記録から全章)
 node tests/e2e-game.mjs          # 2つのブラウザを実際につないで、部屋づくりから結果画面まで
 node tests/e2e-play.mjs          # 遅れと欠けのある回線で、2つのブラウザがステージ・縁日・塔を通しで遊ぶ(--shots で画面も撮る)
+node tests/e2e-release.mjs       # 公開する index.html そのものを、キーボードの操作だけで動かす(作り直した後に)
 node tools/shot.mjs --help       # 画面を撮る(使い方はファイルの先頭)
 ```
 
