@@ -12,6 +12,7 @@ import { MAG, OUT, banned } from '../rules/mag.ts';
 import type { MagState } from '../rules/mag.ts';
 import { POLC, badge } from './mag-kit.ts';
 import './mag-ents.ts';
+import './mag-demo.ts';
 import './mag-boss.ts';
 import './mag-fx.ts';
 
@@ -194,22 +195,36 @@ const FUDA = () => spr('磁小札', -6, -8, 7, 9, () => {
   }
 }, { edge: 2.4, edgeCol: PAL.ink });
 
-/** 覚えるための合図。いまの形を見て、押してほしいキーだけを頭の上に出す(teach の区画だけ) */
+type CueKey = 'A' | 'B' | 'C' | '↑' | '→' | '←';
+/** 頭の上に出す合図ひとつ。down=押し続ける */
+export interface MagCue { i: 0 | 1; n: CueKey; dx: number; down: boolean }
+
+/** 覚えるための合図を描く(teach の区画だけ) */
 function teach(c: C2D, k: LookCtx, m: MagState): void {
-  const { s } = k;
-  const sec = k.lv.secs[s.sec];
-  if (!sec?.opt?.teach || s.dead || s.t < 40) return;
-  const cap = (i: 0 | 1, n: 'A' | 'B' | 'C' | '↑', dx: number, down = false): void => {
+  const b = m.bond;
+  for (const { i, n, dx, down } of magCues(k, m)) {
     const [x, y] = mid(k, i);
-    const b = m.bond;
     const up = b?.v && b.up !== i ? -4 : -56;
     const sx = b?.v && b.up !== i ? -34 : 0;
-    keycap(c, n === '↑' ? '↑' : keyOf(n, i), x + dx + sx, y + up, { size: 20, align: 'center', hot: true, press: down ? 1 : sin(k.time * 7) > 0 ? 0.6 : 0 });
-  };
+    keycap(c, n === 'A' || n === 'B' || n === 'C' ? keyOf(n, i) : n, x + dx + sx, y + up, { size: 20, align: 'center', hot: true, press: down ? 1 : sin(k.time * 7) > 0 ? 0.6 : 0 });
+  }
+}
+/** いまの形を見て、だれに、どのキーを押してほしいかを決める。従うと進めなくなる合図を出さないことを、tests/plat-magcue.test.ts で確かめている */
+export function magCues(k: Pick<LookCtx, 's' | 'lv' | 'at'>, m: MagState): MagCue[] {
+  const out: MagCue[] = [];
+  const { s } = k;
+  const sec = k.lv.secs[s.sec];
+  if (!sec?.opt?.teach || s.dead || s.t < 40) return out;
+  const cap = (i: 0 | 1, n: CueKey, dx: number, down = false): void => void out.push({ i, n, dx, down });
   const col = (i: 0 | 1) => (k.at[i].x + 13 - sec.x) / T;
   const row = (i: 0 | 1) => (k.at[i].y + 34 - sec.y) / T;
   const b = m.bond;
-  if (b && b.fuse >= 0) return;
+  if (b && b.fuse >= 0) return out;
+  const kind = sec.opt.teach;
+  if (typeof kind === 'string') {
+    lead(kind, k, m, cap, col, row);
+    return out;
+  }
   if (s.sec === 0) {
     const x = Math.max(col(0), col(1));
     if (b && x > 9.4 && Math.min(col(0), col(1)) < 12.5 && b.gr) cap(0, 'A', 0), cap(1, 'A', 0);
@@ -234,6 +249,94 @@ function teach(c: C2D, k: LookCtx, m: MagState): void {
       if (m.in[back].b) cap(back, 'B', -13, true), cap(back, 'C', 13);
       else cap(back, 'B', 0);
     }
+  }
+  return out;
+}
+
+/** 5-2 から先の合図。1回目から出すのは、その動きを初めて使う部屋だけ(! が付くと、2回やられてから出す) */
+function lead(kind: string, k: Pick<LookCtx, 's' | 'lv'>, m: MagState, cap: (i: 0 | 1, n: CueKey, dx: number, down?: boolean) => void, col: (i: 0 | 1) => number, row: (i: 0 | 1) => number): void {
+  const { s } = k;
+  if (kind.endsWith('!')) {
+    if (s.fails < 2) return;
+    kind = kind.slice(0, -1);
+  }
+  const b = m.bond;
+  const same = s.h[0].pol === s.h[1].pol;
+  const N = (s.h[0].pol > 0 ? 0 : 1) as 0 | 1;
+  const S = (1 - N) as 0 | 1;
+  /**
+   * 先に着いた u が、朱い面に残った相方を吸い上げる。
+   * u は青緑でふんばる。相方は朱になると面から離れて、吸われてくる(青緑のままだと、面に張りついて動かない)
+   */
+  const suu = (u: 0 | 1): void => {
+    const o = (1 - u) as 0 | 1;
+    if (!s.h[u].on) return;
+    if (s.h[u].pol > 0) return cap(u, 'C', 0);
+    cap(u, 'B', 0, true);
+    if (s.h[u].grab === 2 && s.h[o].pol < 0) cap(o, 'C', 0);
+  };
+  if (kind === 'tani') {
+    const hi = [0, 1].filter((i) => row(i as 0 | 1) < 9.4 && col(i as 0 | 1) > 17.6);
+    if (hi.length === 1) suu(hi[0] as 0 | 1);
+    else if (b && !hi.length && m.st[S]) {
+      if (!b.v) cap(N, '↑', 0);
+      else if (b.up === N && Math.max(col(0), col(1)) > 14.6) cap(N, 'C', 0);
+    }
+  } else if (kind === 'tenjo') {
+    for (const i of [0, 1] as const) if (same && !m.st[i] && s.h[i].on && col(i) > 2.4 && col(i) < 5.4) cap(i, 'A', 0);
+  } else if (kind === 'kotai') {
+    // 板はどれも朱。片方が張りついて支え、もう片方が C(吸われる) ↑(肩へ) C(次の板へ)。飛んでいる人には、何も出さない
+    const on = [!!m.st[0], !!m.st[1]];
+    // 大番長の腹(5-5④)では、手がなでている間は撃たない。通りすぎるのを待つ
+    const boss = s.e.find((e) => e.t === 'bancho' && e.sec === s.sec);
+    if (boss && (boss.mode === 'hand0' || boss.mode === 'hand')) return;
+    const out = [0, 1].filter((i) => row(i as 0 | 1) < 14 && !on[i] && s.h[i].on);
+    if (out.length && !(b && (on[0] || on[1]))) {
+      if (!b && out.length < 2) suu(out[0] as 0 | 1);
+    } else if (!b) {
+      const low = (row(0) > row(1) ? 0 : 1) as 0 | 1;
+      if (on[0] && on[1]) {
+        // 2人とも板にいる。下の人の番。遠すぎるなら、先に板を登る
+        if (same) cap(low, Math.abs(row(0) - row(1)) > 6.6 ? '↑' : 'C', 0);
+      } else if (on[0] !== on[1]) {
+        // 床に残った人の番。色を変えても届かなければ、跳べば吸われる
+        const g = (on[0] ? 1 : 0) as 0 | 1;
+        if (s.h[g].on) cap(g, same ? 'C' : 'A', 0);
+      }
+    } else if (!b.v || (on[b.up] && !on[1 - b.up])) {
+      const f = on[0] ? 1 : on[1] ? 0 : S;
+      cap(f, '↑', 0);
+    } else cap(N, 'C', 0);
+  } else if (kind === 'ura') {
+    for (const i of [0, 1] as const) {
+      const o = (1 - i) as 0 | 1;
+      if (row(i) < 7 || b || row(o) > 6.6) continue;
+      const x = col(i);
+      if (s.h[i].on && ((x > 3 && x < 6.6) || (x > 25.9 && x < 28.5))) same ? cap(i, 'C', 0) : cap(i, 'A', 0);
+      else if (!s.h[i].on && [12, 17, 33, 38].some((q) => q - x > -0.4 && q - x < 2.4)) cap(i, 'C', 0);
+    }
+  } else if (kind === 'nidan') {
+    const hi = [row(0) < 19.2 && col(0) > 9.6, row(1) < 19.2 && col(1) > 9.6];
+    if (hi[0] !== hi[1]) {
+      const u = (hi[0] ? 0 : 1) as 0 | 1;
+      const o = (1 - u) as 0 | 1;
+      if (!b) suu(u);
+      // 下で弾んでいる人は、出口の側へ寄らないと届かない
+      if (!b && s.h[u].grab === 2 && s.h[o].pol > 0 && col(o) < 9) cap(o, '→', 0, true);
+    } else if (b && !hi[0]) {
+      // 青緑の人が朱い床に張りついていると、肩に乗れない。鉄の床まで戻ってから
+      if (!b.v && m.st[S]) cap(0, '←', 0, true), cap(1, '←', 0, true);
+      else if (!b.v) cap(S, '↑', 0);
+      else if (b.vy < -3) cap(b.up, 'C', 0);
+    }
+  } else if (kind === 'yama') {
+    if (b?.v && Math.abs(b.off) <= MAG.DIAG && s.e.some((e) => e.t === 'magscrap' && !e.done && k.lv.ents[e.d]?.navel > 2 && e.x - s.h[b.up].x < 330)) cap(b.up, '→', 0);
+  } else if (kind === 'mune') {
+    const e = s.e.find((q) => q.t === 'bancho' && q.sec === s.sec);
+    if (!b || !e || e.mode !== 'open') return;
+    if (!b.v) cap(1, '↑', 0);
+    else if (Math.abs(b.off) <= MAG.DIAG) cap(b.up, '→', 0);
+    else cap((s.h[0].pol === e.pol ? 1 : 0) as 0 | 1, 'C', 0);
   }
 }
 

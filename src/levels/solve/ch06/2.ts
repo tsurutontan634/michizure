@@ -36,11 +36,37 @@ function* stair(b: Bot): Gen {
 /** 向かって来たノコを跳び越える */
 function* sawJump(b: Bot): Gen {
   const saw = b.ent('saw');
-  yield* b.until(() => saw.dir < 0 && b.entCol(saw) < 47.8 && b.entCol(saw) > 46.6, '', 1200, 'ノコ');
-  yield* b.jumpTo(48.9);
+  yield* b.until(() => saw.dir < 0 && b.entCol(saw) < 16.8 && b.entCol(saw) > 15.6, '', 1200, 'ノコ');
+  yield* b.jumpTo(17.9);
 }
-const GAPS: [number, number, number][] = [[10, 17, 19.5], [22, 30, 32], [34, 43, 46]];
+const GAPS: [number, number, number][] = [[10, 15, 18.5], [22, 28, 31], [34, 41, 45]];
 
+/** 区画4。天井にいる人がしがみつき、床の人が押して天井を渡る */
+function* roof(b: Bot): Gen {
+  if (b.me.g === -1) {
+    yield* b.go(13.6);
+    yield* b.waitMate((q) => Math.abs(q.mateCol - 5.5) < 0.5 && q.mate.on !== 0);
+    yield* sawJump(b);
+    yield* b.go(21.5);
+    const at = n(b);
+    yield* b.until(() => n(b) >= at + 2, 'B', 900, 'しがみつき2');
+    yield* b.react('B');
+    yield* b.go(29.5);
+    yield* b.tap('C');
+    yield* b.go(35.4);
+  } else {
+    yield* b.go(5.5);
+    yield* b.waitMate((q) => q.mate.grab === 2 && q.mateCol > 20);
+    const at = n(b);
+    yield* b.tap('C');
+    yield* b.until(() => n(b) > at && down(b) && b.s.x.sky.cd === 0, '', 200);
+    yield* b.tap('C');
+    yield* b.until(() => n(b) >= at + 3 && down(b), '', 900);
+    yield* b.go(13.6);
+    yield* sawJump(b);
+    yield* b.go(35.4);
+  }
+}
 /** 赤いボタンとトゲを跳び越えながら進む。相方が同じ列にいるときは待つ */
 function* hop(b: Bot, list: [number, number][]): Gen {
   for (const [from, to] of list) {
@@ -55,7 +81,7 @@ const DRUM = [7.5, 10.5, 12.5, 15.5, 17.5, 20.5, 22.5, 25.5, 27.5];
 function* drums(b: Bot): Gen {
   const lit = (j: number): number => {
     const up = j & 1;
-    return b.s.e.filter((e) => e.t === 'sky_taiko' && (e.y < b.lv.secs[3].y + 9 * 32 ? 1 : 0) === up)[j >> 1].lit;
+    return b.s.e.filter((e) => e.t === 'sky_taiko' && (e.y < b.lv.secs[4].y + 9 * 32 ? 1 : 0) === up)[j >> 1].lit;
   };
   const mine = b.i === 0 ? [0, 3, 4, 7, 8] : [1, 2, 5, 6];
   yield* b.go(b.i ? 2.5 : 4.6);
@@ -109,12 +135,12 @@ export const SOLVE: SecSolve[] = [
   },
   {
     *m(b) {
-      yield* hop(b, [[5.2, 8], [8, 11.9], [11.9, 14.6], [19, 22], [22, 25.8], [25.8, 28.6]]);
+      yield* hop(b, [[5.2, 8], [8, 11.9], [11.9, 14.6], [17.8, 20.8], [22, 25.8], [25.8, 28.6]]);
       yield* b.go(33.6);
       yield* oseM(b);
     },
     *z(b) {
-      yield* hop(b, [[5.2, 8], [12.2, 15], [15, 18.9], [18.9, 21.6], [22.3, 25.4], [26.2, 29], [29, 33]]);
+      yield* hop(b, [[5.2, 8], [10.8, 13.7], [15, 18.9], [18.9, 21.6], [22.3, 25.4], [26.2, 29], [29, 33]]);
       const at = n(b);
       yield* b.until(() => n(b) > at && down(b) && b.s.x.sky.cd === 0, '', 900, 'osu');
       yield* b.waitMate((q) => q.mate.on !== 0 && Math.abs(q.mateCol - 35.5) > 1.2);
@@ -126,26 +152,16 @@ export const SOLVE: SecSolve[] = [
   },
   {
     *m(b) {
-      // 前半: しがみつく係
+      // しがみつく係
       yield* b.go(20.5);
       const at = n(b);
       yield* b.until(() => n(b) >= at + 2, 'B', 900, 'しがみつき');
       yield* b.react('B');
       yield* b.go(26.5);
       yield* b.go(28.5);
-      yield* b.go(33);
       yield* b.tap('C');
       yield* b.until(() => n(b) >= at + 3 && down(b), '', 200);
-      // 後半: 天井で、ノコが通り過ぎた所につかまる
-      yield* b.go(44.6);
-      yield* b.waitMate((q) => Math.abs(q.mateCol - 36.5) < 0.5 && q.mate.on !== 0);
-      yield* sawJump(b);
-      yield* b.go(52.5);
-      yield* b.until(() => n(b) >= at + 5, 'B', 900, 'しがみつき2');
-      yield* b.react('B');
-      yield* b.go(60.5);
-      yield* b.tap('C');
-      yield* b.go(66.4);
+      yield* b.go(33);
     },
     *z(b) {
       yield* b.go(4.5);
@@ -155,16 +171,12 @@ export const SOLVE: SecSolve[] = [
       yield* b.until(() => n(b) > at && down(b) && b.s.x.sky.cd === 0, '', 200);
       yield* b.tap('C');
       yield* b.until(() => n(b) >= at + 3 && down(b), '', 900);
-      yield* b.go(36.5);
-      yield* b.waitMate((q) => q.mate.grab === 2 && q.mateCol > 51);
-      yield* b.tap('C');
-      yield* b.until(() => n(b) >= at + 4 && down(b) && b.s.x.sky.cd === 0, '', 200);
-      yield* b.tap('C');
-      yield* b.until(() => n(b) >= at + 6 && down(b), '', 900);
-      yield* b.go(44.6);
-      yield* sawJump(b);
-      yield* b.go(66.4);
+      yield* b.go(33);
     },
+  },
+  {
+    // 天井で、ノコが通り過ぎた所につかまる係。ひっくり返った回数の偶奇で、天井にいるほうがその係
+    m: (b) => roof(b), z: (b) => roof(b),
   },
   { m: drums, z: drums },
 ];

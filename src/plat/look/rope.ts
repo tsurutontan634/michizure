@@ -1,13 +1,14 @@
 // 縄の絵。藁に朱と青緑をより合わせた注連縄。たるみ・張り・ふるえ・焦げ・ぐいっの届く間を見せる。
 // 縄の部品の絵は rope-ents.ts、敵と道具は rope-foe.ts、弁慶は rope-boss.ts、音と粒は rope-fx.ts
 import { PAL, fade, mix } from '../../art/ink.ts';
-import { keycap } from '../../art/ui.ts';
+import { keycap, text } from '../../art/ui.ts';
 import { clamp } from '../../core/dmath.ts';
 import { keyOf } from '../../game/labels.ts';
 import { T } from '../consts.ts';
 import { TL, isSolidCode, tileAt } from '../level.ts';
 import { registerRuleLook } from '../look.ts';
 import type { LookCtx } from '../look.ts';
+import type { Hero } from '../state.ts';
 import { FEEL, ropeLen, ropeOf, tie } from '../rules/rope.ts';
 import { BURN } from '../ents/rope-gear.ts';
 import './rope-ents.ts';
@@ -97,6 +98,28 @@ function gauge(c: C2D, x: number, y: number, u: number, who: number, t: number):
   c.restore();
 }
 
+/** つるべの部屋の合図ひとつ。B は go になったら「はなせ!」、それまでは押し続ける */
+export interface TsurubeCue { i: 0 | 1; n: '→' | '↓' | 'B'; go: boolean }
+/**
+ * つるべの部屋(2-3①)の合図。上の人は向こうへ飛び降り、ぶら下がったら↓で重くなる。
+ * 下の人は、相方が落ちたら手を離す(C で引くと、振り出しへ戻る)。tests/plat-tsurube.test.ts で、このとおりに動けば越えられることを確かめている
+ */
+export function tsurubeCues(s: LookCtx['s']): TsurubeCue[] {
+  const r = ropeOf(s);
+  if (!r) return [];
+  const out: TsurubeCue[] = [];
+  /** a が柱の左でつかまって支え、b が柱の右の空中にいる */
+  const hang = (a: Hero, b: Hero): boolean => a.grab === 1 && !b.on && !b.grab && b.x - a.x > 48;
+  for (const i of [0, 1] as const) {
+    const h = s.h[i];
+    const q = s.h[1 - i];
+    if (h.on && !h.grab && q.y > h.y + 52) out.push({ i, n: '→', go: true });
+    else if (hang(q, h)) out.push({ i, n: '↓', go: true });
+    else if (hang(h, q)) out.push({ i, n: 'B', go: !!r.heavy[1 - i] || h.on > 0 }); // 木にぶら下がっているときは、相方が重くなるのを待ってから離す
+  }
+  return out;
+}
+
 /** 教えるキー。いまの形を見て、押してほしいキーだけを頭の上に出す(最初の区画だけ) */
 function teach(c: C2D, k: LookCtx): void {
   const { s } = k;
@@ -104,6 +127,17 @@ function teach(c: C2D, k: LookCtx): void {
   if (!sec?.opt?.teach || s.dead) return;
   const r = ropeOf(s);
   if (!r) return;
+  if (sec.opt.teach === 2) {
+    for (const { i, n, go } of tsurubeCues(s)) {
+      const x = k.at[i].x + s.h[i].w / 2;
+      const y = k.at[i].y - 24;
+      const beat = Math.sin(k.time * 7) > 0 ? 0.6 : 0;
+      const off = n === 'B' && go;
+      keycap(c, n === 'B' ? keyOf('B', i) : n, x - (off ? 26 : 0), y, { size: 21, align: 'center', hot: true, press: n === 'B' ? (go ? 0 : 1) : n === '↓' && r.heavy[i] ? 1 : beat });
+      if (off) text(c, 'はなせ!', x + 14, y + 1, { size: 16, font: 'head', align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.ink, strokeW: 4 });
+    }
+    return;
+  }
   for (const i of [0, 1] as const) {
     const h = s.h[i];
     const q = s.h[1 - i];

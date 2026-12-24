@@ -115,9 +115,17 @@ registerEntLook('kami', (c, e, d, k, layer) => {
   }
   const dizzy = e.rd === 5 && e.wake === 0 && e.st === 6;
   const down = e.st === 4 ? 1 : 0;
+  const koke = e.st === 4 && e.zk === 2;
   c.save();
   c.translate(cx, F - 75);
   if (dizzy) c.rotate(sin(t * 2.6) * 0.13);
+  if (e.st === 10) c.rotate(sin(e.tm * 0.34) * 0.05 * (e.tm / 14) - (f * smooth(clamp((e.tm - 32) / 14, 0, 1))) * 0.7);
+  if (koke) {
+    // あおむけに ずっこけている。起きる前に、もぞもぞする
+    const up = smooth(clamp((e.tm - e.rec + 22) / 22, 0, 1));
+    c.translate(-f * 6, (1 - up) * 22 + Math.max(0, 1 - e.tm / 10) * -14);
+    c.rotate(-f * (1.32 + sin(t * 9) * 0.03) * (1 - up));
+  }
   figure(c, e, t, down || dizzy || e.shk > 0 ? 1 : 0, f);
   c.restore();
   if (e.st === 2 || e.st === 3) zone(c, e, F, t);
@@ -129,22 +137,29 @@ registerEntLook('kami', (c, e, d, k, layer) => {
   // ことば
   const cyc = e.tm % (KAMI.PUSH + KAMI.CALL + KAMI.BACK);
   if (e.st === 2) bubble(c, cx, y0 - 50, CRY[e.ak], { size: 24, k: clamp(e.tm / 7, 0, 1) });
-  else if (e.st === 7 && cyc >= KAMI.PUSH) bubble(c, cx, y0 - 50, cyc < KAMI.PUSH + KAMI.CALL ? 'せーの!' : 'ふんぬぅ!', { size: 26 });
+  else if (e.st === 10) {
+    bubble(c, cx - 58, y0 - 56, 'せー……', { size: 22, k: clamp(e.tm / 7, 0, 1) });
+    if (e.tm > 14) bubble(c, cx + 62, y0 - 30, 'の!', { size: 26, k: clamp((e.tm - 14) / 6, 0, 1) });
+  } else if (koke) {
+    bubble(c, cx - f * 40, y0 - 20, e.tm < 70 ? 'ずれたぁーっ!' : 'お前が早い!', { size: 22, k: clamp(e.tm / 6, 0, 1) });
+    text(c, 'ずっこけた! いまだ!', cx + f * 60, y0 - 138 - abs(sin(t * 6)) * 6, { size: 30, align: 'center', base: 'middle', color: PAL.goldL, stroke: PAL.ink, strokeW: 7, font: 'head' });
+  } else if (e.st === 7 && cyc >= KAMI.PUSH) bubble(c, cx, y0 - 50, cyc < KAMI.PUSH + KAMI.CALL ? 'せーの!' : 'ふんぬぅ!', { size: 26 });
   else if (hatLow(e) && k.s.e.some((q) => q.t === 'gu' && !q.off && q.sec === e.sec)) bubble(c, cx + f * -70, y0 - 60, 'わ、わさびが落ちる!', { size: 20 });
   else if (down && e.tm < 60) bubble(c, cx, y0 - 50, e.hot === 2 ? 'ぬ、抜けない!' : e.n % 2 ? 'ずれた!' : 'お前がずれた!', { size: 18 });
   else if (dizzy && e.tm % 200 < 70) bubble(c, cx, y0 - 50, 'め、めが回る……', { size: 18 });
   // 体力
   if (e.st > 0 && e.rd !== 3 && e.rd !== 5) {
     const max = d.hp ?? KAMI.HP[e.rd - 1];
-    const w = 130;
+    const w = 168;
+    const by = y0 - (koke || e.st === 10 ? 2 : 46);
     c.fillStyle = PAL.paperL;
-    c.fill(rr(cx - w / 2 - 4, y0 - 42, w + 8, 14, 7));
+    c.fill(rr(cx - w / 2 - 5, by, w + 10, 20, 10));
     c.fillStyle = PAL.ink;
-    c.fill(rr(cx - w / 2 - 1, y0 - 39, w + 2, 8, 4));
+    c.fill(rr(cx - w / 2 - 2, by + 3, w + 4, 14, 7));
     for (let i = 0; i < max; i++) {
       if (i >= e.hp) break;
       c.fillStyle = e.rd === 2 ? COL[(Math.floor((max - 1 - i) / 2) % 2) as 0 | 1].m : ON.r;
-      c.fillRect(cx - w / 2 + (i * w) / max + 1, y0 - 38, w / max - 2, 6);
+      c.fillRect(cx - w / 2 + (i * w) / max + 0.8, by + 5, w / max - 1.6, 10);
     }
   }
 });
@@ -189,7 +204,7 @@ function rocket(c: C2D, e: any, k: LookCtx, cx: number, F: number): void {
 /** 体。原点は体の中心 */
 export function figure(c: C2D, e: any, t: number, mood: number, f: number): void {
   const y = yoroi(e);
-  const down = e.st === 4 ? 14 : 0;
+  const down = e.st === 4 && e.zk !== 2 ? 14 : 0;
   const w = e.st === 1 ? sin(e.wk * 0.08) : 0;
   const pull = e.st === 2 ? smooth(clamp(e.tm / 26, 0, 1)) : 0;
   const out = e.st === 3 ? clamp(e.tm / 3, 0, 1) : e.st === 4 && (e.hot === 2 || e.tm < 14) ? (e.hot === 2 ? 1 : 1 - e.tm / 14) : 0;
@@ -218,6 +233,11 @@ export function figure(c: C2D, e: any, t: number, mood: number, f: number): void
     if (e.st === 5 && e.ak) {
       hx = f * 70;
       hy = -56;
+    }
+    if (e.st === 4 && e.zk === 2) {
+      // ひっくり返って、両手をばたばた
+      hx = f * (74 + sin(t * 13 + side) * 14);
+      hy = side * f * 34 - 4;
     }
     if (e.st === 7) {
       hx = f * (main ? 78 : 66);
@@ -273,10 +293,10 @@ function zone(c: C2D, e: any, F: number, t: number): void {
 function line(c: C2D, x: number, F: number, t: number): void {
   glowAt(c, ON.r, x, F - 40, 70, 0.5 + sin(t * 6) * 0.2);
   c.fillStyle = PAL.paperL;
-  c.fillRect(x - 6, F - 190, 12, 190);
+  c.fillRect(x - 6, F - 262, 12, 262);
   c.fillStyle = PAL.red;
-  c.fillRect(x - 3.5, F - 190, 7, 190);
-  text(c, 'ここから2人で!', x, F - 208, { size: 24, align: 'center', base: 'middle', color: PAL.red, stroke: PAL.paperL, strokeW: 5, font: 'head' });
+  c.fillRect(x - 3.5, F - 262, 7, 262);
+  text(c, 'ここで、せーの!', x, F - 286, { size: 28, align: 'center', base: 'middle', color: PAL.red, stroke: PAL.paperL, strokeW: 5, font: 'head' });
 }
 /** 土俵。押した分だけ目盛りが光る */
 function ring(c: C2D, e: any, d: any, F: number): void {
@@ -288,6 +308,23 @@ function ring(c: C2D, e: any, d: any, F: number): void {
     c.fillStyle = i === win ? PAL.gold : i === -lose ? ON.r : on ? PAL.goldL : fade(PAL.paperL, 0.6);
     c.fill(rr(x + i * T - 5, F + 6, 10, i === win || i === -lose ? 20 : 11, 3));
   }
+  // 押し出せば勝ちの線。俵と、のぼり
+  const gx = x + win * T + 40;
+  for (const s of [-1, 0, 1]) {
+    c.fillStyle = PAL.ink;
+    c.fill(rr(gx + s * 24 - 13, F - 17, 26, 19, 8));
+    c.fillStyle = s ? '#d8b36a' : '#eccb84';
+    c.fill(rr(gx + s * 24 - 10.5, F - 14.5, 21, 14, 6));
+    c.fillStyle = '#a97f42';
+    for (const q of [-5, 3]) c.fillRect(gx + s * 24 + q, F - 14, 2.4, 13);
+  }
+  c.fillStyle = PAL.ink;
+  c.fillRect(gx - 3, F - 206, 6, 190);
+  c.fillStyle = PAL.paperL;
+  c.fill(rr(gx - 1, F - 206, 142, 40, 4));
+  c.fillStyle = PAL.red;
+  c.fill(rr(gx + 3, F - 202, 134, 32, 3));
+  text(c, 'ここまで押せ!', gx + 70, F - 186, { size: 19, align: 'center', base: 'middle', color: PAL.paperL, font: 'head' });
 }
 
 // ── 戦う場所の飾り ──
@@ -498,6 +535,7 @@ S('robo_rocket', (k) => { k.voice({ say: 'aoa', dur: 0.8, pitch: [[0, 420], [0.4
 const fx = (n: string, f: FxLook): void => registerFxLook('robo_' + n, f);
 fx('kamiyo', (f, x, y) => { f.play('robo_kamiyo'); f.emit('smoke', x, y + 60); f.shake(8); });
 fx('kamiseno', (f) => f.play('robo_kamiseno'));
+fx('zukko', (f, x, y) => { f.play('robo_osareru'); f.play('robo_kamiita'); f.emit('robo_jihibiki', x, y, 110); f.emit('dust', x, y); f.emit('rice', x, y - 40); f.shake(15); });
 fx('kamifuri', (f, x, y, a) => { f.play('robo_kamifuri'); if (a === 1) f.emit('robo_jihibiki', x, y + 16, 70); f.shake(5); });
 fx('kamiita', (f, x, y, a) => { f.play('robo_kamiita'); f.emit('robo_neji', x, y); f.emit('rice', x, y); f.shake(a > 1 ? 9 : 5); });
 fx('yoroi', (f, x, y, a) => { f.play('robo_kaneko'); f.emit('ring', x, y, 100, a); f.emit('sparkle', x, y, 60); });

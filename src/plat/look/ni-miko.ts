@@ -12,7 +12,7 @@ import type { Ent } from '../state.ts';
 import { isDuck } from '../hero.ts';
 import { MIKO } from '../rules/ni-miko.ts';
 import type { Ni } from '../rules/ni.ts';
-import { niOf } from '../rules/ni.ts';
+import { CALL, niOf } from '../rules/ni.ts';
 
 const only = (layer: string, f: (c: C2D, e: Ent, d: any, k: LookCtx) => void): EntLook => (c, e, d, k, l) => {
   if (l === layer) f(c, e, d, k);
@@ -246,11 +246,51 @@ const liftSpr = (w: number) => spr(`ni_lift${w}`, -8, -8, w + 8, 30, () => {
   slab(-4, -3, w + 8, 7, 3, PAL.gold, PAL.goldD, PAL.goldL, 1.4, 0.8);
   for (const s of [0, 1]) wire([s ? w - 10 : 10, 14, s ? w - 14 : 14, 24], PAL.gold, 3);
 }, EDGE);
-registerEntLook('ni_lift', only('mid', (c, e, _d, k) => {
+registerEntLook('ni_lift', only('mid', (c, e, d, k) => {
   const p = k.prev?.e.find((q) => q.id === e.id);
   const x = p ? p.x + (e.x - p.x) * k.v.a : e.x;
   const y = p ? p.y + (e.y - p.y) * k.v.a : e.y;
   put(c, liftSpr(e.w), x, y);
+  if (d.voice && k.s.sec === e.sec && !e.fired) {
+    // 叫ぶと上がる台: のぼり旗と、うちわの戻り
+    const cx = x + e.w / 2;
+    const both = k.s.h.every((h) => h.on === 2 && h.onId === e.id);
+    const q = niOf(k.s)?.call;
+    const u = q ? 1 - Math.max(q.cd / CALL.CD, q.rest / (CALL.FREEZE + CALL.REST)) : 1;
+    const ty = y - (both ? 142 : 62) - Math.abs(sin(k.time * 4)) * 5;
+    text(c, 'わっしょいで上がる', cx, ty, { size: 21, align: 'center', base: 'middle', color: PAL.goldL, stroke: PAL.ink, strokeW: 4.5, weight: 800 });
+    if (both && q && q.who < 0) {
+      if (u >= 1) keycap(c, keyOf('C'), cx, ty + 27, { size: 26, align: 'center', hot: true, press: sin(k.time * 9) > 0 ? 1 : 0 });
+      else {
+        c.fillStyle = PAL.ink;
+        c.fill(rr(cx - 34, ty + 20, 68, 11, 5));
+        c.fillStyle = PAL.gold;
+        c.fill(rr(cx - 32, ty + 22, 64 * clamp(u, 0, 1), 7, 3));
+      }
+    }
+  }
+  const first = !k.s.e.some((q) => q.id < e.id && q.t === 'ni_lift' && q.sec === e.sec && (k.lv.ents[q.d]?.gp ?? 0) === (d.gp ?? 0));
+  if (e.u === 0 && k.s.sec === e.sec && first && !d.voice && !k.s.h.some((h) => h.on === 2 && h.onId === e.id)) {
+    const [tx, ty] = d.to ?? [0, -6];
+    const cx = x + e.w / 2 + (tx ? 64 : 0);
+    const cy = y - 78;
+    c.lineCap = c.lineJoin = 'round';
+    for (let j = 0; j < 3; j++) {
+      const q = j * 14 + ((k.time * 22) % 14) - 14;
+      c.globalAlpha = 0.95 - Math.abs(q) / 34;
+      const ax = cx + Math.sign(tx) * q;
+      const ay = cy - (tx ? 0 : 1) * q;
+      const p = tx ? new Path2D(`M${ax - 5},${ay - 9} L${ax + 5},${ay} L${ax - 5},${ay + 9}`) : new Path2D(`M${ax - 11},${ay + 6} L${ax},${ay - 6} L${ax + 11},${ay + 6}`);
+      for (const [w, col] of [[9, PAL.ink], [5, PAL.gold]] as const) {
+        c.lineWidth = w;
+        c.strokeStyle = col;
+        c.stroke(p);
+      }
+    }
+    c.globalAlpha = 1;
+    text(c, '2人で乗る', cx, cy + 28, { size: 17, align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.ink, strokeW: 4, weight: 800 });
+    void ty;
+  }
   // 提灯2つ。乗っている人の分だけ灯る(2つで動く)
   for (const i of [0, 1] as const) {
     const on = k.s.h[i].on === 2 && k.s.e.some((q) => q.t === 'ni_lift' && q.id === k.s.h[i].onId);
@@ -302,8 +342,8 @@ registerEntLook('ni_kaze', only('front', (c, e, d, k) => {
     slab(-3, -2, pw * T + 6, 5, 2, PAL.gold, PAL.goldD, PAL.goldL, 1, 0.6);
   }, EDGE), x0, y);
   if (!e.on) {
-    c.globalAlpha = 0.6 + 0.3 * sin(k.time * 4);
-    text(c, '2人で乗る', x0 + (pw * T) / 2, y - 92, { size: 16, align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.ink, strokeW: 3.4, weight: 800 });
+    c.globalAlpha = 0.9 + 0.1 * sin(k.time * 4);
+    text(c, '2人で乗ると浮く', x0 + (pw * T) / 2, y - 104 - Math.abs(sin(k.time * 3)) * 6, { size: 21, align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.ink, strokeW: 3.4, weight: 800 });
     c.globalAlpha = 1;
   }
   const v = clamp((e.on ?? 0) / 60, 0, 1);
@@ -365,8 +405,8 @@ registerEntLook('ni_taiko', only('mid', (c, e, d, k) => {
   c.clip();
   put(c, drumSpr(e.w), e.x, e.y + sink);
   if (d.text) {
-    put(c, spr('ni_drumfuda', -86, -28, 86, 28, () => slab(-80, -22, 160, 44, 5, PAL.redD, '#6d1528', PAL.red, 2, 1), EDGE), e.x + e.w / 2, e.y + sink + 48);
-    text(c, d.text, e.x + e.w / 2, e.y + sink + 48, { size: 19, align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.redD, strokeW: 6, font: 'head' });
+    put(c, spr('ni_drumfuda', -128, -28, 128, 28, () => slab(-122, -23, 244, 46, 5, PAL.redD, '#6d1528', PAL.red, 2, 1), EDGE), e.x + e.w / 2, e.y + sink + 48);
+    text(c, d.text, e.x + e.w / 2, e.y + sink + 48, { size: 31, max: 226, align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.redD, strokeW: 5, font: 'head' });
   }
   c.restore();
   for (const i of [0, 1] as const) {
@@ -471,6 +511,17 @@ registerEntLook('ni_tsutsu', (c, e, _d, k, layer) => {
     drawTama(c, e.fx + (cx - e.fx) * v, e.fy + (e.y - e.fy) * v * v - sin(v * Math.PI) * 60, k.time, 1, 0, 1 + sin(v * 3) * 0.2);
   } else if (e.ph === 2) {
     flame(c, e.x + 8, e.y + e.h - 8, 26 + u * 26, k.time, FIRE.warm, 2);
+    const q = niOf(k.s)?.call;
+    for (const i of [0, 1] as const) {
+      const h = k.s.h[i];
+      const x = k.at[i].x + 13;
+      const bad = h.x + 13 > e.x && h.x + 13 < e.x + e.w + T * 6;
+      if (bad) text(c, '逃げろ!', x, k.at[i].y - 26, { size: 24, align: 'center', base: 'middle', color: '#ffffff', stroke: PAL.red, strokeW: 5, font: 'head' });
+      else if (e.tm < 195 && q && q.who < 0 && !q.cd && !q.rest) {
+        keycap(c, keyOf('C', i), x, k.at[i].y - 26, { size: 22, align: 'center', hot: true, press: sin(k.time * 9) > 0 ? 1 : 0 });
+        if (i === 0) text(c, '叫べば、すぐ上がる', (k.at[0].x + k.at[1].x) / 2 + 13, Math.min(k.at[0].y, k.at[1].y) - 56, { size: 20, align: 'center', base: 'middle', color: PAL.goldL, stroke: PAL.ink, strokeW: 4.5, weight: 800 });
+      }
+    }
     text(c, String(Math.ceil((240 - e.tm) / 60)), cx, e.y - 34, { size: 44, align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.redD, strokeW: 7, font: 'head' });
   }
 });
@@ -540,4 +591,34 @@ registerEntLook('ni_ami', only('mid', (c, e, _d, k) => {
   if (e.dn) return;
   if (e.tm > 0) flame(c, e.x + 16, e.y + 26, 20 + e.tm * 0.5, k.time, FIRE.michi, 2);
   else text(c, 'ふうふう', e.x + 16, e.y + 26, { size: 12, align: 'center', base: 'middle', color: PAL.paperD, alpha: 0.7 });
+}));
+
+// ── 上下する鴨居の、吊り鎖と縞 ── 同じ区画の mover(固い箱)に重ねて描く
+registerEntLook('ni_tsuri', only('front', (c, e, _d, k) => {
+  for (const q of k.s.e) {
+    if (q.t !== 'mover' || q.sec !== e.sec || !q.w) continue;
+    const p = k.prev?.e.find((o) => o.id === q.id);
+    const y = p ? p.y + (q.y - p.y) * k.v.a : q.y;
+    for (const x of [q.x + 14, q.x + q.w - 14])
+      for (const [w, col, dash] of [[8, PAL.ink, []], [4, PAL.stoneL, [9, 6]]] as const) {
+        c.lineWidth = w;
+        c.strokeStyle = col;
+        c.setLineDash(dash as unknown as number[]);
+        c.beginPath();
+        c.moveTo(x, y + 2);
+        c.lineTo(x, y - T * 14);
+        c.stroke();
+      }
+    c.setLineDash([]);
+    // 下のふちに、危ないの縞
+    c.save();
+    c.beginPath();
+    c.rect(q.x + 2, y + q.h - 18, q.w - 4, 16);
+    c.clip();
+    c.fillStyle = PAL.gold;
+    c.fillRect(q.x, y + q.h - 18, q.w, 16);
+    c.fillStyle = PAL.ink;
+    for (let x = q.x - 16; x < q.x + q.w; x += 24) c.fill(new Path2D(`M${x},${y + q.h - 2} l14,-16 h11 l-14,16Z`));
+    c.restore();
+  }
 }));

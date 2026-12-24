@@ -6,8 +6,10 @@ import { TORII_RED, torii } from '../../art/props/floor.ts';
 import { text } from '../../art/ui.ts';
 import { T } from '../consts.ts';
 import { registerEntLook, registerFxLook, registerRuleLook } from '../look.ts';
+import type { LookCtx } from '../look.ts';
 import { SNIP } from '../ents/shusho.ts';
 import type { MojiState } from '../rules/moji.ts';
+import { takoOf } from '../rules/tako.ts';
 
 type C2D = CanvasRenderingContext2D;
 
@@ -385,7 +387,28 @@ const tsuki = (r: number) => spr(`fin-tsuki-${r}`, -r * 1.5, -r * 1.5, r * 1.5, 
   c.arc(0, 0, r * 0.95, 3.3, 5.1);
   c.stroke();
 });
+/** 向かい風のすじ。片方が手を離すと、濃く速くなる */
+function kazeSuji(c: C2D, k: LookCtx, pow: number): void {
+  const { x, y } = k.cam;
+  c.strokeStyle = '#fff6e0';
+  c.lineCap = 'round';
+  for (let i = 0; i < 9 + pow * 7; i++) {
+    const len = 60 + hash(i, 1) * 90;
+    const sp = (pow > 1 ? 1500 : 620) * (0.7 + hash(i, 2) * 0.6);
+    const px = x + 700 - ((k.time * sp + hash(i, 3) * 1500) % 1500);
+    const py = y - 250 + hash(i, Math.floor((k.time * sp + hash(i, 3) * 1500) / 1500) + 4) * 470;
+    c.globalAlpha = pow > 1 ? 0.62 : 0.3;
+    c.lineWidth = pow > 1 ? 3 : 2;
+    c.beginPath();
+    c.moveTo(px, py);
+    c.quadraticCurveTo(px + len * 0.5, py - 7, px + len, py + 2);
+    c.stroke();
+  }
+  c.globalAlpha = 1;
+}
 registerEntLook('mangetsu', (c, e, d, k, layer) => {
+  const kz = takoOf(k.s)?.k ?? 0;
+  if (layer === 'front' && kz && k.s.sec === e.sec) kazeSuji(c, k, kz);
   if (layer !== 'back') return;
   const r = T * (d.r ?? 7);
   putA(c, tsuki(r), e.x, e.y + sin(k.time * 0.3) * 4, 1);

@@ -240,6 +240,14 @@ registerEntLook('bancho', (c, e, d, k, layer) => {
         c.fill();
         danger(c, e.bx - T * 0.5, e.by - T * 2, len + T * 2, T * 2, t);
       }
+      // 角が落ちてくる所。左が S、右が N
+      if (e.mode === 'wait' || e.mode === 'head0')
+        for (const q of [0, 1]) {
+          const hx = e.bx + (q ? len : 0) + T / 2;
+          c.globalAlpha = 0.75 + sin(t * 6) * 0.25;
+          putAt(c, badge(q ? 1 : -1), hx, e.by - 22 + sin(t * 4 + q) * 3, 0, 1.5);
+          c.globalAlpha = 1;
+        }
       const sit = e.mode === 'stuck' || e.mode === 'up' || e.mode === 'end';
       const y = sit || e.mode === 'end' ? e.by - e.up : e.by - T * 9 + (e.mode === 'head0' ? (e.t0 / BAN.HEAD0) ** 6 * T * 9 : 0);
       const hen = (): void => {
@@ -329,7 +337,7 @@ registerEntLook('bancho', (c, e, d, k, layer) => {
       putAt(c, badge(e.pol), fx - 8, fy - 112, 0, 1.7);
     }
     const on = e.mode === 'open' && !down;
-    const blink = e.form === 2 && on && e.t0 > BAN.SWAP - BAN.BLINK && e.t0 < BAN.SWAP && Math.floor(t * 10) % 2;
+    const blink = e.form === 2 && on && e.t0 > (d.swap ?? BAN.SWAP) - BAN.BLINK && e.t0 < (d.swap ?? BAN.SWAP) && Math.floor(t * 10) % 2;
     navel(c, nx + sh, ny, blink ? -e.pol : e.pol, on, t, e.hurt > 0 ? 1 : 0);
     held(c, e, nx, ny, k);
   }

@@ -67,7 +67,7 @@ registerEntLook('sz_oiwa', only('mid', (c, e, _d, k) => {
 registerEntLook('sz_maruta', only('back', (c, e, d, k) => {
   const every = d.every ?? 150;
   const t = e.tm % every;
-  if (t < every - 30) return;
+  if (t < every - 45) return;
   // 落ちてくる前の、砂の帯
   c.fillStyle = `rgba(226,37,111,${0.12 + 0.1 * sin(k.time * 30)})`;
   c.fillRect(e.x, e.y, e.w, (d.to ?? 40) * T);

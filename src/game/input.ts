@@ -47,6 +47,8 @@ export class Input {
   /** 1台で2人のとき、2人それぞれが最後に使った種類 */
   kinds: ['key' | 'pad', 'key' | 'pad'] = ['key', 'key'];
   onAny: (() => void) | null = null;
+  /** キーやマウスのボタンを押した回数。割り当ての無いキーも数える(「何か押すと戻る」に使う) */
+  strokes = 0;
   /**
    * マウスの読み方。client が場面ごとに決める。
    * act=ステージ(左:縁の力 右:つかむ) tap=会話やミニゲーム(左:決定 右:戻る) menu=一覧(左:押した物を選ぶ 右:戻る) off=読まない
@@ -90,6 +92,7 @@ export class Input {
       this.kind = 'key';
       this.down.add(e.code);
       this.tapped.add(e.code);
+      this.strokes++;
       this.onAny?.();
     });
     target.addEventListener('keyup', (e) => this.down.delete(e.code));
@@ -98,7 +101,10 @@ export class Input {
       this.down.clear();
       this.held = ['', ''];
     });
-    target.addEventListener('pointerdown', () => this.onAny?.());
+    target.addEventListener('pointerdown', () => {
+      this.strokes++;
+      this.onAny?.();
+    });
   }
 
   /** マウスが動いた・押された・放された。x y は画面(960x540)での位置。buttons は、いま押しているボタン(1=左 2=右) */

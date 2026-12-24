@@ -17,7 +17,10 @@ const s1 = both(function* (b) {
   yield* a.wait(3);
   yield* a.hop(up ? 13.2 : 11.5);
   yield* a.until(() => a.qh > 3.9 && a.mate.on > 0);
-  yield* a.until(() => a.me.on > 0 && a.h < 0.1, () => (a.h > 3.5 ? 'R' : a.x > (up ? 19.4 : 20.8) ? 'L' : a.x < (up ? 19 : 20.4) ? 'R' : ''));
+  yield* a.until(() => a.me.on > 0 && a.h < 0.1 && (a.mate.on > 0 || a.qh < 0.1), () => (a.h < 0.1 && a.me.on ? '' : a.h > 3.5 ? 'R' : a.x > (up ? 19.4 : 20.8) ? 'L' : a.x < (up ? 19 : 20.4) ? 'R' : ''));
+  // 並びが逆に降りたら、上へ行く人が頭ごしに前へ出る
+  if (up) while (a.x < a.qx) yield* a.hop(a.x < a.qx - 1.2 || a.me.on !== 3 ? a.qx : a.qx + 1.6);
+  else yield* a.until(() => a.qx > a.x + 0.7, '', 300);
   yield* a.go(up ? 22.4 : 21);
   if (up) {
     yield* a.hop(23.2);

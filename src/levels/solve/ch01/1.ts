@@ -23,6 +23,12 @@ function* cross2(b: Bot): BotGen {
   yield* to(b, 27.4);
   yield* hop(b, 31.4);
 }
+/** 待つ人。相方が青から青へ跳ぶときだけ、その場で跳んで打ち消す */
+function* help2(b: Bot): BotGen {
+  yield* b.until(() => warn(b) > 0 && b.s.x.flip.by !== b.i && b.mateCol > 15.5 && b.mateCol < 21, '', 2400, '青から青へ');
+  yield* b.react();
+  yield* b.hold('A', 8);
+}
 /** 上の人。境目まで進み、色が替わったら次の境目へ */
 function* upper(b: Bot): BotGen {
   yield* color(b, 0);
@@ -69,16 +75,14 @@ export const SOLVE: SecSolve[] = [
     *m(b) {
       yield* cross2(b);
       yield* to(b, 32);
-      // 逆になった色を、1回跳んで戻す
-      yield* b.wait(20);
-      if (b.s.flip === 0) yield* b.jumpTo(32);
+      yield* help2(b);
       yield* b.waitMate((q) => q.mateCol > 30 && !!q.mate.on);
       yield* to(b, 43);
     },
     *z(b) {
       yield* to(b, 5);
-      yield* b.waitMate((q) => q.mateCol > 31);
-      yield* b.until(() => b.s.flip === 1 && !warn(b), '', 900);
+      yield* help2(b);
+      yield* b.waitMate((q) => q.mateCol > 31 && Math.abs(q.mate.vx) < 0.3);
       yield* cross2(b);
       yield* to(b, 42);
     },

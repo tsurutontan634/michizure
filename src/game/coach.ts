@@ -69,7 +69,7 @@ function lessonsOf(id: string, ch: number, sec: number, rules: Rules): readonly 
     const own = stagesOf(ch).some((d) => d.sections.some((s) => s.opt?.teach));
     l = own ? [] : chapterOf(ch).ability.map(([key, say]) => ({
       id: `${ch}${key}`, keys: [key as KeyId], say,
-      when: (q: Look) => key !== 'C' || powers(q.k.s.rules).some(([p]) => p === 'C'), // まだ使えない所では出さない
+      when: (q: Look) => key !== 'C' || (powers(q.k.s.rules).some(([p]) => p === 'C') && !q.k.lv.secs[q.k.s.sec]?.opt?.noC), // まだ使えない所と、押すとやられる所では出さない
       done: (q: Look) => (q.held & BIT[key as KeyId]) !== 0,
     }));
     auto.set(ch, l);

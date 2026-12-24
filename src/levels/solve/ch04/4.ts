@@ -8,10 +8,11 @@ import { Omo } from './lib.ts';
 const s1: SecSolve = {
   *z(b) {
     const a = new Omo(b, 69, 1);
-    yield* a.go(17.5);
-    yield* a.until(() => a.x > 22.4);
+    const p = () => a.ex(b.s.e.filter((e) => e.t === 'sz_ita')[1]);
+    yield* a.wait(4);
+    // 前の皿のまん中で、皿と一緒に運ばれる
+    yield* a.until(() => a.x > 22.4, () => (Math.abs(a.x - p()) < 0.4 ? '' : a.key(p())));
     if (!(b.s.gu & 1)) {
-      const p = () => a.ex(b.s.e.filter((e) => e.t === 'sz_ita')[1]);
       let up = false;
       for (let n = 0; n < 200 && !(up && a.me.on); n++) {
         if (!a.me.on) up = true;
@@ -28,7 +29,10 @@ const s1: SecSolve = {
   },
   *m(b) {
     const a = new Omo(b, 69, 1);
-    yield* a.go(7.5);
+    yield* a.go(6.4);
+    yield* a.until(() => a.qx > 16.6 && a.mate.on > 0);
+    const p = () => a.ex(b.s.e.filter((e) => e.t === 'sz_ita')[0]);
+    yield* a.until(() => a.qx > 19.5 && Math.abs(a.x - p()) < 0.5, () => (Math.abs(a.x - p()) < 0.4 ? '' : a.key(p())));
     yield* a.until(() => a.qx > 17.8 && a.mate.on > 0);
     yield* a.be(1);
     yield* a.until(() => a.qx > 46.4);

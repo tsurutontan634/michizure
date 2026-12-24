@@ -61,7 +61,7 @@ function* fusuma(b: Bot): BotGen {
 const tako = (b: Bot) => [1, 0, undefined].map((w) => b.s.e.find((e) => e.t === 'po_tako' && e.sec === b.sec && b.lv.ents[e.d].who === w)!);
 /** 台へ戻る */
 function* dai(b: Bot): BotGen {
-  if (b.ground && b.row < 9.3 && b.col > 5.8 && b.col < 11.1) return;
+  if (b.ground && b.row < 9.3 && b.col > 4.8 && b.col < 11.1) return;
   yield* b.until(() => b.ground, '', 300);
   for (let n = 0; n < 6 && !(b.ground && b.row < 9.3); n++) {
     yield* b.go(b.col > 12.5 ? 13.8 : 11.2, { tol: 0.2 });
@@ -202,7 +202,7 @@ export const SOLVE: SecSolve[] = [
       yield* b.until(() => b.row > 7, 'R', 200);
       yield* b.until(() => b.ground, '', 200);
       yield* dai(b);
-      yield* koeru(b, 6.5);
+      yield* koeru(b, 6.05);
       yield* shot(b, 'DL', 'r');
       yield* koeru(b, 9.4);
       yield* b.until(() => ochita(b, 0), '', 2400, '1枚目');
@@ -215,7 +215,7 @@ export const SOLVE: SecSolve[] = [
       }
       while (!ochita(b, 1)) { yield* dai(b); yield* tobu4(b, 1); }
       yield* dai(b);
-      yield* koeru(b, 6.5);
+      yield* koeru(b, 6.05);
       yield* shot(b, 'DL', 'r');
       while (!ochita(b, 2)) { yield* dai(b); yield* tobu4(b, 2); }
       yield* b.go(b.i ? 34.8 : 33.9);

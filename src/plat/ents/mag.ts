@@ -138,7 +138,7 @@ registerEnt('magjet', {
     if (lit && !e.lit) k.fx('mag_fuku', e.x + e.w / 2, e.y + e.h, d.kind === 'fire' ? 1 : 0, e.h);
     e.lit = lit;
     const left = on + (d.off ?? 90) - u;
-    e.pre = !lit && left <= (d.warn ?? 30) ? 1 : 0;
+    e.pre = !lit && left <= (d.warn ?? 45) ? 1 : 0;
   },
   touch(e, _h, i, k) {
     if (e.lit) k.kill(i, k.def(e).kind === 'fire' ? 'lava' : 'steam');
@@ -455,6 +455,11 @@ registerEnt('magmushi', {
   },
 });
 registerEnt('magfuda', { make: (d) => ({ w: T * (d.w ?? 2), h: T * (d.h ?? 2), solid: 0 }) });
+// お手本の額(絵だけ)。scene は look/mag-demo.ts の SCENES。w h は額の中の大きさ(タイル)
+registerEnt('magdemo', {
+  make: (d) => ({ w: T * (d.w ?? 6), h: T * (d.h ?? 4), solid: 0, tm: 0 }),
+  step(e) { e.tm++; },
+});
 registerEnt('maghanabi', {
   make: () => ({ w: T, h: T, solid: 0, n: 0, tm: 0 }),
   step(e, k) {

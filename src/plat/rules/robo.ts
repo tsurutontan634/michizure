@@ -417,7 +417,6 @@ export function armStep(k: Ctx, r: Robo, a: Arm, go: boolean, aim: Side, by: 0 |
     for (const e of k.s.e) {
       if (e.gone || e.off || a.hits.includes(e.id) || !near(box, e as any)) continue;
       if (e.t === 'gu') {
-      if (boxed(k, e)) continue;
         if (boxed(k, e)) continue;
         takeGu(e, by, k);
         continue;
@@ -505,8 +504,10 @@ function armsStep(k: Ctx, r: Robo, p: Pad, A: 0 | 1): void {
     r.sh = r.shT = 0;
   }
   if (r.fin) {
-    // 二人パンチの溜め: Bを押している間たまる。離して押し直すと打つ
-    if (p.pressed & BTN.B && p.y >= 0 && r.chg >= 20) r.fb[A] = 45;
+    // 二人パンチの溜め: Bを押している間たまる。離しても、離して押し直しても打つ
+    const hold = p.held & BTN.B && p.y >= 0 ? 1 : 0;
+    if (r.chg >= 20 && ((p.pressed & BTN.B && p.y >= 0) || (r.bh && !hold))) r.fb[A] = 45;
+    r.bh = hold;
     if (p.held & BTN.B && p.y >= 0) r.chg = Math.min(90, r.chg + 1);
     else if (r.chg > 0) r.chg = Math.max(0, r.chg - 2);
     armStep(k, r, a, !!(p.pressed & BTN.B) && p.y < 0, aim, A, 0);

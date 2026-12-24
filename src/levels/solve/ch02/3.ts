@@ -7,9 +7,18 @@ const both = (f: (b: Bot) => BotGen): SecSolve => ({ m: f, z: f });
 const on = (h: Hero): boolean => h.on > 0;
 
 /** 高さ4の柱を2人で越える。P=柱の列 F=手前の床 G=向こうの床(縦穴なら、その底)。drop=飛び降りる人の操作 */
-function* pillar(a: Nawa, P: number, F: number, lead: boolean, over: (x: number) => boolean, drop: () => BotGen): BotGen {
-  const top = (h: Hero, x: number, y: number): boolean => on(h) && Math.abs(x - P - 0.5) < 0.95 && y > F + 3.8;
+function* pillar(a: Nawa, P: number, F: number, lead: boolean, over: (x: number) => boolean, drop: () => BotGen, tall = false): BotGen {
+  const top = (h: Hero, x: number, y: number): boolean => on(h) && Math.abs(x - P - 0.5) < 0.95 && y > F + (tall ? 4.8 : 3.8);
   const me = () => top(a.me, a.x, a.h);
+  if (tall && !lead) {
+    // つかみ木にぶら下がって踏み台になる。相方が向こうへ飛び降りたら、手を離す
+    yield* a.go(P - 0.5, '', 90);
+    for (let n = 0; n < 60 && a.me.grab !== 1; n++) yield* a.k(n < 2 ? 'R' : 'RAB');
+    yield* a.until(() => a.qx > P + 1.3 && !on(a.mate), 'B', 900);
+    yield* a.b.react('B');
+    yield* a.until(() => on(a.me) && over(a.x), 'R', 700);
+    return;
+  }
   if (!lead) {
     // 踏み台になってから、柱に張りついて待つ。相方が落ちれば上がる
     yield* a.go(P - 1.1);
@@ -18,8 +27,17 @@ function* pillar(a: Nawa, P: number, F: number, lead: boolean, over: (x: number)
     yield* a.until(() => on(a.me) && over(a.x), 'R', 700);
     return;
   }
-  yield* a.until(() => a.mate.grab === 2 && Math.abs(a.qx - P + 1.1) < 0.3, () => (a.x > P - 2 ? 'L' : ''), 400);
+  if (!tall) yield* a.until(() => a.mate.grab === 2 && Math.abs(a.qx - P + 1.1) < 0.3, () => (a.x > P - 2 ? 'L' : ''), 400);
+  if (tall) yield* a.until(() => a.mate.grab === 1, () => (a.x > P - 2 ? 'L' : ''), 400);
   for (let t = 0; t < 8 && !me(); t++) {
+    if (tall) {
+      yield* a.go(P - 2.4, '', 60);
+      yield* a.wait(4);
+      yield* a.hop(P - 0.7);
+      yield* a.wait(5);
+      if (a.me.on === 3) yield* a.hop(P + 0.5);
+      continue;
+    }
     yield* a.go(P - 2.6, '', 60);
     yield* a.wait(5);
     yield* a.hop(P - 1.1, 22);
@@ -42,8 +60,8 @@ const s1 = both(function* (b) {
   yield* a.wait(10);
   const P = [10, 15, 20];
   const fl = [0, -1, -2, -2];
-  const zone = (x: number, y: number) => { const k = P.findIndex((p, n) => x < p || (x < p + 1.4 && y > fl[n] + 3.7)); return k < 0 ? 3 : k; };
-  const top = (h: Hero, x: number, y: number, k: number) => k < 3 && on(h) && Math.abs(x - P[k] - 0.5) < 0.95 && y > fl[k] + 3.8;
+  const zone = (x: number, y: number) => { const k = P.findIndex((p, n) => x < p || (x < p + 1.4 && y > fl[n] + (n === 2 ? 4.7 : 3.7))); return k < 0 ? 3 : k; };
+  const top = (h: Hero, x: number, y: number, k: number) => k < 3 && on(h) && Math.abs(x - P[k] - 0.5) < 0.95 && y > fl[k] + (k === 2 ? 4.8 : 3.8);
   for (let n = 0; n < 300; n++) {
     const k = zone(a.x, a.h);
     const q = zone(a.qx, a.qh);
@@ -54,15 +72,28 @@ const s1 = both(function* (b) {
       yield* a.until(() => zone(a.qx, a.qh) === 3 && on(a.mate), () => (a.slack < 30 ? 'BC' : ''), 60);
     } else if (top(a.me, a.x, a.h, k)) {
       yield* a.wait(6);
-      yield* a.until(() => zone(a.x, a.h) > k && on(a.me) && a.h < fl[k + 1] + 0.2, () => (a.x < P[k] + 1.7 ? 'R' : '') + (!on(a.me) && a.x > P[k] + 1 ? 'D' : ''), 60);
+      yield* a.until(() => zone(a.x, a.h) > k && on(a.me) && a.h < fl[k + 1] + 0.2, () => (a.x < P[k] + 1.7 ? 'R' : '') + (!on(a.me) && a.x > P[k] + 1 ? 'D' : ''), 160);
+    } else if (k === 2 && a.me.grab === 1) {
+      // つかみ木で踏み台になる。相方が向こうへ飛び降りたら、手を離す
+      yield* a.until(() => a.qx > P[2] + 1.3 && !on(a.mate), 'B', 900);
+      yield* a.b.react('B');
+      yield* a.until(() => zone(a.x, a.h) > 2 && on(a.me), 'R', 200);
     } else if (q > k || top(a.mate, a.qx, a.qh, k)) yield* a.k('R');
     else if (a.me.on === 3) {
       yield* a.wait(5);
       yield* a.hop(P[k] + 0.5);
     } else {
-      yield* roles(a);
+      if (a.mate.grab !== 1) yield* roles(a);
       if (zone(a.x, a.h) !== zone(a.qx, a.qh)) continue;
-      if (a.x > a.qx) {
+      if (k === 2 && a.x > a.qx) {
+        yield* a.go(P[k] - 0.5, '', 90);
+        for (let n = 0; n < 40 && a.me.grab !== 1; n++) yield* a.k(n < 2 ? 'R' : 'RAB');
+      } else if (k === 2) {
+        yield* a.until(() => a.mate.grab === 1, '', 160);
+        yield* a.go(P[k] - 2.4, '', 60);
+        yield* a.wait(4);
+        yield* a.hop(P[k] - 0.7);
+      } else if (a.x > a.qx) {
         yield* a.go(P[k] - 1.1, '', 90);
         yield* a.until(() => top(a.mate, a.qx, a.qh, k) || zone(a.qx, a.qh) > k, 'B', 300);
         yield* a.b.react();
@@ -80,8 +111,8 @@ const s1 = both(function* (b) {
 const s2 = both(function* (b) {
   const a = new Nawa(b, 12);
   yield* a.wait(8);
-  const W = [10, 24, 38];
-  for (let k = 0; k < 3; k++) {
+  const W = [10, 24];
+  for (let k = 0; k < 2; k++) {
     const F = -k;
     const over = (x: number) => x > W[k] + 1;
     const broke = () => !b.s.e.some((e) => e.t === 'hibi' && !e.dead && Math.abs(b.entCol(e) - W[k] - 2.5) < 1);
@@ -94,13 +125,13 @@ const s2 = both(function* (b) {
         for (let n = 0; n < 90 && !broke() && !(n > 20 && on(a.me)); n++) yield* a.k((n < 20 ? 'A' : '') + (n > 14 ? 'D' : ''));
       }
       yield* a.until(() => on(a.mate) && over(a.qx), () => (on(a.me) ? '' : 'D'), 400);
-    });
+    }, k === 1);
     yield* a.until(() => a.h < F - 0.8, 'R', 200);
-    if (k < 2) yield* a.go(W[k] + (a.x < a.qx ? 7 : 8.5), '', 120);
+    if (k < 1) yield* a.go(W[k] + (a.x < a.qx ? 7 : 8.5), '', 120);
     yield* a.until(() => a.qx > W[k] + 6, '', 300);
     yield* a.wait(5);
   }
-  yield* a.meet(54.5);
+  yield* a.meet(40.5);
 });
 
 const s3 = both(function* (b) {

@@ -18,18 +18,18 @@ const e_tm = (b: Bot): number => b.ent('kaze').tm;
 function* windy(b: Bot): BotGen {
   yield* seno(b, 6, 9, [1, 2.9]);
   for (const x of [12, 18, 24, 30]) {
-    yield* gust(b);
-    yield* seno(b, x, x + 3, [1, 2.9]);
+    do yield* gust(b);
+    while (!(yield* seno(b, x, x + 3, [1, 2.9], () => e_tm(b) % 240 > 150)));
   }
 }
 /** 区画4の入口。足場を登って、持ち場の上の渡り廊下を通り、真ん中の灯籠へ */
 function* up4(b: Bot, w: number): BotGen {
-  yield* to(b, 66);
+  yield* to(b, 51);
   yield* b.wait(w);
-  yield* leap(b, 68.8, 71.2);
-  yield* hop(b, 74.2);
-  yield* hop(b, 78);
-  yield* to(b, w ? 92.2 : 93);
+  yield* leap(b, 53.8, 56.2);
+  yield* hop(b, 59.2);
+  yield* hop(b, 63);
+  yield* to(b, w ? 77.2 : 78);
 }
 /** 持ち場。矢が来たら跳ぶ。相方が跳んだら柏手で受ける */
 function* post(b: Bot, c: number): BotGen {
@@ -99,8 +99,8 @@ export const SOLVE: SecSolve[] = [
       yield* b.until(() => still(b), '', 300);
       yield* seno(b, 5, 8, [1.2, 2.6]);
       yield* b.waitMate((q) => q.mateCol > 10.4 && Math.abs(q.mate.vx) < 0.3 && q.mate.grab === 2);
-      yield* b.go(9.4);
-      yield* hop(b, 10.6);
+      if (b.col < b.mateCol) yield* b.go(9.4);
+      yield* hop(b, 11.9);
       yield* b.wait(8);
       yield* hop(b, 13.9);
       yield* to(b, 16.4);
@@ -149,4 +149,4 @@ export const SOLVE: SecSolve[] = [
   },
 ];
 /** 1-4③ の足場。[左端, 右端, 床の行] */
-const B143: [number, number, number][] = [[0, 5, 21], ...[0, 0, 1, 1, 2, 1, 1, 0, 0, 0].map((h, k): [number, number, number] => [8 + k * 5, 10 + k * 5, 21 - h]), [58, 67, 21]];
+const B143: [number, number, number][] = [[0, 5, 21], ...[0, 1, 1, 2, 1, 1, 0].map((h, k): [number, number, number] => [8 + k * 5, 10 + k * 5, 21 - h]), [43, 52, 21]];

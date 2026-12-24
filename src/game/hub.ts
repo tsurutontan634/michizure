@@ -8,6 +8,7 @@ import { stepPlat } from '../plat/step.ts';
 import { MINIS } from '../mini/index.ts';
 import { chapterOpen, guTotal, stageOpen, stagesOf, towerOpen } from './chapters.ts';
 import { go, startFromMenu } from './director.ts';
+import { startFes } from './meguri.ts';
 import { stepPick } from './pick.ts';
 import type { HubScene, Menu, World } from './world.ts';
 
@@ -61,6 +62,8 @@ export function stepHub(w: World, pads: Pads, fx: Fx): void {
   fx('ui_ok');
 }
 
+/** 縁日の一覧の列の数 */
+export const fairCols = (): number => (MINIS.length > 12 ? 5 : 4);
 function stepMenu(w: World, s: HubScene, m: Menu, pads: Pads, fx: Fx): void {
   m.k++;
   if (w.wipe) return;
@@ -76,14 +79,19 @@ function stepMenu(w: World, s: HubScene, m: Menu, pads: Pads, fx: Fx): void {
     return;
   }
   const n = m.kind === 'chapter' ? stagesOf(m.ch).length : m.kind === 'fair' ? MINIS.length : 1;
-  const cols = m.kind === 'fair' ? 4 : 1;
+  const cols = m.kind === 'fair' ? fairCols() : 1;
   if (m.k <= 6) return;
+  const T = MINIS.length; // 屋台の下の「縁日めぐり」の札
   const n0 = stepPick(m, pads, {
-    n,
+    n: m.kind === 'fair' ? T + 1 : n,
     move: (from, p) => {
       const d = p.pressed & BTN.UP ? -cols : p.pressed & BTN.DOWN ? cols : cols > 1 ? (p.pressed & BTN.RIGHT ? 1 : 0) - (p.pressed & BTN.LEFT ? 1 : 0) : 0;
       if (!d || n < 2) return from;
       let q = from + d;
+      if (m.kind === 'fair') {
+        if (from === T) return d === cols ? 1 : d === -cols ? Math.min(T - 1, Math.floor((T - 1) / cols) * cols + 1) : from;
+        if ((d === cols && q >= T) || (d === -cols && q < 0)) return T;
+      }
       if (q < 0) q += Math.ceil(n / cols) * cols;
       if (q >= n) q = d === 1 || cols === 1 ? 0 : q % cols;
       return Math.min(n - 1, q);
@@ -95,6 +103,7 @@ function stepMenu(w: World, s: HubScene, m: Menu, pads: Pads, fx: Fx): void {
   if (n0 < 0) return;
   if (m.kind === 'chapter') startFromMenu(w, m, n0);
   else if (m.kind === 'fair' && MINIS[n0]) go(w, { t: 'mini', id: MINIS[n0].id });
+  else if (m.kind === 'fair') startFes(w);
   else if (m.kind === 'tower') go(w, { t: 'tower' });
   else s.menu = null;
 }

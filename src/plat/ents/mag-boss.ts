@@ -8,7 +8,7 @@
 //                  2 中番    7×9。胸 y5–6(途中で色が変わる)。集合! → 薙ぎ払い か くず鉄の雨 → 胸が出る
 //                  3 大番長  体はない(壁の板は地図の N)。lanes([[10, 12], [16, 18]] 高さ)を手がなでる。w(5 すき間の幅)
 //                  4 とどめ  文字の位置が左の角。len(9)離れた2本の角(magtsuno)に1人ずつ張りつき、ほぼ同時に C。wait(30 最初の頭突きまで)
-//             hp(2) len(拳や腕の届く左の端まで。20) open(240) seed で順番が決まる
+//             hp(2) len(拳や腕の届く左の端まで。20) open(240) swap(120 胸の色が変わるまで) seed で順番が決まる
 //             { t: 'bancho', form: 1, ch: 1, len: 21 }   とどめは角も要る:
 //             a: { t: 'bancho', form: 4, ch: 4 }, b: { t: 'magtsuno', side: 0 }, c: { t: 'magtsuno', side: 1 }
 // magtsuno  リーゼントの角の先。side 0=左(S) 1=右(N)。場所は番長が決める(文字はどこでもよい)
@@ -35,7 +35,7 @@ interface Box { x: number; y: number; w: number; h: number }
 /** 技の長さ */
 export const BAN = {
   W: [6, 7], H: [5, 9], NAVEL: [1, 5], HELD: 300, SAVE: 60,
-  PULL0: 60, PULL: 120, DRAG: 1.2, PRE: 60, FIST0: 45, FIST: 8, ARM: 30, OPEN: 240, REST: 15, SWAP: 120, BLINK: 30,
+  PULL0: 60, PULL: 120, DRAG: 1.2, PRE: 60, FIST0: 45, FIST: 8, ARM: 30, OPEN: 240, REST: 15, SWAP: 120, BLINK: 45,
   RAIN: 60, FLY: 4, HAND0: 60, HAND: 30, HANDR: 90, HEAD0: 60, STUCK: 240, UP: 45, SYNC: 30,
 } as const;
 
@@ -318,7 +318,7 @@ function body(e: Ent, k: Ctx, d: EntDef): void {
         e.t0--; // 中に人がいる間は、次へ進まない
         break;
       }
-      if (e.form === 2 && t === BAN.SWAP) {
+      if (e.form === 2 && t === (d.swap ?? BAN.SWAP)) {
         e.pol = -e.pol;
         k.fx('mag_kawaru', nx, ny, e.pol);
       }

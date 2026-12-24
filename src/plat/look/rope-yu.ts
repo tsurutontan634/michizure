@@ -1,4 +1,5 @@
 // 2章: 夕焼けの縄工場(2-5)と、夕暮れの大橋(2-6)の色。大きな月
+import { fan } from '../../art/props/gadget.ts';
 import { fade, mix } from '../../art/ink.ts';
 import { THEMES } from '../../art/theme.ts';
 import { SCENES } from '../../art/scenes/all.ts';
@@ -78,6 +79,29 @@ registerFxLook('tsuki_chin', (f, x, y, i, both) => {
   f.emit('ring', x, y, both ? 120 : 60);
   f.squash(i, 10);
   if (both) f.shake(5);
+});
+registerEntLook('sorakaze', (c, e, d, k, layer) => {
+  if (layer === 'mid') return; // 空の上なので、吹き出し口は描かない
+  if (layer === 'back') {
+    const g = c.createLinearGradient(0, e.y, 0, e.y + e.h);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(1, 'rgba(255,255,255,.34)');
+    c.fillStyle = g;
+    c.fillRect(e.x, e.y, e.w, e.h);
+    // 下の縁: 風に乗れる高さを示す、ちぎれ雲
+    c.fillStyle = 'rgba(255,255,255,.8)';
+    for (let i = 0; i * 46 < e.w - 20; i++) {
+      const x = e.x + 26 + i * 46 + sin(k.time * 0.9 + i * 2) * 5;
+      const y = e.y + e.h - 2 + sin(k.time * 1.7 + i) * 2.5;
+      c.beginPath();
+      c.ellipse(x, y, 17, 4.5, 0, 0, Math.PI * 2);
+      c.ellipse(x - 4, y - 4, 8, 5, 0, 0, Math.PI * 2);
+      c.ellipse(x + 6, y - 3, 6, 4, 0, 0, Math.PI * 2);
+      c.fill();
+    }
+    return;
+  }
+  if (layer === 'front') fan(c, e, d, k, layer);
 });
 registerEntLook('tsuki', (c, e, _d, k, layer) => {
   if (layer !== 'back') return;

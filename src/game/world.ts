@@ -42,6 +42,7 @@ export type Req =
   | { t: 'hub'; at?: string; menu?: { kind: 'fair'; at: number } }
   | { t: 'stage'; id: string }
   | { t: 'mini'; id: string }
+  | { t: 'fes' }
   | { t: 'tower'; next?: 1 }
   | { t: 'talk'; lines: string[]; then: Req; seen?: string }
   | { t: 'ending' };
@@ -106,7 +107,7 @@ export interface TowerScene {
 }
 export interface ResultScene {
   t: 'result';
-  kind: 'stage' | 'mini' | 'tower';
+  kind: 'stage' | 'mini' | 'tower' | 'fes';
   id: string;
   k: number;
   medal: number;
@@ -119,11 +120,20 @@ export interface ResultScene {
   guMax: number;
   /** 塔: それまでの最高の階 */
   old?: number;
+  /** 縁日めぐりの締めくくり: 回った屋台と成績の控え */
+  fes?: Fes;
   blame: [number, number];
   awards: Award[];
   /** それぞれのカーソル(pick.ts) */
   at: [number, number];
   ready: [number, number];
+}
+/** 縁日めぐり: おまかせの屋台を続けて回る。中身は meguri.ts */
+export interface Fes {
+  /** 回る屋台 */
+  list: string[];
+  /** 終わった屋台の成績 */
+  got: { medal: number; winner: -1 | 0 | 1 }[];
 }
 /** エンディング。中身は ending.ts */
 export interface EndingScene {
@@ -195,6 +205,10 @@ export interface World {
   aw: string[];
   /** 席ごとの、おでこの札(Look.fuda)。結果発表で貼り替える */
   fuda: [number, number];
+  /** 縁日めぐりの途中なら、その進み具合 */
+  fes: Fes | null;
+  /** 1 なら、機械の相方と屋台だけを試している。記録は残らない */
+  solo?: 1;
 }
 export const NO_TAP = 999;
 
@@ -268,7 +282,7 @@ export function cleanPerson(x: any, d: string): Person {
 }
 
 export function newWorld(seed: number, who: [Person, Person], prog: Progress, swap: 0 | 1, first: Scene): World {
-  return { f: 0, rng: seed >>> 0, p: [0, 0], swap, who, prog, progN: 0, scene: first, n: 1, wipe: null, call: null, pause: null, aw: [], fuda: [0, 0] };
+  return { f: 0, rng: seed >>> 0, p: [0, 0], swap, who, prog, progN: 0, scene: first, n: 1, wipe: null, call: null, pause: null, aw: [], fuda: [0, 0], fes: null };
 }
 /** ミチ・ヅレの順の名前 */
 export const heroName = (w: World, i: 0 | 1): string => w.who[(i ^ w.swap) as 0 | 1].name;

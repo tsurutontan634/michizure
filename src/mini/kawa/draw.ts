@@ -2,20 +2,25 @@
 import { drawFace } from '../../art/hero.ts';
 import { registerPart } from '../../art/parts.ts';
 import { PAL, bake, fade, hash, mix, pattern, roundRect, whenLost } from '../../art/ink.ts';
-import { bubble, keycap, panel, text, wipe } from '../../art/ui.ts';
+import { bubble, keycap, panel, text } from '../../art/ui.ts';
 import { registerSfx } from '../../audio/index.ts';
 import type { View } from '../../core/types.ts';
 import { keyOf } from '../../game/labels.ts';
-import { banner, drawPops, hero, hudScore, hudTime, pop, snd } from '../kit.ts';
+import { drawPops, hero, hudScore, player, pop, snd } from '../kit.ts';
 import { BL, BW, T, boatHull, chochin, fallScene, firework, kappa, lamp, oar, peach, rock, spr, tree } from './art.ts';
 import type { C2 } from './art.ts';
-import { GOAL, HEADS, ISLE, KAPPA, PEACH, ROCKS, at, isleAt } from './course.ts';
+import { GATES, GOAL, HEADS, ISLES, SIGN, at as atOf, course, isleAt, logX } from './course.ts';
+import type { Course } from './course.ts';
 import { D, FIN, K, MARKS, heldBy, score } from './sim.ts';
 import type { Kawa } from './sim.ts';
 
 const TAU = Math.PI * 2;
 const CX = 480;
-const BY = 540 - 4.1 * T; // 舟の画面での高さ
+const BY = 448; // 舟の画面での高さ。上の端まで12タイルあまり(ふつうの速さで4.8秒先)が見える
+/** いま描いているコース。draw の頭で決める */
+let O: Course = course(0);
+const at = (y: number): [number, number] => atOf(O, y);
+const caveAt = (y: number): boolean => y > HEADS[4].y - 1 && y < HEADS[5].y + 1;
 const clamp = (v: number, a = 0, b = 1): number => (v < a ? a : v > b ? b : v);
 const ease = (k: number): number => ((k = clamp(k)), k * k * (3 - 2 * k));
 const lp = (a: number, b: number, k: number): number => a + (b - a) * k;
@@ -64,13 +69,13 @@ function field(v: View, s: Kawa, b: Pose, t: number): void {
   const cy = b.y;
   const sy = (y: number): number => BY + (cy - y) * T;
   const tn = toneAt(cy);
-  const top = Math.min(cy + 11.5, GOAL + 0.3);
+  const top = Math.min(cy + 13, GOAL + 0.3);
   // 岸
   c.fillStyle = tn[3];
   c.fillRect(200, 0, 560, 540);
   c.save();
   c.translate(0, (cy * T) % 240);
-  c.fillStyle = pattern(c, cy > 265 && cy < 352 ? 'ichimatsu' : 'asanoha', fade(tn[4], 0.45), 1);
+  c.fillStyle = pattern(c, caveAt(cy) ? 'ichimatsu' : 'asanoha', fade(tn[4], 0.45), 1);
   c.fillRect(200, -240, 560, 800);
   c.restore();
   for (const [g, col] of [[0.62, tn[4]], [0.4, tn[5]], [0.13, PAL.paperL], [0, tn[2]], [-0.28, tn[0]]] as const) {
@@ -89,11 +94,11 @@ function field(v: View, s: Kawa, b: Pose, t: number): void {
   c.fillRect(200, -off - 10, 560, 560);
   c.restore();
   c.lineCap = 'round';
-  for (let n = Math.floor((cy - 6 - drift) / 1.1); n < (cy + 12 - drift) / 1.1; n++) {
+  for (let n = Math.floor((cy - 6 - drift) / 1.1); n < (cy + 13.5 - drift) / 1.1; n++) {
     const y = n * 1.1 + drift;
     const h1 = hash(n, 5);
     const x = at(y)[0] + (h1 - 0.5) * 9.4;
-    const l = (0.35 + hash(n, 6) * 0.9) * T * (cy > 350 ? 1.9 : 1);
+    const l = (0.35 + hash(n, 6) * 0.9) * T * (1 + s.v * 0.5);
     c.strokeStyle = fade(n % 3 ? tn[1] : PAL.paperL, n % 3 ? 0.65 : 0.8);
     c.lineWidth = n % 3 ? 4 : 3;
     const X = CX + x * T;
@@ -105,13 +110,15 @@ function field(v: View, s: Kawa, b: Pose, t: number): void {
   }
   c.restore();
   adrift(v, cy, sy, t);
-  if (cy > GOAL - 14) lipOf(v, cy, sy, t);
+  if (cy > GOAL - 15) lipOf(v, cy, sy, t);
   bankSide(v, cy, sy, t, s);
   // 島
-  if (cy > ISLE.y0 - 13 && cy < ISLE.y1 + 6) isle(v, s, cy, sy, t);
+  ISLES.forEach((i, n) => {
+    if (cy > i.y0 - 14 && cy < i.y1 + 6) isle(v, s, i, n, sy, t);
+  });
   // 桃
-  PEACH.forEach(([py, px], n) => {
-    if (s.got[n] || py < cy - 5 || py > cy + 11.5) return;
+  O.peach.forEach(([py, px], n) => {
+    if (s.got[n] || py < cy - 5 || py > cy + 13.5) return;
     const bob = Math.sin(t * 3 + n) * 3;
     c.fillStyle = fade(PAL.paperL, 0.5);
     c.beginPath();
@@ -119,9 +126,25 @@ function field(v: View, s: Kawa, b: Pose, t: number): void {
     c.fill();
     peach(c, v.px, CX + px * T, sy(py) + bob, 1);
   });
+  // ぶつかって落とした桃。弧をえがいて、少し先の川に浮く
+  for (const l of s.loose) {
+    const q = clamp((l[2] + v.a) / 30);
+    const X = CX + lp(l[3], l[0], q) * T;
+    const Y = sy(lp(l[4], l[1], q)) - Math.sin(q * Math.PI) * 90;
+    if (q >= 1) {
+      c.strokeStyle = fade(PAL.goldL, 0.9);
+      c.lineWidth = 3.5;
+      c.beginPath();
+      c.ellipse(X, Y + 4, 21 + Math.sin(t * 6) * 3, 19 + Math.sin(t * 6) * 3, 0, 0, TAU);
+      c.stroke();
+    }
+    peach(c, v.px, X, Y + (q >= 1 ? Math.sin(t * 4 + l[1]) * 3 : 0), 1 + Math.sin(q * Math.PI) * 0.35);
+  }
+  logs(v, s, cy, sy, t);
+  gatesOf(v, s, cy, sy, t);
   // 岩
-  ROCKS.forEach(([ry, rx, r], n) => {
-    if (ry < cy - 6 || ry > cy + 12.5) return;
+  O.rocks.forEach(([ry, rx, r], n) => {
+    if (ry < cy - 6 || ry > cy + 14) return;
     const hit = s.hitRock === n && s.hitT > 0;
     const X = CX + rx * T + (hit ? Math.sin(s.hitT * 2.2) * s.hitT * 0.16 : 0);
     const Y = sy(ry);
@@ -142,15 +165,15 @@ function field(v: View, s: Kawa, b: Pose, t: number): void {
 /** 川に浮かぶ物と、泳ぐ鯉 */
 function adrift(v: View, cy: number, sy: (y: number) => number, t: number): void {
   const c = v.c;
-  for (let n = Math.floor((cy - 6) / 3.1); n < (cy + 12) / 3.1; n++) {
+  for (let n = Math.floor((cy - 6) / 3.1); n < (cy + 13.5) / 3.1; n++) {
     const y = n * 3.1;
-    if (y < -3 || y > 380) continue;
+    if (y < -3 || y > GOAL - 16) continue;
     const [m, hw] = at(y);
     const r = hash(n, 41);
     const d = n % 2 ? 1 : -1;
     const X = CX + (m + d * (hw - 0.75 - r * 1.5)) * T + Math.sin(t + n) * 4;
     const Y = sy(y) + Math.cos(t * 0.8 + n) * 4;
-    if (y > 268 && y < 354) {
+    if (caveAt(y)) {
       // 灯籠流し
       c.fillStyle = fade(PAL.glow, 0.22);
       c.beginPath();
@@ -166,7 +189,7 @@ function adrift(v: View, cy: number, sy: (y: number) => number, t: number): void
         k.fillStyle = PAL.glow;
         k.fillRect(-4, -7, 8, 12);
       });
-    } else if ((y > 138 && y < 218) || (y < 60 && n % 3 === 0)) {
+    } else if ((y > HEADS[2].y && y < HEADS[3].y) || (y < 60 && n % 3 === 0)) {
       // 蓮の葉
       c.save();
       c.translate(X, Y);
@@ -231,10 +254,10 @@ function adrift(v: View, cy: number, sy: (y: number) => number, t: number): void
 /** 岸の木、提灯、灯籠、立て札 */
 function bankSide(v: View, cy: number, sy: (y: number) => number, t: number, s: Kawa): void {
   const c = v.c;
-  for (let n = Math.floor((cy - 7) / 2.3); n < (cy + 13) / 2.3; n++) {
+  for (let n = Math.floor((cy - 7) / 2.3); n < (cy + 14) / 2.3; n++) {
     const y = n * 2.3;
     if (y > GOAL - 0.5) continue;
-    const cave = y > 274 && y < 351;
+    const cave = caveAt(y);
     for (const d of [-1, 1]) {
       const r = hash(n, d + 7);
       const x = CX + (shore(y, d, 0.6) + d * (0.95 + r * 1.2)) * T;
@@ -251,7 +274,7 @@ function bankSide(v: View, cy: number, sy: (y: number) => number, t: number, s: 
         continue;
       }
       if (r < 0.2) continue;
-      const kind = y > 215 && y < 275 ? 2 : y > 345 ? 1 : 0;
+      const kind = y > HEADS[3].y && y < HEADS[4].y ? 2 : y > HEADS[5].y ? 1 : 0;
       c.save();
       c.translate(x, sy(y));
       const z = 0.62 + r * 0.4;
@@ -262,7 +285,7 @@ function bankSide(v: View, cy: number, sy: (y: number) => number, t: number, s: 
   }
   // 区間の頭の灯籠と、川にわたした提灯
   HEADS.forEach((h, i) => {
-    if (!i || h.y < cy - 7 || h.y > cy + 13) return;
+    if (!i || h.y < cy - 7 || h.y > cy + 14) return;
     const lit = s.sec >= i;
     const [m, hw] = at(h.y);
     const x0 = CX + (m - hw - 0.75) * T;
@@ -281,7 +304,7 @@ function above(v: View, s: Kawa, cy: number, t: number): void {
   const c = v.c;
   const sy = (y: number): number => BY + (cy - y) * T;
   HEADS.forEach((h, i) => {
-    if (!i || h.y < cy - 5 || h.y > cy + 13) return;
+    if (!i || h.y < cy - 5 || h.y > cy + 14) return;
     const [m, hw] = at(h.y);
     const x0 = CX + (m - hw - 0.75) * T;
     const x1 = CX + (m + hw + 0.75) * T;
@@ -297,56 +320,195 @@ function above(v: View, s: Kawa, cy: number, t: number): void {
       chochin(c, v.px, lp(x0, x1, k), y + 88 * k * (1 - k) + 14 + Math.sin(t * 2 + j) * 1.5, 0.78, s.sec >= i ? j % 2 : 1);
     }
   });
-  // 分かれ道の立て札
-  const by = 221;
-  if (by > cy - 5 && by < cy + 13) {
-    const y = sy(by);
-    c.globalAlpha = clamp((by - cy - 0.4) / 1.6, 0.2, 1);
-    c.fillStyle = PAL.woodX;
-    c.fillRect(CX - 214, y - 5, 428, 9);
-    spr(c, v.px, '立て札', 330, 104, CX, y - 40, (k) => {
-      for (const d of [-1, 1]) {
-        k.save();
-        k.translate(d * 82, 0);
-        k.fillStyle = PAL.paperL;
-        k.beginPath();
-        for (const [x, yy] of [[d * -72, -38], [d * 48, -38], [d * 80, 0], [d * 48, 38], [d * -72, 38]]) k.lineTo(x, yy);
-        k.closePath();
+  ISLES.forEach((i, n) => {
+    const y = i.y0 - SIGN;
+    if (y > cy - 3 && y < cy + 14) signs(v, sy(y), clamp((y - cy + 0.4) / 2, 0.15, 1), O.fork[n]);
+  });
+}
+const FORK = [['岩だらけ', PAL.stoneD], ['桃 ちょっと', PAL.leafD], ['桃どっさり!', PAL.michiD]] as const;
+/** 分かれ道の立て札。自分の側の札だけが読める。相方の札は裏向き */
+function signs(v: View, y: number, al: number, f: readonly [number, number]): void {
+  const c = v.c;
+  c.save();
+  c.globalAlpha = al;
+  c.fillStyle = PAL.woodX;
+  c.fillRect(CX - 222, y - 5, 444, 9);
+  for (const i of [0, 1]) {
+    const d = i ? 1 : -1;
+    const mine = v.me < 0 || v.me === i;
+    const k0 = f[i];
+    spr(c, v.px, `札${i}${mine ? k0 : '裏'}`, 176, 108, CX + d * 124, y - 42, (k) => {
+      k.beginPath();
+      for (const [x, yy] of [[d * -68, -42], [d * 46, -42], [d * 80, 0], [d * 46, 42], [d * -68, 42]]) k.lineTo(x, yy);
+      k.closePath();
+      k.fillStyle = mine ? PAL.paperL : PAL.wood;
+      k.fill();
+      k.lineWidth = 5;
+      k.strokeStyle = mine ? (i ? PAL.zureD : PAL.michiD) : PAL.woodX;
+      k.stroke();
+      if (!mine) {
+        k.fillStyle = PAL.woodD;
+        for (let j = 0; j < 3; j++) k.fillRect(-60, -24 + j * 24, 116, 3);
+        text(k, '相方にだけ', -d * 6, -11, { size: 16, font: 'head', align: 'center', base: 'middle', color: PAL.paperL, max: 116 });
+        text(k, '見える札', -d * 6, 13, { size: 16, font: 'head', align: 'center', base: 'middle', color: PAL.paperL, max: 116 });
+        return;
+      }
+      text(k, FORK[k0][0], -d * 6, -22, { size: 19, font: 'head', align: 'center', base: 'middle', color: FORK[k0][1], max: 112 });
+      if (k0) for (let j = 0; j < (k0 === 2 ? 4 : 1); j++) peach(k, 2, -d * 6 + (j - (k0 === 2 ? 1.5 : 0)) * 27, 14, 0.86);
+      else
+        for (const g of [-1, 1]) {
+          k.save();
+          k.translate(-d * 6 + g * 24, 14);
+          k.scale(0.55, 0.55);
+          rock(k, 2, 0.8, g > 0 ? 1 : 0, 0);
+          k.restore();
+        }
+    });
+  }
+  c.restore();
+}
+/** 流木。丸太に、しめ縄と葉 */
+function logs(v: View, s: Kawa, cy: number, sy: (y: number) => number, t: number): void {
+  const c = v.c;
+  O.logs.forEach((l, n) => {
+    if (l[0] < cy - 5 || l[0] > cy + 13.5) return;
+    const hit = s.hitRock === 100 + n && s.hitT > 0;
+    const X = CX + logX(l, s.f + v.a) * T;
+    const Y = sy(l[0]) + Math.sin(t * 2 + n) * 2 + (hit ? Math.sin(s.hitT * 2.2) * s.hitT * 0.12 : 0);
+    const w = l[2] * T;
+    c.strokeStyle = fade(PAL.paperL, 0.6);
+    c.lineWidth = 4;
+    c.beginPath();
+    c.ellipse(X, Y + 6, w + 14 + Math.sin(t * 4) * 3, 24, 0, 0, TAU);
+    c.stroke();
+    if (l[3]) {
+      // 動く向きの波
+      const dir = logX(l, s.f + 6) > logX(l, s.f) ? 1 : -1;
+      for (let j = 0; j < 3; j++) {
+        const q = (t * 1.3 + j / 3) % 1;
+        c.strokeStyle = fade(PAL.paperL, 1 - q);
+        c.lineWidth = 5;
+        c.beginPath();
+        const x = X + dir * (w + 18 + q * 26);
+        c.moveTo(x - dir * 7, Y - 11);
+        c.lineTo(x, Y);
+        c.lineTo(x - dir * 7, Y + 11);
+        c.stroke();
+      }
+    }
+    spr(c, v.px, `流木${l[2]}`, w * 2 + 40, 60, X, Y, (k) => {
+      for (const [g, col] of [[5, PAL.paperL], [0, PAL.wood]] as const) {
+        k.fillStyle = col;
+        roundRect(k, -w - g, -14 - g, w * 2 + g * 2, 28 + g * 2, 14 + g);
         k.fill();
-        k.lineWidth = 5;
-        k.strokeStyle = d < 0 ? PAL.michiD : PAL.zureD;
-        k.stroke();
-        text(k, d < 0 ? '桃どっさり' : 'すいすい', -d * 6, -12, { size: 20, font: 'head', align: 'center', base: 'middle', color: PAL.ink, max: 108 });
-        text(k, d < 0 ? 'せまい・岩あり' : 'ひろい・桃2つ', -d * 6, 16, { size: 13.5, align: 'center', base: 'middle', color: PAL.ink, max: 108 });
-        k.restore();
+      }
+      k.fillStyle = PAL.woodL;
+      roundRect(k, -w + 6, -13, w * 2 - 14, 9, 4);
+      k.fill();
+      k.fillStyle = PAL.woodD;
+      roundRect(k, -w + 8, 5, w * 2 - 18, 8, 4);
+      k.fill();
+      for (let j = 0; j < 5; j++) k.fillRect(-w + 24 + j * ((w * 2 - 50) / 5), -2 + (j % 2) * 4, 20, 2.4);
+      // 切り口
+      for (const [rr, col] of [[14, PAL.strawL], [9, PAL.woodL], [4.5, PAL.strawL]] as const) {
+        k.fillStyle = col;
+        k.beginPath();
+        k.ellipse(w - 9, 0, rr * 0.72, rr, 0, 0, TAU);
+        k.fill();
+      }
+      // しめ縄と紙垂
+      k.fillStyle = PAL.straw;
+      roundRect(k, -w * 0.3 - 7, -17, 14, 34, 6);
+      k.fill();
+      k.fillStyle = PAL.paperL;
+      for (const x of [-10, 4]) {
+        k.beginPath();
+        for (const [a, b] of [[0, 14], [8, 14], [5, 21], [11, 21], [3, 30], [5, 23], [-1, 23]]) k.lineTo(-w * 0.3 + x + a, b - 4);
+        k.fill();
+      }
+      // 若葉
+      for (const [x, r] of [[w * 0.35, -0.7], [w * 0.35 + 7, 0.3]] as const) {
+        k.fillStyle = r < 0 ? PAL.leaf : PAL.leafL;
+        k.beginPath();
+        k.ellipse(x, -17, 5.5, 11, r, 0, TAU);
+        k.fill();
       }
     });
-    c.globalAlpha = 1;
-  }
+  });
 }
-function isle(v: View, s: Kawa, cy: number, sy: (y: number) => number, t: number): void {
+/** 川をふさぐ竹の柵。2人でこぐと突き破れる */
+function gatesOf(v: View, s: Kawa, cy: number, sy: (y: number) => number, t: number): void {
+  const c = v.c;
+  GATES.forEach((g, n) => {
+    if (g < cy - 6 || g > cy + 13.5) return;
+    const [m, hw] = at(g);
+    const Y = sy(g);
+    const open = s.gate[n];
+    const push = !open && s.jam > 0 ? Math.sin(t * 30) * (1 + s.v * 5) : 0;
+    const bx = Math.round((s.x - m) / 0.62);
+    const num = Math.ceil(hw / 0.62);
+    for (let j = -num; j <= num; j++) {
+      // 舟が通った所は、折れて開く
+      if (open && Math.abs(j - bx) < 3) continue;
+      const x = CX + (m + j * 0.62) * T;
+      const lean = open ? 0.12 * (j > bx ? 1 : -1) : Math.abs(j - bx) < 2 && s.jam ? push * 0.03 : 0;
+      c.save();
+      c.translate(x, Y + (Math.abs(j - bx) < 2 ? push : 0));
+      c.rotate(lean);
+      spr(c, v.px, `柵${(j + 40) % 2}`, 26, 84, 0, -8, (k) => {
+        k.fillStyle = PAL.paperL;
+        roundRect(k, -10, -39, 20, 76, 8);
+        k.fill();
+        k.fillStyle = PAL.leafD;
+        roundRect(k, -7, -36, 14, 70, 5);
+        k.fill();
+        k.fillStyle = PAL.leaf;
+        roundRect(k, -7, -36, 7, 70, 4);
+        k.fill();
+        k.fillStyle = PAL.leafL;
+        for (const y of [-20, 4, 22]) k.fillRect(-7, y, 14, 3);
+        k.fillStyle = (j + 40) % 2 ? PAL.red : PAL.paperL;
+        k.fillRect(-9, -9, 18, 8);
+      });
+      c.restore();
+    }
+    if (!open && (g > cy + 2 || s.jam > 0)) {
+      const X = CX + m * T;
+      spr(c, v.px, '柵の札', 190, 44, X, Y - 56, (k) => {
+        k.fillStyle = PAL.paperL;
+        roundRect(k, -88, -17, 176, 34, 8);
+        k.fill();
+        k.strokeStyle = PAL.michiD;
+        k.lineWidth = 3;
+        k.stroke();
+        text(k, '2人でこいで突き破れ', 0, 1, { size: 16, font: 'head', align: 'center', base: 'middle', color: PAL.ink, max: 164 });
+      });
+    }
+  });
+}
+function isle(v: View, s: Kawa, i: { y0: number; y1: number }, n: number, sy: (y: number) => number, t: number): void {
   const c = v.c;
   for (const [g, col] of [[0.34, PAL.paperL], [0.2, PAL.straw], [-0.12, '#5aa845']] as const) {
     c.beginPath();
-    for (let y = ISLE.y0; y <= ISLE.y1; y += 0.5) c.lineTo(CX + (isleAt(y) + g) * T, sy(y + (y === ISLE.y0 ? -g : 0)));
-    for (let y = ISLE.y1; y >= ISLE.y0; y -= 0.5) c.lineTo(CX - (isleAt(y) + g) * T, sy(y));
+    for (let y = i.y0; y <= i.y1; y += 0.5) c.lineTo(CX + (isleAt(y) + g) * T, sy(y + (y === i.y0 ? -g : 0)));
+    for (let y = i.y1; y >= i.y0; y -= 0.5) c.lineTo(CX - (isleAt(y) + g) * T, sy(y));
     c.closePath();
     c.fillStyle = col;
     c.fill();
   }
-  const sh = s.stuck > 0 ? Math.sin(s.stuck * 1.4) * Math.max(0, s.stuck - 50) * 0.25 : 0;
-  for (let i = 0; i < 7; i++) {
-    const y = ISLE.y0 + 4 + i * 3.7;
+  const here = s.stuck > 0 && s.nosed === n;
+  const sh = here ? Math.sin(s.stuck * 1.4) * Math.max(0, s.stuck - 50) * 0.25 : 0;
+  for (let j = 0; j < 3; j++) {
     c.save();
-    c.translate(CX + (i % 2 ? 14 : -14) + sh, sy(y));
-    c.scale(0.7, 0.7);
-    tree(c, v.px, i % 3 === 0 ? 1 : 2);
+    c.translate(CX + (j % 2 ? 12 : -12) + sh, sy(i.y0 + 3.6 + j * 3.1));
+    c.scale(0.62, 0.62);
+    tree(c, v.px, j === 0 ? 1 : 2);
     c.restore();
   }
   // 鼻先の、とがった石
   c.save();
-  c.translate(CX, sy(ISLE.y0 + 0.9));
-  rock(c, v.px, 0.55, 1, s.stuck > 0 ? 1 : 0);
+  c.translate(CX, sy(i.y0 + 0.9));
+  rock(c, v.px, 0.55, 1, here ? 1 : 0);
   c.restore();
 }
 /** 滝の落ち口 */
@@ -374,42 +536,42 @@ function lipOf(v: View, cy: number, sy: (y: number) => number, t: number): void 
 }
 
 // ---- 舟と2人 ----
-/** こぐ動きの角度。0 で真横、- で前へ、+ で後ろへ */
-function swing(cool: number): number {
-  if (cool <= 0) return -0.18;
-  const u = (K.gap - cool) / K.gap;
-  return u < 0.45 ? lp(-0.62, 0.72, ease(u / 0.45)) : lp(0.72, -0.18, ease((u - 0.45) / 0.55));
+/** 櫂を外へ伸ばす量。こいだ瞬間に外へ出て(1)、水を自分の側へ引き寄せる(-0.4) */
+function reach(ph: number): number {
+  if (ph <= 0) return 0;
+  const u = ph / K.cycle;
+  return u < 0.16 ? lp(0.55, 1, u / 0.16) : u < 0.7 ? lp(1, -0.4, ease((u - 0.16) / 0.54)) : lp(-0.4, 0, ease((u - 0.7) / 0.3));
 }
+/** 引いている強さ 0〜1 */
+const pullOf = (ph: number): number => (ph <= 0 ? 0 : Math.sin(clamp(ph / (K.cycle * 0.85)) * Math.PI) * 0.6 + (ph < 9 ? 0.4 : 0));
 function moodOf(s: Kawa, i: number): 'normal' | 'happy' | 'scared' | 'dizzy' | 'angry' {
   if (s.stuck > 0) return s.stuck > 62 ? 'dizzy' : 'angry';
   if (s.hitT > 12) return 'dizzy';
-  if (s.sink > 0 || heldBy(s, i) >= 0) return 'scared';
-  if (s.y > 385) return 'scared';
+  if (s.bail > 0 || heldBy(s, i) >= 0) return 'scared';
+  if (s.y > GOAL - 9) return 'scared';
   return s.combo >= 2 ? 'happy' : 'normal';
 }
 function boat(v: View, s: Kawa, p: Kawa, b: Pose, t: number, z = 1): void {
   const c = v.c;
   const X = CX + b.x * T;
-  if (s.sink > 0) {
-    sinking(v, s, X, t);
-    return;
-  }
   c.save();
   c.translate(X, BY);
-  const hit = s.stop > 0 ? 1 : s.hitT > 28 ? (s.hitT - 28) / 12 : 0;
+  const grip = s.grip.t > 0;
+  const hit = grip ? 0.8 : s.hitT > 30 ? (s.hitT - 30) / 10 : 0;
+  if (grip) c.translate(Math.sin(t * 70) * 1.5, 0);
   if (s.stuck > 0) c.translate(Math.sin(t * 40) * Math.max(0, s.stuck - 60) * 0.2, 0);
-  const wob = Math.sin(t * 2.6) * 0.02 + (s.hitT > 0 ? Math.sin(s.hitT * 0.8) * s.hitT * 0.008 : 0);
+  const wob = Math.sin(t * 2.6) * 0.02 + (s.hitT > 0 ? Math.sin(s.hitT * 0.8) * s.hitT * 0.006 : 0);
   c.rotate(b.th * D + wob);
-  c.scale(z * (1 + hit * 0.16), z * (1 - hit * 0.2));
-  const blink = s.inv > 0 && s.stuck === 0 && s.stop === 0 && s.hitT < 30 && Math.floor(s.inv / 4) % 2 === 1;
+  c.scale(z * (1 + hit * 0.12), z * (1 - hit * 0.15));
+  const deep = s.bail > 0 ? 0.55 + 0.45 * (s.bail / K.bail) : 0;
   // 船あし
-  const sp = clamp(s.v / 5, 0, 1);
+  const sp = clamp(s.v / 1.2, 0, 1);
   c.lineCap = 'round';
   for (const d of [-1, 1])
     for (let i = 0; i < 3; i++) {
-      const q = (t * 1.6 + i / 3) % 1;
-      c.strokeStyle = fade(PAL.paperL, (1 - q) * (0.25 + sp * 0.6));
-      c.lineWidth = 6 * (1 - q) + 2;
+      const q = (t * (1.4 + sp) + i / 3) % 1;
+      c.strokeStyle = fade(PAL.paperL, (1 - q) * (0.25 + sp * 0.7));
+      c.lineWidth = (6 + sp * 3) * (1 - q) + 2;
       c.beginPath();
       c.moveTo(d * (BW * 0.42 + q * 14), BL * 0.32 + q * 20);
       c.quadraticCurveTo(d * (BW * 0.5 + q * 30), BL * 0.55 + q * 30, d * (BW * 0.55 + q * 46), BL * 0.7 + q * 54);
@@ -419,72 +581,67 @@ function boat(v: View, s: Kawa, p: Kawa, b: Pose, t: number, z = 1): void {
   c.beginPath();
   c.ellipse(5, 9, BW * 0.56, BL * 0.53, 0, 0, TAU);
   c.fill();
-  // 櫂
+  // 櫂。水を自分の側へ引き寄せる
   for (const i of [0, 1]) {
     const d = i ? 1 : -1;
-    const cool = Math.max(0, s.cool[i] - (p.cool[i] === s.cool[i] + 1 ? v.a - 1 : 0));
+    const ph = s.ph[i] > 0 ? s.ph[i] - 1 + v.a : 0;
     const held = heldBy(s, i) >= 0;
-    let a = held ? Math.sin(t * 22) * 0.12 + 0.1 : swing(cool);
-    const pole = s.pole[i] / 12;
-    if (pole > 0) a = lp(a, 0.95, pole);
+    const out = held ? 0.3 + Math.sin(t * 22) * 0.2 : reach(ph);
     c.save();
-    c.translate(d * BW * 0.4, 6);
     c.scale(d, 1);
-    c.rotate(a);
-    if (cool > 14 || pole > 0.5) {
-      c.fillStyle = fade(PAL.paperL, 0.8);
-      c.beginPath();
-      c.ellipse(52, 10, 14 + (30 - cool) * 0.7, 9, 0, 0, TAU);
-      c.fill();
+    if (ph > 0) {
+      // 引き寄せられる水のうず
+      const u = ph / K.cycle;
+      c.strokeStyle = fade(PAL.paperL, clamp(1.5 - u * 1.6));
+      for (let j = 0; j < 3; j++) {
+        const x = lp(132, 66, ease(u)) - j * 13;
+        c.lineWidth = 5 - j;
+        c.beginPath();
+        c.moveTo(x, -26 + j * 5);
+        c.quadraticCurveTo(x - 15, 2, x, 30 - j * 5);
+        c.stroke();
+      }
     }
-    oar(c, 58, COL[i]);
+    c.translate(BW * 0.36 + out * 24, 2);
+    c.rotate(lp(0.12, -0.16, clamp(out)));
+    oar(c, 60, COL[i]);
     c.restore();
   }
-  c.globalAlpha = blink ? 0.45 : 1;
-  boatHull(c, v.px, s.planks);
+  c.globalAlpha = s.inv > 0 && s.hitT < 20 && !s.bail && Math.floor(s.inv / 5) % 2 ? 0.7 : 1;
+  boatHull(c, v.px, s.planks + 1);
   c.globalAlpha = 1;
+  if (deep > 0) {
+    // 舟の中にたまった水
+    c.save();
+    c.beginPath();
+    c.ellipse(0, 6, BW * 0.4 * deep + 3, BL * 0.42 * deep, 0, 0, TAU);
+    c.fillStyle = fade(PAL.water, 0.92);
+    c.fill();
+    c.strokeStyle = PAL.waterL;
+    c.lineWidth = 3;
+    c.stroke();
+    c.restore();
+  }
   // 2人
   for (const i of [0, 1] as const) {
     const d = i ? 1 : -1;
-    const cool = s.cool[i];
-    const pull = cool > 16 ? Math.sin(((30 - cool) / 14) * Math.PI) : 0;
+    const ph = s.ph[i];
+    const pull = pullOf(ph);
+    const sc = s.scoop[i] / 12;
     c.save();
     c.translate(d * 16, i ? 26 : 12);
     c.rotate(-(b.th * D) * 0.65);
-    const act = s.hitT > 8 ? 'panic' : heldBy(s, i) >= 0 ? 'hang' : cool > 14 ? 'push' : 'sit';
-    hero(v, i, 0, 14 + pull * 3, { face: d as 1 | -1, act, scale: 1.42, mood: moodOf(s, i), t, squash: s.stop ? -0.6 : pull * 0.25, angle: pull * d * -0.22 });
+    const act = s.hitT > 8 ? 'panic' : heldBy(s, i) >= 0 ? 'hang' : ph > 0 || sc > 0 ? 'push' : 'sit';
+    hero(v, i, d * pull * 7, 14 - sc * 9, { face: d as 1 | -1, act, scale: 1.42, mood: moodOf(s, i), t, squash: grip ? -0.5 : pull * 0.25, angle: pull * d * 0.24 });
     c.restore();
-  }
-  c.restore();
-}
-/** 沈没。まっ二つに割れ、2人は逆さに刺さって足だけ出る */
-function sinking(v: View, s: Kawa, X: number, t: number): void {
-  const c = v.c;
-  const k = 118 - s.sink + v.a;
-  const q = clamp(k / 34);
-  c.save();
-  c.translate(X, BY);
-  if (q < 1)
-    for (const d of [-1, 1]) {
-      c.save();
-      c.translate(d * q * 34, q * 10);
-      c.rotate(d * q * 0.7);
-      c.scale(1 - q * 0.5, 1 - q * 0.5);
-      c.globalAlpha = 1 - q * q;
-      c.beginPath();
-      c.rect(d > 0 ? 0 : -60, -90, 60, 180);
-      c.clip();
-      boatHull(c, v.px, 0);
-      c.restore();
-    }
-  c.globalAlpha = 1;
-  for (const i of [0, 1] as const) {
-    const d = i ? 1 : -1;
-    const x = d * lp(16, 46, q);
-    if (q < 0.55) {
-      const a = q / 0.55;
-      hero(v, i, x, 20 - Math.sin(a * Math.PI) * 80, { act: 'panic', mood: 'scared', scale: 1.7, angle: a * d * Math.PI, t });
-    } else legs(v, i, x * 1.1, 22, 2.3, t, clamp((k - 20) / 8));
+    if (sc > 0)
+      for (let j = 0; j < 5; j++) {
+        const q = 1 - sc;
+        c.fillStyle = j % 2 ? PAL.waterL : PAL.paperL;
+        c.beginPath();
+        c.arc(d * (30 + q * (40 + j * 11)), 6 - Math.sin(q * Math.PI) * (30 + j * 5), 8 - j, 0, TAU);
+        c.fill();
+      }
   }
   c.restore();
 }
@@ -554,9 +711,9 @@ export function legs(v: View, i: 0 | 1, x: number, y: number, z: number, t: numb
 function kappas(v: View, s: Kawa, b: Pose, t: number): void {
   const c = v.c;
   s.kappa.forEach((k, n) => {
-    const side = KAPPA[n][1];
+    const side = O.kappa[n][1];
     const d = side ? 1 : -1;
-    if (k.st === 0 || k.st === 5 || s.sink > 0) return;
+    if (k.st === 0 || k.st === 5) return;
     const X = CX + b.x * T;
     const hx = X + Math.cos(b.th * D) * d * 78;
     const hy = BY + Math.sin(b.th * D) * d * 78 + 8;
@@ -603,7 +760,7 @@ function kappas(v: View, s: Kawa, b: Pose, t: number): void {
       c.clip();
       c.translate(0, deep * 40);
     }
-    kappa(c, v.px, k.st === 3 || (k.st === 2 && k.hp === 1 && s.waterT[1 - side] > 16) ? 1 : k.st === 4 ? 2 : 0);
+    kappa(c, v.px, k.st === 3 || (k.st === 2 && k.hp <= 5 && s.waterT[1 - side] > 10) ? 1 : k.st === 4 ? 2 : 0);
     c.restore();
     if (k.st === 1 && deep > 0.3) text(c, '!', x, y - 44, { size: 34, font: 'head', align: 'center', base: 'middle', color: PAL.goldL, stroke: PAL.ink, strokeW: 7 });
   });
@@ -628,7 +785,7 @@ let edge: HTMLCanvasElement | null = null;
 whenLost(() => (edge = null));
 /** 自分の側だけが見える。境目は舟の真ん中 */
 function dark(v: View, b: Pose, t: number): void {
-  const k = ease((b.y - 270) / 5) * (1 - ease((b.y - 349) / 4));
+  const k = ease((b.y - HEADS[4].y + 3) / 4) * (1 - ease((b.y - HEADS[5].y + 2) / 4));
   if (k <= 0) return;
   const c = v.c;
   const X = CX + b.x * T;
@@ -678,13 +835,13 @@ function portrait(v: View, s: Kawa, i: 0 | 1, t: number): void {
   const c = v.c;
   const d = i ? 1 : -1;
   const x = i ? 960 - PW - 4 : 4;
-  const mine = v.me < 0 || v.me === i;
+  const me = player(v);
+  const mine = me < 0 || me === i;
   const held = heldBy(s, i) >= 0;
-  const cool = s.cool[i];
-  const u = (K.gap - cool) / K.gap;
-  const pull = cool > 0 ? (u < 0.45 ? ease(u / 0.45) : 1 - ease((u - 0.45) / 0.55)) : 0;
-  const pole = s.pole[i] / 12;
-  const flash = cool > 24 ? (cool - 24) / 6 : 0;
+  const ph = s.ph[i] > 0 ? s.ph[i] - 1 + v.a : 0;
+  const u = ph / K.cycle;
+  const pull = s.on[i] > 0 || ph > 0 ? Math.max(pullOf(ph), s.on[i] > 0 ? 0.35 : 0) : 0;
+  const sc = s.scoop[i] / 12;
   c.save();
   roundRect(c, x - 4, PY - 4, PW + 8, PH + 8, 20);
   c.fillStyle = mine && v.me >= 0 ? PAL.goldL : PAL.paperL;
@@ -699,17 +856,13 @@ function portrait(v: View, s: Kawa, i: 0 | 1, t: number): void {
     k.fillStyle = fade(COLX[i], 0.35);
     k.fillRect(-PW / 2, 30, PW, PH);
   });
-  if (flash > 0) {
-    c.fillStyle = fade(PAL.paperL, flash * 0.6);
-    c.fillRect(x, PY, PW, PH);
-  }
   // 勢いの線
   if (pull > 0.2) {
     c.strokeStyle = fade(PAL.paperL, pull * 0.6);
     c.lineWidth = 5;
     for (let j = 0; j < 7; j++) {
       const yy = PY + 26 + j * 34;
-      const o = ((t * 900 + j * 71) % 260) - 40;
+      const o = i ? 220 - ((t * 700 + j * 71) % 260) : ((t * 700 + j * 71) % 260) - 40;
       c.beginPath();
       c.moveTo(x + o, yy);
       c.lineTo(x + o + 50, yy);
@@ -719,10 +872,10 @@ function portrait(v: View, s: Kawa, i: 0 | 1, t: number): void {
   const hx = x + PW / 2 - d * 16;
   const base = PY + PH - 34;
   const shake = s.hitT > 14 ? Math.sin(s.hitT * 2.3) * (s.hitT - 14) * 0.5 : held ? Math.sin(t * 31) * 4 : 0;
-  const act = s.sink > 0 || s.hitT > 14 ? 'panic' : held || pole > 0.3 ? 'brace' : pull > 0.25 ? 'push' : 'idle';
-  hero(v, i, hx + shake - d * pull * 20 + d * pole * 16, base + pull * 6, {
-    face: d as 1 | -1, scale: 5, act, mood: moodOf(s, i), t, angle: -d * pull * 0.3 + d * pole * 0.2 + (held ? d * 0.14 : 0),
-    squash: s.stop > 0 ? -0.8 : s.hitT > 24 ? 0.4 : pull * 0.3, look: [d * 0.6, 0.2],
+  const act = s.hitT > 14 ? 'panic' : held ? 'brace' : pull > 0.25 || sc > 0 ? 'push' : 'idle';
+  hero(v, i, hx + shake + d * pull * 20, base + pull * 6 - sc * 12, {
+    face: d as 1 | -1, scale: 5, act, mood: moodOf(s, i), t, angle: d * pull * 0.24 + (held ? d * 0.14 : 0),
+    squash: s.grip.t > 0 ? -0.6 : s.hitT > 24 ? 0.4 : pull * 0.3, look: [d * 0.6, 0.2],
   });
   // 舟べり
   c.fillStyle = PAL.woodX;
@@ -740,9 +893,9 @@ function portrait(v: View, s: Kawa, i: 0 | 1, t: number): void {
   c.fill();
   // 櫂と、にぎる手
   c.save();
-  c.translate(hx + d * 28 - d * pull * 8, PY + PH - 92);
+  c.translate(hx + d * 28 + d * reach(ph) * 14, PY + PH - 92 + sc * 10);
   c.scale(d, 1);
-  const ang = held ? 0.72 + Math.sin(t * 24) * 0.05 : lp(lp(0.25, 1.12, pull), 1.35, pole);
+  const ang = held ? 0.72 + Math.sin(t * 24) * 0.05 : lp(0.3, 1.05, clamp(0.4 + reach(ph) * 0.6) * (ph > 0 ? 1 : 0)) + sc * 0.5;
   c.rotate(ang);
   oar(c, 124, COL[i], 2.3);
   for (const hq of [-26, 14]) {
@@ -762,11 +915,11 @@ function portrait(v: View, s: Kawa, i: 0 | 1, t: number): void {
     c.rotate(-d * 0.2);
     c.scale(1.12, 1.12);
     const n = heldBy(s, i);
-    kappa(c, v.px, s.kappa[n].hp === 1 && s.waterT[1 - i] > 16 ? 1 : 0);
+    kappa(c, v.px, s.kappa[n].hp <= 5 && s.waterT[1 - i] > 10 ? 1 : 0);
     c.restore();
   }
   // しぶき
-  if (cool > 6 && u > 0.12 && !held) {
+  if (ph > 0 && u > 0.12 && u < 0.85 && !held) {
     const q = (u - 0.12) / 0.7;
     for (let j = 0; j < 9; j++) {
       const a = -0.4 - (j / 8) * 2.3;
@@ -789,21 +942,22 @@ function portrait(v: View, s: Kawa, i: 0 | 1, t: number): void {
   const ky = PY + PH + 4;
   if (mine) {
     const other = heldBy(s, 1 - i) >= 0;
-    const say = held ? '櫂が…!' : other ? '水をかけろ!' : 'こぐ';
-    const key = held ? '' : other ? 'C' : 'A';
-    const hot = other || (!held && s.f < 300);
+    const mash = s.bail > 0;
+    const say = mash ? 'かき出せ!' : held ? 'ふりほどけ!' : other ? '水をかけろ!' : 'こぐ';
+    const key = other && !held && !mash ? 'C' : 'A';
+    const hot = mash || held || other;
     panel(c, x + 14, ky - 8, PW - 28, 44, { kind: 'dark', r: 14 });
-    const kw = key ? keycap(c, keyOf(key, i), x + 26, ky + 14, { size: 27, hot, press: cool > 22 ? 1 : 0 }) : 0;
-    text(c, say, key ? x + 34 + kw : x + PW / 2, ky + 14, { size: other ? 19 : 22, font: 'head', align: key ? 'left' : 'center', base: 'middle', color: other || held ? PAL.goldL : PAL.paperL, max: key ? PW - 56 - kw : PW - 50 });
+    const kw = keycap(c, keyOf(key, i), x + 26, ky + 14, { size: 27, hot: hot || s.f < 300, press: s.on[i] > 0 || (hot && t * 5 % 1 < 0.4) ? 1 : 0 });
+    text(c, say, x + 34 + kw, ky + 14, { size: hot ? 19 : 22, font: 'head', base: 'middle', color: hot ? PAL.goldL : PAL.paperL, max: PW - 56 - kw });
   }
 }
-/** 画面についた水滴 */
+/** かけられた水のしずく。川は隠さず、自分の側の柱にだけ付く */
 function drops(v: View, s: Kawa): void {
   for (const i of [0, 1] as const) {
-    if (s.wet[i] <= 0 || (v.me >= 0 && v.me !== i)) continue;
+    if (s.wet[i] <= 0) continue;
     const c = v.c;
-    const x0 = v.me < 0 && i ? 480 : 0;
-    const w = v.me < 0 ? 480 : 960;
+    const x0 = i ? 760 : 0;
+    const w = 200;
     const k = 1 - (s.wet[i] - v.a) / 60;
     c.save();
     c.beginPath();
@@ -811,9 +965,9 @@ function drops(v: View, s: Kawa): void {
     c.clip();
     c.fillStyle = fade(PAL.waterL, 0.25 * (1 - k));
     c.fillRect(x0, 0, w, 540);
-    const n = v.me < 0 ? 9 : 16;
+    const n = 5;
     for (let j = 0; j < n; j++) {
-      const r = 30 + hash(j, 21) * 54;
+      const r = 24 + hash(j, 21) * 26;
       const x = x0 + ((j + 0.2 + hash(j, 22) * 0.6) / n) * w;
       const y = 60 + hash(j, 23) * 400 + k * k * (90 + hash(j, 24) * 260);
       const z = Math.min(1, k * 9) * (1 - ease((k - 0.7) / 0.3) * 0.6);
@@ -853,16 +1007,16 @@ function meters(v: View, s: Kawa): void {
   panel(c, 8, 448, 188, 82, { kind: 'dark', r: 14 });
   text(c, '船板', 22, 466, { size: 14, base: 'middle', color: fade(PAL.paperL, 0.8) });
   const bump = s.hitT > 20 ? Math.sin(s.hitT * 2) * 4 : 0;
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < K.planks; i++) {
     const on = i < s.planks;
-    const x = 22 + i * 33;
+    const x = 22 + i * 41;
     c.fillStyle = on ? (s.planks === 1 ? PAL.redL : PAL.woodL) : fade(PAL.paperL, 0.13);
-    roundRect(c, x + (on ? 0 : bump), 480, 27, 38, 5);
+    roundRect(c, x + (on ? 0 : bump), 480, 34, 38, 5);
     c.fill();
     if (on) {
       c.fillStyle = fade(PAL.woodD, 0.55);
-      c.fillRect(x + 5, 490, 17, 2.5);
-      c.fillRect(x + 8, 503, 14, 2.5);
+      c.fillRect(x + 5, 490, 24, 2.5);
+      c.fillRect(x + 9, 503, 20, 2.5);
     }
   }
   panel(c, 764, 448, 188, 82, { kind: 'dark', r: 14 });
@@ -891,40 +1045,94 @@ function meters(v: View, s: Kawa): void {
   c.lineTo(bx - 5, 506);
   c.fill();
 }
-/** 滝の手前。向きと勢いの目安 */
-function aimFan(v: View, s: Kawa, b: Pose): void {
-  if (b.y < 368 || s.sink > 0) return;
+/** 滝への助走。右の岸に、勢いの目盛りを立てる */
+function dash(v: View, s: Kawa, b: Pose): void {
+  if (b.y < K.dash - 3 || s.fall.t > 0) return;
   const c = v.c;
-  const X = CX + b.x * T;
-  const a = Math.abs(b.th);
-  const good = a <= 15 && s.v >= 3;
-  const k = clamp((b.y - 368) / 4);
-  c.save();
-  c.globalAlpha = k;
-  c.translate(X, BY);
-  for (const [w, col, al] of [[30, PAL.paperL, 0.2], [15, PAL.goldL, 0.42]] as const) {
-    c.fillStyle = fade(col, al);
-    c.beginPath();
-    c.moveTo(0, -40);
-    c.arc(0, 0, 225, -Math.PI / 2 - w * D, -Math.PI / 2 + w * D);
-    c.closePath();
-    c.fill();
-  }
-  c.rotate(b.th * D);
-  c.fillStyle = good ? PAL.gold : a <= 15 ? PAL.paperL : PAL.redL;
-  c.strokeStyle = PAL.ink;
-  c.lineWidth = 5;
-  c.lineJoin = 'round';
-  c.beginPath();
-  for (const [x, y] of [[-9, -84], [-9, -176], [-24, -176], [0, -214], [24, -176], [9, -176], [9, -84]]) c.lineTo(x, y);
-  c.closePath();
-  c.stroke();
+  const k = ease((b.y - K.dash + 3) / 2.5);
+  const x = 690 + (1 - k) * 90;
+  const y0 = 408;
+  const H = 280;
+  const q = clamp(s.v / K.capEnd);
+  const of = (n: number): number => y0 - (H * n) / K.capEnd;
+  panel(c, x - 46, y0 - H - 44, 100, H + 62, { kind: 'dark', r: 14 });
+  text(c, '勢い', x + 4, y0 - H - 24, { size: 17, font: 'head', align: 'center', base: 'middle', color: PAL.paperL });
+  c.fillStyle = fade(PAL.paperL, 0.16);
+  roundRect(c, x - 34, y0 - H, 24, H, 10);
   c.fill();
+  c.fillStyle = s.v >= K.leap[1] ? PAL.gold : s.v >= K.leap[0] ? PAL.waterL : PAL.water;
+  roundRect(c, x - 34, y0 - Math.max(12, H * q), 24, Math.max(12, H * q), 10);
+  c.fill();
+  for (const [n, a1, a2, col] of [[K.leap[1], '大', 'ジャンプ', PAL.goldL], [K.leap[0], 'なんとか', '着水', PAL.waterL]] as const) {
+    const y = of(n);
+    c.fillStyle = col;
+    c.fillRect(x - 38, y - 1.5, 34, 3);
+    text(c, a1, x + 20, y - 8, { size: 13, font: 'head', align: 'center', base: 'middle', color: col, max: 60 });
+    text(c, a2, x + 20, y + 8, { size: 13, font: 'head', align: 'center', base: 'middle', color: col, max: 60 });
+  }
+  // 「せーの!」でこぐと勢いがたまる
+  const go = s.v < K.leap[1];
+  plate(v, 480, 34, go ? 'せーの! で、2人いっしょに何度もこげ' : 'そのまま とべ!', k, go ? PAL.paperL : PAL.goldL);
+}
+/** 川の上のほうに出す、細い札 */
+function plate(v: View, x: number, y: number, say: string, al: number, col: string = PAL.paperL, w = 360): void {
+  if (al <= 0) return;
+  const c = v.c;
+  c.save();
+  c.globalAlpha = al;
+  panel(c, x - w / 2, y - 18, w, 36, { kind: 'dark', r: 12 });
+  text(c, say, x, y + 1, { size: 18, font: 'head', align: 'center', base: 'middle', color: col, max: w - 24 });
   c.restore();
-  c.globalAlpha = k;
-  const say = a > 15 ? 'まっすぐ!' : s.v < 3 ? 'もっとこげ!' : 'そのまま!!';
-  text(c, say, 480, 52, { size: 36, font: 'head', align: 'center', base: 'middle', color: good ? PAL.goldL : PAL.paperL, stroke: good ? PAL.goldD : PAL.ink, strokeW: 8 });
-  c.globalAlpha = 1;
+}
+/** 覚えるまで、自分の櫂のそばに出す矢印。押したキーで、どっちへ寄るか */
+function guide(v: View, s: Kawa, b: Pose, t: number): void {
+  if (s.bail > 0 || s.grip.t > 0 || s.stuck > 0) return;
+  const c = v.c;
+  for (const i of [0, 1] as const) {
+    const me = player(v);
+    if (me >= 0 && me !== i) continue;
+    const lost = s.oops[i] > 0;
+    if (heldBy(s, i) >= 0 || (!lost && (s.y > 34 || (s.st.oar[i] >= 6 && s.y > 14)))) continue;
+    const d = i ? 1 : -1;
+    const x = CX + b.x * T + d * (104 + Math.sin(t * 6) * 4);
+    const y = BY - 4;
+    const on = s.on[i] > 0;
+    c.save();
+    c.translate(x, y);
+    c.scale(d, 1);
+    c.lineJoin = 'round';
+    c.beginPath();
+    for (const [px, py] of [[0, -9], [30, -9], [30, -24], [62, 0], [30, 24], [30, 9], [0, 9]]) c.lineTo(px, py);
+    c.closePath();
+    c.lineWidth = 9;
+    c.strokeStyle = COLX[i];
+    c.stroke();
+    c.lineWidth = 4;
+    c.strokeStyle = PAL.paperL;
+    c.stroke();
+    c.fillStyle = on ? PAL.gold : i ? PAL.zureL : PAL.michiL;
+    c.fill();
+    c.restore();
+    keycap(c, keyOf('A', i), x + d * 30, y - 44, { size: 27, align: 'center', hot: !on, press: on ? 1 : 0 });
+    text(c, 'こっちへ', x + d * 30, y + 40, { size: 17, font: 'head', align: 'center', base: 'middle', color: PAL.paperL, stroke: COLX[i], strokeW: 5 });
+  }
+}
+/** 水びたし。何をすればいいかと、あとどれだけか */
+function bailSign(v: View, s: Kawa, b: Pose, t: number): void {
+  if (s.bail <= 0) return;
+  const c = v.c;
+  const X = clamp(CX + b.x * T, 330, 630);
+  panel(c, X - 116, BY - 168, 232, 78, { kind: 'dark', r: 14 });
+  text(c, '水びたし! 2人でかき出せ', X, BY - 149, { size: 17, font: 'head', align: 'center', base: 'middle', color: PAL.goldL, max: 210 });
+  const kw = keycap(c, keyOf('A', v.me === 1 ? 1 : 0), X - 98, BY - 116, { size: 26, hot: true, press: (t * 5) % 1 < 0.4 ? 1 : 0 });
+  c.fillStyle = fade(PAL.paperL, 0.16);
+  const x0 = X - 90 + kw;
+  const w = X + 100 - x0;
+  roundRect(c, x0, BY - 124, w, 16, 8);
+  c.fill();
+  c.fillStyle = PAL.water;
+  roundRect(c, x0, BY - 124, Math.max(16, w * clamp(s.bail / K.bail)), 16, 8);
+  c.fill();
 }
 
 // ---- 滝の場面 ----
@@ -1095,17 +1303,15 @@ function finale(v: View, s: Kawa): void {
     const slide = 1 - ease(k / 10);
     c.save();
     c.translate(0, -slide * 260);
-    panel(c, 336, 84, 330, 214, { kind: 'paper', r: 18 });
+    panel(c, 336, 84, 330, 186, { kind: 'paper', r: 18 });
     const rows: [string, string, number][] = [
       ['桃', `${s.peach} × 10`, s.peach * 10],
-      ['残った船板', `${s.planks} × 100`, s.planks * 100],
       [['滝  ひっくり返った', '滝  なんとか着水', '滝  大ジャンプ!'][kind], '', s.fall.pts],
     ];
-    if (s.sunk) rows.push([`沈没  ${s.sunk}回`, '', -s.sunk * 100]);
     rows.forEach(([n, m, p], i) => {
-      if (k < i * 24) return;
-      const z = 1 + 0.5 * (1 - ease((k - i * 24) / 9));
-      const yy = 116 + i * (rows.length > 3 ? 32 : 38);
+      if (k < i * 18) return;
+      const z = 1 + 0.5 * (1 - ease((k - i * 18) / 9));
+      const yy = 122 + i * 48;
       text(c, n, 358, yy, { size: 17, base: 'middle', color: PAL.ink, max: 150 });
       if (m) text(c, m, 556, yy, { size: 15, align: 'right', base: 'middle', color: PAL.inkL });
       c.save();
@@ -1114,14 +1320,14 @@ function finale(v: View, s: Kawa): void {
       text(c, `${p}`, 0, 0, { size: 23, font: 'head', align: 'right', base: 'middle', color: p < 0 ? PAL.redD : p ? PAL.michiD : PAL.stoneD });
       c.restore();
     });
-    if (k > 80) {
-      const z = 1 + 0.6 * (1 - ease((k - 80) / 10));
+    if (k > 36) {
+      const z = 1 + 0.6 * (1 - ease((k - 36) / 10));
       c.fillStyle = PAL.paperX;
-      c.fillRect(358, 240, 286, 2);
+      c.fillRect(358, 202, 286, 2);
       c.save();
-      c.translate(644, 268);
+      c.translate(644, 238);
       c.scale(z, z);
-      text(c, `${Math.max(0, score(s) + s.planks * 100)}点`, 0, 0, { size: 33, font: 'head', align: 'right', base: 'middle', color: PAL.michi, stroke: PAL.paperL, strokeW: 5 });
+      text(c, `${score(s)}点`, 0, 0, { size: 33, font: 'head', align: 'right', base: 'middle', color: PAL.michi, stroke: PAL.paperL, strokeW: 5 });
       c.restore();
     }
     c.restore();
@@ -1132,14 +1338,14 @@ export function draw(v: View, s: Kawa, p: Kawa): void {
   const c = v.c;
   const t = v.time;
   const jump = Math.abs(s.y - p.y) > 1.2 || Math.abs(s.x - p.x) > 1.2;
-  const b: Pose = jump ? s : { x: lp(p.x, s.x, v.a), y: lp(p.y, s.y, v.a), th: lp(p.th, s.th, v.a) };
+  const b: Pose = jump ? { x: s.x, y: s.y, th: s.th } : { x: lp(p.x, s.x, v.a), y: lp(p.y, s.y, v.a), th: lp(p.th, s.th, v.a) };
   if (s.fall.t >= FIN.cut) {
     finale(v, s);
     v.parts.draw(c, 'back');
     v.parts.draw(c, 'front');
-    hudScore(v, Math.max(0, score(s) + (s.fall.t > FIN.tally + 24 ? s.planks * 100 : 0)), MARKS, { unit: '点' });
-    if (s.fall.t < FIN.cut + 5) {
-      c.fillStyle = fade(PAL.paperL, 1 - (s.fall.t - FIN.cut) / 5);
+    hudScore(v, s.fall.t > FIN.tally + 18 ? score(s) : s.peach * 10, MARKS, { unit: '点' });
+    if (s.fall.t < FIN.cut + 10) {
+      c.fillStyle = fade(PAL.night, 1 - (s.fall.t - FIN.cut) / 10);
       c.fillRect(0, 0, 960, 540);
     }
     drawPops(v);
@@ -1160,10 +1366,12 @@ export function draw(v: View, s: Kawa, p: Kawa): void {
   v.parts.draw(c, 'back');
   c.restore();
   dark(v, b, t);
-  aimFan(v, s, b);
   kappas(v, s, b, t);
   boat(v, s, p, b, t, 1 + go * 0.018);
   above(v, s, b.y, t);
+  guide(v, s, b, t);
+  bailSign(v, s, b, t);
+  dash(v, s, b);
   c.save();
   c.translate(CX, BY + b.y * T);
   v.parts.draw(c, 'front');
@@ -1188,13 +1396,24 @@ export function draw(v: View, s: Kawa, p: Kawa): void {
   c.save();
   c.scale(0.79, 0.79);
   c.translate(-12, 4);
-  hudScore(v, Math.max(0, score(s)), MARKS, { unit: '点' });
+  hudScore(v, score(s), MARKS, { unit: '点' });
   c.restore();
-  hudTime(v, K.limit - s.f);
-  if (s.sec > 0 && s.secT < 70 && !s.sink) banner(v, HEADS[s.sec].name, s.secT, 70, { y: 150, color: PAL.zure, sub: ['', '岩に気をつけろ', '相方の河童を水で落とせ', '左か右か、声をかけて決めろ', '見えるのは自分の側だけ', '2人でまっすぐ飛べ!'][s.sec] });
-  if (s.sink > 0 && s.sink < 14) wipe(c, 1 - s.sink / 14);
-  if (s.inv > 74 && s.planks === 3 && s.hitT === 0 && s.sunk) wipe(c, 1 + (90 - s.inv) / 16);
+  if (s.sec > 0 && s.sec < 5 && s.secT < 190) notice(v, HEADS[s.sec].name, TIPS[s.sec], s.secT + v.a, 190);
+  else if (s.y < 26) notice(v, 'こいだ人の側へ寄る', '左はミチ、右はヅレ。2人ならまっすぐ速い', s.f, 9999);
   drawPops(v);
+}
+const TIPS = ['', '寄りたい側の人が、早めにこげ', '相方の河童を、水で追いはらえ', '読めるのは自分の側の札だけ。声で教えろ', '見えるのは自分の側だけ。岩を教えろ'];
+/** 区間の名前とひとこと。川の上の端に、細く出す */
+function notice(v: View, name: string, tip: string, f: number, len: number): void {
+  const al = ease(f / 12) * ease((len - f) / 16);
+  if (al <= 0) return;
+  const c = v.c;
+  c.save();
+  c.globalAlpha = al;
+  panel(c, 296, 8, 368, 52, { kind: 'dark', r: 12 });
+  text(c, name, 480, 24, { size: 18, font: 'head', align: 'center', base: 'middle', color: PAL.goldL, max: 340 });
+  text(c, tip, 480, 45, { size: 15, align: 'center', base: 'middle', color: PAL.paperL, max: 346 });
+  c.restore();
 }
 const side = (k: C2): void => {
   k.fillStyle = '#241d3f';
@@ -1241,114 +1460,175 @@ registerSfx('kawa_fall', (k) => {
   k.noise({ kind: 'lp', f: [[0, 500], [0.6, 3200], [1.6, 400]], dur: 1.7, a: 0.4, vol: 0.62 });
   k.flute({ f: k.deg(7), to: k.deg(12), dur: 0.9, at: 0.1, vol: 0.5 });
 }, { pri: 3 });
+registerSfx('kawa_touch', (k) => {
+  k.taiko({ kind: 'pon', rate: 0.6, vol: 0.9 });
+  k.creak({ f: 150, dur: 0.16, vol: 0.6 });
+});
+registerSfx('kawa_rub', (k) => {
+  k.grains({ kind: 'stone', dur: 0.35, n: 18, vol: 0.8 });
+  k.creak({ f: 260, dur: 0.25, vol: 0.3 });
+}, { gap: 0.4 });
+registerSfx('kawa_jam', (k) => {
+  for (let i = 0; i < 4; i++) k.wood({ kind: 'moku', rate: 1.3 - i * 0.07, at: i * 0.05, vol: 0.7 });
+  k.creak({ f: 180, dur: 0.4, at: 0.1, vol: 0.5 });
+}, { gap: 0.3 });
+registerSfx('kawa_smash', (k) => {
+  k.taiko({ kind: 'oo', rate: 1.15, vol: 0.9 });
+  for (let i = 0; i < 5; i++) k.wood({ kind: 'hyoshi', rate: 0.8 + i * 0.12, at: 0.02 + i * 0.045, vol: 0.6 });
+  k.grains({ kind: 'wood', dur: 0.4, n: 18, at: 0.03, vol: 0.7 });
+  k.mallet({ kind: 'tekkin', f: k.deg(9), at: 0.1, vol: 0.5 });
+}, { pri: 2 });
 registerSfx('kawa_boat', (k) => {
-  k.creak({ f: 120, dur: 0.6, vol: 0.9 });
-  k.grains({ kind: 'wood', dur: 0.6, n: 34, at: 0.1, vol: 1 });
-  for (let i = 0; i < 6; i++) k.tone({ f: [[0, 220 - i * 14], [0.07, 420 - i * 20]], dur: 0.08, at: 0.5 + i * 0.13, vol: 0.6 });
+  k.creak({ f: 120, dur: 0.6, vol: 0.8 });
+  for (let i = 0; i < 6; i++) k.tone({ f: [[0, 220 - i * 14], [0.07, 420 - i * 20]], dur: 0.08, at: 0.2 + i * 0.11, vol: 0.6 });
 }, { pri: 3 });
+registerSfx('kawa_scoop', (k) => {
+  k.noise({ f: [[0, 700], [0.06, 2200], [0.18, 900]], q: 0.8, dur: 0.2, a: 0.01, vol: 1.2 });
+  k.tone({ f: [[0, 260], [0.06, 520]], dur: 0.07, vol: 0.45 });
+}, { gap: 0.03, vary: 0.08 });
+registerSfx('kawa_dry', (k) => {
+  [2, 4, 6, 9].forEach((n, i) => k.mallet({ kind: 'mokkin', f: k.deg(n), at: i * 0.07, vol: 0.8 }));
+}, { vary: 0 });
+registerSfx('kawa_oops', (k) => {
+  k.wood({ kind: 'moku', rate: 1.5, vol: 0.7 });
+  k.wood({ kind: 'moku', rate: 1.1, at: 0.09, vol: 0.7 });
+});
 
 export function onFx(v: View, name: string, x: number, y: number, a: number, b: number): void {
   const X = CX + x * T;
   const wx = x * T;
   const wy = -y * T;
   const P = v.parts;
+  // 言葉は、これから来る岩を隠さないように、左右の柱か、舟のうしろ(画面の下)に出す
   const sideX = (i: number): number => (i ? 858 : 102);
+  const say = (i: number, str: string, color: string, edge: string, size = 26): void => pop(v, str, sideX(i), 150, { size, color, edge, tilt: i ? 0.06 : -0.06, life: 0.9 });
+  const back = (str: string, color: string, edge: string, size = 20): void => pop(v, str, X, BY + 80, { size, color, edge, life: 0.7 });
+  const near = (i: number): number => wx + (i ? 78 : -78);
   switch (name) {
     case 'oar':
       snd('kawa_oar', sideX(a), { vol: v.me === a || v.me < 0 ? 0.9 : 0.6, rate: a ? 0.92 : 1.05 });
       break;
     case 'sync':
       snd('kawa_sync', X, { rate: 1 + Math.min(8, a) * 0.1, vol: 0.7 });
-      if (a === 1 || a % 4 === 0) pop(v, a > 1 ? `息ぴったり ×${a}` : '息ぴったり', X, BY - 88, { color: PAL.goldL, edge: PAL.goldD, size: a > 1 ? 27 : 21, life: 0.6 });
+      if (a === 1 || a % 3 === 0) back(a > 1 ? `息ぴったり ×${a}` : '息ぴったり', PAL.goldL, PAL.goldD);
+      break;
+    case 'oops':
+      if (v.me >= 0 && v.me !== a) break;
+      snd('kawa_oops', sideX(a), { vol: 0.8 });
+      pop(v, a ? '左は相方にたのめ!' : '右は相方にたのめ!', sideX(a), 150, { size: 19, color: PAL.paperL, edge: COLX[a], life: 1.2 });
       break;
     case 'held':
-      snd('ui_error', sideX(a), { vol: 0.6 });
-      pop(v, 'はなせ〜!', sideX(a), 200, { size: 26, color: PAL.goldL, tilt: a ? 0.1 : -0.1 });
+      snd('kawa_rub', sideX(a), { vol: 0.6 });
+      P.emit('sweat', near(a), wy - 20);
       break;
-    case 'pole': snd('brace', sideX(a), { vol: 0.7 }); break;
+    case 'touch':
+      snd('kawa_touch', X);
+      v.shake(1.5);
+      break;
+    case 'rub':
+      snd('kawa_rub', X, { vol: 0.8 });
+      P.emit('dust', wx + (a ? 40 : -40), wy);
+      say(a, 'ここは岸', PAL.paperL, PAL.woodX, 20);
+      break;
     case 'rock':
-      snd('kawa_rock', X);
-      snd(a ? 'voice_wow1' : 'voice_wow0', X, { vol: 0.8 });
-      v.shake(15);
-      P.emit('break', wx + (a ? 30 : -30), wy - 20, 1, 70);
-      P.emit('splash', wx, wy, 1);
-      pop(v, b === 1 ? 'あと1枚!!' : ['ゴツン!', 'ガゴン!', 'メキッ!'][Math.abs(Math.round(y)) % 3], X + (a ? 70 : -70), BY - 70, { size: 44, color: PAL.goldL, edge: PAL.redD, tilt: a ? 0.16 : -0.16, life: 0.9 });
+      snd('kawa_rock', X, { vol: 0.85 });
+      snd(a ? 'voice_wow1' : 'voice_wow0', X, { vol: 0.6 });
+      v.shake(4);
+      P.emit('break', wx + (a ? 30 : -30), wy - 20, 1, 60);
+      P.emit('splash', wx, wy, 0.7);
+      say(a, ['ゴツン!', 'ガゴン!', 'メキッ!'][Math.abs(Math.round(y)) % 3], PAL.goldL, PAL.redD, 30);
+      if (b > 0) pop(v, `−${b}`, 884, 480, { size: 26, color: '#ffc2c4', edge: '#a8234d', life: 1.3 });
       break;
-    case 'sink':
-      snd('kawa_boat', X);
-      v.shake(20);
-      P.emit('break', wx, wy, 1, 130);
-      P.emit('splash', wx, wy, 2);
-      pop(v, 'ち〜ん ぼつ', 480, 190, { size: 62, color: PAL.waterL, edge: PAL.indigoD, life: 1.6, tilt: -0.05 });
-      pop(v, '−100', 480, 254, { size: 32, color: PAL.redL, life: 1.6 });
-      break;
-    case 'again': snd('respawn', X); break;
     case 'nose':
       snd('crumble', X);
-      pop(v, 'グサッ', X, BY - 150, { size: 54, color: PAL.paperL, edge: PAL.redD, life: 1.1 });
-      P.emit('leaf', 0, -ISLE.y0 * T - 160);
-      P.emit('leaf', 0, -ISLE.y0 * T - 220);
+      back('島に刺さった!', PAL.paperL, PAL.redD, 22);
+      P.emit('leaf', 0, wy - 160);
+      P.emit('leaf', 0, wy - 220);
       break;
     case 'pull':
       snd('spring', X);
-      P.emit('splash', wx, wy, 1.2);
+      P.emit('splash', wx, wy, 1);
+      break;
+    case 'bail':
+      snd('kawa_boat', X);
+      P.emit('splash', wx, wy, 1);
+      break;
+    case 'scoop':
+      snd('kawa_scoop', sideX(a), { vol: v.me === a || v.me < 0 ? 0.9 : 0.6 });
+      P.emit('splash', wx + (a ? 90 : -90), wy, 0.4);
+      break;
+    case 'dry':
+      snd('kawa_dry', X);
+      back('ふっかつ!', PAL.goldL, PAL.goldD, 24);
+      pop(v, 'もとどおり', 128, 472, { size: 18, color: PAL.strawL, edge: PAL.woodX, life: 1.2 });
+      break;
+    case 'jam':
+      snd('kawa_jam', X);
+      P.emit('splash', wx, wy - 60, 0.6);
+      break;
+    case 'smash':
+      snd('kawa_smash', X);
+      v.shake(4);
+      for (const d of [-1, 0, 1]) P.emit('break', wx + d * 40, wy, 1, 60);
+      P.emit('leaf', wx, wy);
+      back('突き破った! 桃 +3', PAL.goldL, PAL.pine, 22);
+      break;
+    case 'push':
+      snd('crumble', X, { vol: 0.6 });
+      back('じわじわ押しあけた', PAL.paperL, PAL.pine);
       break;
     case 'peach':
       snd('kawa_peach', X, { rate: 1 + Math.min(10, a - 1) * 0.1, vol: 0.8 });
       P.emit('kawa_pop', wx, wy, Math.min(a, 8));
-      if (a >= 5 && a % 5 === 0) pop(v, `桃 ${a}連!`, X, BY - 110, { size: 28, color: '#ffc2c4', edge: '#a8234d' });
+      if (a >= 5 && a % 5 === 0) pop(v, `${a}連!`, 890, 480, { size: 22, color: '#ffc2c4', edge: '#a8234d' });
       break;
     case 'lamp':
       snd('lantern2', X);
       for (const d of [-1, 1]) P.emit('sparkle', (x + d * 5) * T, wy);
-      if (b) pop(v, '船板 +1', 102, 440, { size: 26, color: PAL.strawL });
       break;
     case 'shot': snd('throw', sideX(a), { vol: 0.7 }); break;
     case 'wet':
       snd('splash', sideX(a), { vol: 0.8 });
-      P.emit('splash', wx + (a ? 40 : -40), wy, 0.8);
-      pop(v, 'ばしゃっ', sideX(a), 250, { size: 32, color: PAL.waterL, edge: PAL.indigoD });
+      P.emit('splash', wx + (a ? 40 : -40), wy, 0.6);
+      say(a, 'ばしゃっ', PAL.waterL, PAL.indigoD);
       break;
     case 'kup': snd('kawa_keke', sideX(a), { vol: 0.7 }); break;
     case 'kgrab':
       snd('grab', sideX(a));
       snd('kawa_keke', sideX(a), { rate: 1.1 });
-      v.shake(6);
-      P.emit('splash', wx + (a ? 78 : -78), wy, 1);
-      pop(v, 'ガシッ!', X + (a ? 100 : -100), BY - 56, { size: 34, color: PAL.leafL, edge: PAL.pine });
+      v.shake(2);
+      P.emit('splash', near(a), wy, 0.8);
+      say(a, '櫂をつかまれた!', PAL.leafL, PAL.pine, 21);
       break;
     case 'khit':
       snd('splash', sideX(a));
       snd('bonk', sideX(a));
-      P.emit('splash', wx + (a ? 78 : -78), wy, 1);
-      pop(v, 'もう一発!', X + (a ? 100 : -100), BY - 70, { size: 27, color: PAL.waterL, edge: PAL.indigoD });
+      P.emit('splash', near(a), wy, 0.8);
+      say(a, 'もう一発!', PAL.waterL, PAL.indigoD);
       break;
     case 'kfly':
       snd('enemy_hit', sideX(a));
       snd('voice_yay' + a, sideX(a), { vol: 0.8 });
-      v.shake(8);
-      P.emit('splash', wx + (a ? 78 : -78), wy, 1.5);
-      P.emit('star', wx + (a ? 78 : -78), wy - 30);
-      pop(v, 'すっぽーん!', X + (a ? 90 : -90), BY - 100, { size: 38, color: PAL.goldL, edge: PAL.pine, life: 1 });
+      v.shake(3);
+      P.emit('splash', near(a), wy, 1);
+      P.emit('star', near(a), wy - 30);
+      say(a, 'すっぽーん!', PAL.goldL, PAL.pine);
       break;
     case 'kbye':
       snd('kawa_keke', sideX(a), { rate: 0.7 });
-      pop(v, 'あきた', X + (a ? 110 : -110), BY - 50, { size: 24, color: PAL.leafL, edge: PAL.pine });
+      say(a, 'あきた、帰る', PAL.leafL, PAL.pine, 20);
       break;
     case 'lip': snd('kawa_fall', 300); break;
     case 'leap':
-      v.shake(a === 2 ? 10 : 5);
       snd(a === 2 ? 'fanfare' : a ? 'voice_wow0' : 'voice_wow1', 300);
-      if (a === 2) {
-        pop(v, 'とんだ〜〜!!', 480, 470, { size: 58, color: PAL.goldL, edge: PAL.michiD, life: 1.6 });
-        for (const at0 of [0, 1]) snd(`voice_yay${at0}`, 400);
-      } else pop(v, a ? 'うわっ' : 'ひえ〜〜っ', 640, 96, { size: 44, color: PAL.paperL, edge: PAL.indigoD, life: 1.2, tilt: 0.1 });
+      if (a === 2) for (const at0 of [0, 1]) snd(`voice_yay${at0}`, 400);
+      pop(v, ['ひえ〜〜っ', 'うわっ', 'とんだ〜〜!!'][a], 480, 505, { size: 30, color: a === 2 ? PAL.goldL : PAL.paperL, edge: a === 2 ? PAL.michiD : PAL.indigoD, life: 1.4 });
       break;
     case 'dive':
       snd('splash', 640, { rate: 0.8 });
-      snd(a === 2 ? 'boom' : 'land_hard', 640);
-      v.shake(a === 2 ? 14 : 18);
-      pop(v, ['ぶくぶく… 0点', 'ばしゃーん +150', '大ジャンプ! +300'][a], a === 2 ? 480 : 640, a === 2 ? 330 : 340, { size: a === 2 ? 46 : 38, color: a === 2 ? PAL.goldL : PAL.waterL, edge: a === 2 ? PAL.michiD : PAL.indigoD, life: 1.3 });
+      snd(a === 2 ? 'boom' : 'land_hard', 640, { vol: 0.8 });
+      v.shake(6);
+      pop(v, ['ぶくぶく…', 'ばしゃーん', '大ジャンプ!'][a], 480, 505, { size: 30, color: a === 2 ? PAL.goldL : PAL.waterL, edge: a === 2 ? PAL.michiD : PAL.indigoD, life: 1.3 });
       if (a === 2) P.emit('confetti', 480, 60);
       break;
     case 'count1': snd('drum_ka', 480); break;

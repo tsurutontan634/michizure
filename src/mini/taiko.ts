@@ -33,7 +33,7 @@ const SY = 90; // 巻物の上の端
 const head = (c: CanvasRenderingContext2D) => (s: string, x: number, y: number, size: number, col: string) => {
   text(c, s, x, y, { size, font: 'head', align: 'center', base: 'middle', color: col });
 };
-const back = (u: number) => 1 + 2.7 * (u - 1) ** 3 + 1.7 * (u - 1) ** 2;
+export const back = (u: number) => 1 + 2.7 * (u - 1) ** 3 + 1.7 * (u - 1) ** 2;
 /** マスの中心 */
 const cellX = (i: number) => CX + ((i % BAR) - 3.5) * CW;
 const cellY = (i: number) => SY + 14 + CH / 2 + Math.floor(i / BAR) * CH;
@@ -83,7 +83,7 @@ function art(px: number) {
 }
 
 /** 音の印。dim は 0〜1 で薄く */
-function mark(c: CanvasRenderingContext2D, x: number, y: number, r: number, kind: number, dim = 0): void {
+export function mark(c: CanvasRenderingContext2D, x: number, y: number, r: number, kind: number, dim = 0): void {
   const col = mix(NC[kind], PAL.paper, dim);
   const dark = mix(ND[kind], PAL.paper, dim);
   const o = { edge: 2.5, dark, k: r * 0.22, rim: dim ? fade(PAL.paperX, 0.8) : PAL.paperL };
@@ -97,7 +97,7 @@ function mark(c: CanvasRenderingContext2D, x: number, y: number, r: number, kind
   }, col, o);
   text(c, WORD[kind], x, y + (kind === 3 ? -1 : 1), { size: r * 0.82, font: 'head', align: 'center', base: 'middle', color: dim > 0.3 ? fade(PAL.ink, 0.5) : kind === 3 ? PAL.woodX : PAL.paperL });
 }
-function cross(c: CanvasRenderingContext2D, x: number, y: number, r: number, col: string): void {
+export function cross(c: CanvasRenderingContext2D, x: number, y: number, r: number, col: string): void {
   c.lineCap = 'round';
   for (const [w, s] of [[r * 0.62, PAL.paperL], [r * 0.34, col]] as const) {
     c.lineWidth = w;
@@ -335,7 +335,7 @@ function drum(v: View, look: number, sq: number, m: 'normal' | 'happy' | 'shut' 
 }
 
 /** ばちを持った腕。hit 0〜1(1=面に当たっている)、kind 打つ音、n 左右の手 */
-function stick(v: View, who: 0 | 1, x: number, y: number, n: number, hit: number, kind: number, cheer: number): void {
+export function stick(v: View, who: 0 | 1, x: number, y: number, n: number, hit: number, kind: number, cheer: number): void {
   const c = v.c;
   const d = who ? -1 : 1;
   const sx = x + d * lerp(30 + n * 12, n ? 44 : -44, cheer);
@@ -363,7 +363,7 @@ function stick(v: View, who: 0 | 1, x: number, y: number, n: number, hit: number
   c.restore();
 }
 /** 耳をすます。耳が大きくなる */
-function ear(v: View, who: 0 | 1, x: number, y: number, z: number): void {
+export function ear(v: View, who: 0 | 1, x: number, y: number, z: number): void {
   const c = v.c;
   const d = who ? -1 : 1;
   c.save();

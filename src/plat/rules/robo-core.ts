@@ -68,6 +68,7 @@ export interface Robo {
   fin: 0 | 1;
   chg: number; // 溜め
   fb: [number, number]; // B を押してからの残り(ミチ, ヅレ)
+  bh?: 0 | 1; // 溜めの B を、前のフレームも押していた
   // モードごと
   st: StepS;
   cl: ClimbS;

@@ -2,7 +2,7 @@
 // そのまま使い続けると、画面が真っ黒や真っ白のまま戻らない。わざと全部消して、同じ絵に戻るかを場面ごとに画素で比べる。
 //   node tests/e2e-lost.mjs [--only 10-1,hub] [--shots <dir>]
 import { createRequire } from 'node:module';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -19,7 +19,9 @@ const scenes = [];
 // 章ごとに2部屋ずつ。舞台と縁の絵を一通り
 for (const [id, n] of [['0-1', 3], ['0-2', 2], ['1-2', 4], ['1-4', 2], ['1-5', 4], ['2-1', 4], ['2-4', 4], ['2-6', 3], ['3-2', 2], ['3-3', 3], ['3-5', 3], ['4-2', 4], ['4-4', 3], ['4-5', 2], ['5-3', 2], ['5-4', 1], ['5-5', 3], ['6-1', 3], ['6-3', 4], ['6-5', 2], ['7-2', 3], ['7-4', 1], ['7-5', 4], ['8-1', 2], ['8-3', 1], ['8-5', 2], ['9-1', 1], ['9-3', 5], ['9-4', 2], ['10-1', 2], ['10-2', 3], ['10-3', 6], ['10-4', 0], ['10-4', 2]])
   scenes.push([`${id}-${n + 1}`, `mz.stage('${id}',${n},${(scenes.length % 3) - 1}); mz.run(90, 2, 0);`]);
-for (const id of ['mochi', 'sankyaku', 'kawa', 'sensha', 'haori', 'taiko', 'tsuna', 'daruma']) {
+// 縁日の屋台は、登録してある物を全部
+const minis = [...readFileSync(new URL('../src/mini/all.ts', import.meta.url), 'utf8').matchAll(/import '\.\/(\w+)\.ts'/g)].map((m) => m[1]);
+for (const id of minis) {
   scenes.push([`${id}-how`, `mz.start({t:'mini',id:'${id}'}); mz.client.seat=0; mz.run(40);`]);
   scenes.push([`${id}-play`, `mz.start({t:'mini',id:'${id}'}); mz.client.seat=${scenes.length % 2}; mz.run(20); mz.run(2,16,16); mz.run(330, 16, 0);`]);
 }

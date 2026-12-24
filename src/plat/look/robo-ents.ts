@@ -342,16 +342,20 @@ registerEntLook('rya', (c, e, d, k, layer) => {
       c.stroke();
     }
   }
-  const s = spr('九弩' + (d.post ? 1 : 0), -26, -20, 26, 20, () => {
-    slab(-15, -14, 30, 28, 4, ON.b, ON.d, ON.l, 2.6, 1.3);
-    slab(-24, -7, 14, 14, 3, FE.m, FE.d, FE.l, 1.8, 0.9);
-    if (!pen.edge) inner(rr(-24, -3, 8, 6, 2), '#120a16');
+  // 大きな弩。弓と、つがえた赤い矢で「撃ってくる」と分かるように
+  const s = spr('九弩' + (hot ? 1 : 0), -52, -40, 34, 40, () => {
+    wire([-10, -34, -24, -18, -26, 0, -24, 18, -10, 34], ON.m, 8, true);
+    wire([-10, -34, hot ? 14 : 4, 0, -10, 34], PAL.paperL, 2);
+    slab(-14, -11, 40, 22, 4, ON.b, ON.d, ON.l, 2.6, 1.3);
+    slab(16, -15, 10, 30, 3, FE.m, FE.d, FE.l, 1.8, 0.9);
+    flat(poly(-34, -2.4, 4, -2.4, 4, 2.4, -34, 2.4), PAL.woodL);
+    face(poly(-32, -9, -50, 0, -32, 9, -36, 0), ON.r, ON.m, ON.p, 1.6, 0.8);
   }, { edge: 3, edgeCol: ON_EDGE });
   putAt(c, s, x + (hot ? sin(k.time * 60) * 1.5 : 0), y, 0, -e.dir, 1);
-  evilEye(c, x + 2, y, 7, [e.dir * 0.8, 0], 1, hot ? 1 : 0, 0.3);
+  evilEye(c, x - e.dir * 6, y, 9, [e.dir * 0.8, 0], 1, hot ? 1 : 0, 0.3);
   if (hot) {
-    glowAt(c, ON.p, x + e.dir * 20, y, 30, 0.8);
-    twinkle(c, x + e.dir * 22, y, 13 + sin(k.time * 50) * 4, PAL.white);
+    glowAt(c, ON.p, x + e.dir * 40, y, 38, 0.8);
+    twinkle(c, x + e.dir * 46, y, 13 + sin(k.time * 50) * 4, PAL.white);
   }
 });
 const arrow = (): Spr => spr('九矢', -26, -10, 22, 10, () => {
@@ -511,7 +515,7 @@ registerEntLook('ryagura', (c, e, _d, k, layer) => {
     for (const y of [-h * 0.5 - 8, -14]) plank(0, y, w, 14, {});
     plank(-12, -h + 14, w + 24, 16, {});
     slab(2, -h - 6, w - 4, 24, 2, ON.b, ON.d, ON.l, 3, 1.4);
-    if (!pen.edge) text(g, '投石', w / 2, -h + 6, { size: 16, align: 'center', base: 'middle', color: ON.w, font: 'head' });
+    if (!pen.edge) text(g, '投石', w / 2, -h + 6, { size: 23, align: 'center', base: 'middle', color: ON.w, font: 'head' });
     if (e.hp < 3 && !pen.edge) crack(g, w, h, e.hp * 3);
   }, { ...E, text: true });
   const x = e.x + (e.shk > 0 ? sin(k.time * 70) * e.shk * 0.5 : 0);
@@ -629,14 +633,18 @@ export const koban = (): Spr => spr('九小判', -8, -12, 8, 12, () => {
 // ── 一歩モードの石 ──
 const ishi = (kind: string): Spr => spr('九石' + kind, -6, -14, T + 6, 26, (g) => {
   if (kind === 'mud') {
+    // どろどろのぬかるみ。盛り上がって、つやがある
     const p = new Path2D();
-    p.moveTo(-3, 1);
-    p.bezierCurveTo(0, -8, 8, -5, 12, -5);
-    p.bezierCurveTo(18, -9, 26, -5, 35, 1);
-    p.bezierCurveTo(28, 6, 4, 6, -3, 1);
-    face(p, '#5b3a3c', '#35202c', '#8c5f58', 2, 1);
-    inner(circle(10, -2, 3.4, 1.6), '#a87a6c');
-    inner(circle(23, -1.6, 2.4, 1.2), '#a87a6c');
+    p.moveTo(-5, 2);
+    p.bezierCurveTo(-4, -6, 3, -9, 8, -8);
+    p.bezierCurveTo(12, -14, 20, -13, 23, -8);
+    p.bezierCurveTo(30, -9, 36, -4, 37, 2);
+    p.bezierCurveTo(33, 12, 27, 6, 23, 13);
+    p.bezierCurveTo(19, 18, 16, 8, 11, 10);
+    p.bezierCurveTo(6, 14, -1, 10, -5, 2);
+    face(p, '#8b5a35', '#5a3524', '#c48d58', 3, 1.6);
+    inner(circle(9, -4, 4.4, 1.8), '#e2b27c');
+    inner(circle(23, -5, 3, 1.4), '#e2b27c');
     return;
   }
   if (kind === 'plate') {
@@ -660,6 +668,17 @@ registerEntLook('fumi', (c, e, _d, k, layer) => {
   if (e.k === 'r' || e.k === 'b') glowAt(c, COL[e.k === 'b' ? 1 : 0].l, e.x + 16, e.y + 4, 30, 0.35);
   if (e.k === 'plate') glowAt(c, PAL.goldL, e.x + 16, e.y, 34, 0.4 + sin(k.time * 6) * 0.2);
   put(c, ishi(e.k), e.x, e.y + top);
+  if (e.k === 'mud') {
+    // ぷくっとふくらんで、はじける泡
+    const p = (k.time * 0.7 + e.c * 0.37) % 1;
+    c.fillStyle = p > 0.9 ? 'rgba(226,178,124,0.4)' : '#a87146';
+    c.strokeStyle = '#5a3524';
+    c.lineWidth = 1.6;
+    c.beginPath();
+    c.arc(e.x + 17, e.y + top - 8, p > 0.9 ? 8 : 1.5 + p * 5.5, 0, TAU);
+    c.fill();
+    if (p <= 0.9) c.stroke();
+  }
 });
 
 // ── 鞠 ──
@@ -677,6 +696,27 @@ const mari = (): Spr => spr('九鞠', -46, -46, 46, 46, (g) => {
   inner(circle(0, 0, 5), PAL.michi);
   g.restore();
 }, E);
+// 次の鞠が、扉のお面の口からふくらんで出てくる
+registerEntLook('rmariba', (c, e, d, k, layer) => {
+  if (layer !== 'front' || k.s.sec !== e.sec) return;
+  const door = k.s.e.find((q) => q.t === 'rwall' && q.k === 'tobira' && q.sec === e.sec && !q.gone);
+  if (!door) return;
+  // 扉の残り。あと何回当てるか
+  for (let i = 0; i < 4; i++) {
+    c.beginPath();
+    c.arc(door.x + door.w / 2 - 34 + i * 20, door.y - 34, 7.5, 0, TAU);
+    c.fillStyle = i < door.hp ? PAL.red : fade(PAL.paperL, 0.5);
+    c.fill();
+    c.strokeStyle = PAL.paperL;
+    c.lineWidth = 2.4;
+    c.stroke();
+  }
+  const left = (d.every ?? 90) - e.tm;
+  if (left > 46 || e.tm < 2) return;
+  const p = smooth(clamp(1 - left / 46, 0, 1));
+  const jig = sin(k.time * 60) * 2 * p;
+  putAt(c, mari(), lerp(door.x + door.w / 2 - 6, e.x + 16, p) + jig, lerp(door.y + door.h / 2 + 26, e.y + T - 40, p), 0, 0.3 + p * 0.7);
+});
 registerEntLook('rmari', (c, e, _d, k, layer) => {
   if (layer !== 'front') return;
   const [x, y] = lerpEnt(k, e);
@@ -735,5 +775,4 @@ registerEntLook('roke', (c, e, _d, k, layer) => {
 /** 部品の絵で使う共通の小道具 */
 export { mono as monoSpr, crack, roof };
 void rope;
-void smooth;
 void outBack;

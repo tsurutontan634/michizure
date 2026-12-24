@@ -10,9 +10,9 @@ import { registerRuleLook } from '../look.ts';
 import type { LookCtx } from '../look.ts';
 import { RB, armOf, cxOf, footOwner, fumiAt, robo, turnOwner } from '../rules/robo-core.ts';
 import type { Robo } from '../rules/robo-core.ts';
-import { yoroi } from '../ents/robo-boss.ts';
+import { KAMI, yoroi } from '../ents/robo-boss.ts';
 import { plateOf } from '../rules/robo-step.ts';
-import { CLIMB, climbDef, holdX, holdY } from '../rules/robo-ride.ts';
+import { CLIMB, climbDef, handY, holdX, holdY } from '../rules/robo-ride.ts';
 import { isSolidCode, tileAt } from '../level.ts';
 import { COL, drawRobo, roboFist, roboGeta, rootOf } from './robo-body.ts';
 import './robo-ents.ts';
@@ -74,6 +74,7 @@ registerRuleLook('robo', {
     if (!k.s.dead && !r.cl.end) for (const i of [0, 1] as const) plate(c, k, r, i);
     nuts(c, k, r);
     bill(c, k);
+    nami(c, k);
   },
 });
 
@@ -293,13 +294,93 @@ function bubbles(c: C2D, k: LookCtx, r: Robo): void {
     const q = r.say[i];
     if (q.t > 0 && SAY[q.k]) bubble(c, X(i), Y, SAY[q.k], { who: i, size: 17, k: 1, alpha: clamp(q.t / 8, 0, 1) });
   }
-  // 樽を持って落ちている間は、腕に「ひざ!」
+  // 樽を持って落ちている間は、腕に「ふんわり!」
   if (r.held >= 0 && !r.on && r.vy > -2 && s.e.some((e) => e.id === r.held && e.k === 'taru')) {
     const a = armOf(r);
     const kx = k.sx(x) + (a ? 92 : -92);
     const ky = k.sy(y - 60) - abs(sin(k.time * 12)) * 6;
     keycap(c, '↓', kx, ky, { size: 32, align: 'center', hot: r.knee <= 0, press: r.knee > 0 ? 1 : 0 });
-    text(c, 'ひざ!', kx, ky - 32, { size: 20, align: 'center', base: 'middle', color: COL[a].l, stroke: PAL.ink, strokeW: 5, font: 'head' });
+    text(c, r.knee > 0 ? 'よし!' : 'ふんわり!', kx, ky - 32, { size: 20, align: 'center', base: 'middle', color: COL[a].l, stroke: PAL.ink, strokeW: 5, font: 'head' });
+  }
+  // 鞠が寄ってきた。いま後ろにある足の人に、蹴るキーを出す
+  const ball = r.mode === 'step' && !r.st.fall ? s.e.find((e) => e.t === 'rmari' && !e.gone && e.st === 0) : undefined;
+  if (ball) {
+    const d = ball.x + 8 - (Math.max(r.st.f[0], r.st.f[1]) + 0.5) * T;
+    if (d < T * 7) {
+      const w = turnOwner(r);
+      const now = d < T * 2.6;
+      const kx = k.sx(x) + (w ? 78 : -78);
+      const ky = k.sy(y - 150) - abs(sin(k.time * (now ? 14 : 6))) * 6;
+      keycap(c, keyOf('B', w), kx, ky, { size: now ? 38 : 28, align: 'center', hot: now });
+      text(c, now ? '蹴れ!' : 'まだ……', kx, ky - (now ? 40 : 32), { size: now ? 26 : 18, align: 'center', base: 'middle', color: COL[w].l, stroke: PAL.ink, strokeW: 6, font: 'head' });
+    }
+  }
+  // 天守の桶。落ちてくる側の人は離す、もう1人は持ちこたえる
+  const oke = r.mode === 'climb' ? s.e.find((e) => e.t === 'roke' && (e.st === 1 || (e.st === 2 && e.y < r.y))) : undefined;
+  if (oke) for (const i of [0, 1] as const) {
+    const w = i ? armOf(r) : r.leg;
+    const kx = k.sx(holdX(r, i)) + (i ? 96 : -96);
+    const ky = k.sy(handY(r, i)) - 40;
+    const hit = i === oke.i;
+    if (hit) keycap(c, '↓', kx, ky - abs(sin(k.time * 13)) * 6, { size: 36, align: 'center', hot: !r.cl.off[i], press: r.cl.off[i] ? 1 : 0 });
+    text(c, hit ? (r.cl.off[i] ? 'よし!' : '離せ!') : 'つかまってろ!', kx, ky - (hit ? 38 : 0), { size: hit ? 24 : 20, align: 'center', base: 'middle', color: COL[w].l, stroke: PAL.ink, strokeW: 6, font: 'head' });
+  }
+  // トロッコの大門。止まっている間に、2人でなぐりまくる
+  if (r.mode === 'cart' && r.ca.hold > 0) for (const i of [0, 1] as const) {
+    const kx = k.sx(x) + (i ? 62 : -62);
+    const ky = k.sy(y - 190);
+    const on = Math.floor(k.time * 9) % 2 === i;
+    keycap(c, keyOf('B', i), kx, ky, { size: 36, align: 'center', hot: on, press: on ? 1 : 0 });
+    if (!i) text(c, '2人でなぐりまくれ!', k.sx(x), ky - 42, { size: 26, align: 'center', base: 'middle', color: PAL.goldL, stroke: PAL.ink, strokeW: 7, font: 'head' });
+  }
+  // 土俵。相手の「せーの!」で、2人ともふんばる
+  if (kami && kami.st === 7 && kami.tm % (KAMI.PUSH + KAMI.CALL + KAMI.BACK) >= KAMI.PUSH && r.stun === 0) for (const i of [0, 1] as const) {
+    const ok = r.st.br[i] > 0;
+    const kx = k.sx(x) + (i ? 0 : -110);
+    const ky = k.sy(y - 196) - (ok ? 0 : abs(sin(k.time * 14)) * 7);
+    keycap(c, keyOf('B', i), kx, ky, { size: 36, align: 'center', hot: !ok, press: ok ? 1 : 0 });
+    text(c, ok ? 'ふんっ!' : 'ふんばれ!', kx, ky - 38, { size: 20, align: 'center', base: 'middle', color: COL[i].l, stroke: PAL.ink, strokeW: 6, font: 'head' });
+  }
+  // 二人パンチ。線が近づいたら、それぞれのキーを出す
+  if (r.fin && kami) {
+    const ln = k.lv.secs[kami.sec].x + (k.lv.ents[kami.d]?.line ?? 20) * T;
+    if (cxOf(r) > ln - T * 5) {
+      const on = cxOf(r) >= ln;
+      for (const i of [0, 1] as const) {
+        const arm = armOf(r) === i;
+        const kx = k.sx(x) + (i ? 84 : -84);
+        const ky = k.sy(y - 176) - (on ? abs(sin(k.time * 14)) * 8 : 0);
+        const done = r.fb[i] > 0;
+        keycap(c, keyOf('B', i), kx, ky, { size: on ? 38 : 30, align: 'center', hot: on && !done, press: done || (arm && !on) ? 1 : 0 });
+        text(c, done ? 'よし!' : arm ? (r.chg >= 20 ? (on ? '離せ!' : 'まだ……') : 'ためろ!') : on ? '押せ!' : 'まだ……', kx, ky - 38, { size: 22, align: 'center', base: 'middle', color: COL[i].l, stroke: PAL.ink, strokeW: 6, font: 'head' });
+      }
+    }
+  }
+  // つかめる物が目の前にある。腕の人に、つかむキーを出す
+  if (r.mode === 'walk' && r.held < 0 && r.swT === 0) {
+    const A = armOf(r);
+    const g = s.e.find((e) => e.t === 'rmono' && !e.gone && e.k !== 'hanabi' && ((e.st === 0 && e.mv !== 2 && abs(e.x + e.w / 2 - cxOf(r)) < T * 4.5) || (e.st === 1 && e.k !== 'taru' && e.dur - e.tm < 44 && abs(e.tx - cxOf(r)) < T * 1.8)));
+    if (g) {
+      const now = g.st === 0 ? abs(g.x + g.w / 2 - cxOf(r)) < T * 2.7 : g.dur - g.tm <= 30;
+      const px = k.sx(g.st === 0 ? g.x + g.w / 2 : x + (A ? 74 : -74));
+      const py = g.st === 0 ? k.sy(g.y) - 34 : k.sy(y - 150);
+      const by = abs(sin(k.time * (now ? 12 : 5))) * 5;
+      keycap(c, keyOf('B', A), px, py - by, { size: now ? 34 : 26, align: 'center', hot: now });
+      text(c, 'つかめ!', px, py - by - (now ? 34 : 28), { size: now ? 22 : 17, align: 'center', base: 'middle', color: COL[A].l, stroke: PAL.ink, strokeW: 6, font: 'head' });
+    }
+  } else if (r.held >= 0 && r.heldT > 44 && r.on) {
+    // 持っている物の、次の一手。樽は門の前まで来たら
+    const e = s.e.find((q) => q.id === r.held);
+    const mon = e && e.k === 'taru' ? s.e.find((q) => q.t === 'rwall' && q.k === 'mon' && !q.gone && abs(q.x - cxOf(r)) < T * 5) : null;
+    if (e && (e.k !== 'taru' || mon)) {
+      const aite = s.e.find((q) => (q.t === 'kami' || q.t === 'ryagura') && !q.gone && q.sec === s.sec);
+      const far = !!aite && aite.x - cxOf(r) > T * 10; // まだ届かない。足の人が近づく番
+      const who = far ? r.leg : armOf(r);
+      const px = k.sx(x) + 100;
+      const py = k.sy(y - 166) - abs(sin(k.time * 7)) * 5;
+      keycap(c, far ? '→' : keyOf('B', who), px, py, { size: 30, align: 'center', hot: true });
+      text(c, e.k === 'taru' ? '置いて、逃げろ!' : far ? 'もっと前へ!' : '投げろ!', px, py - 32, { size: 20, align: 'center', base: 'middle', color: COL[who].l, stroke: PAL.ink, strokeW: 6, font: 'head' });
+    }
   }
   // 前の壁・敵・よろいの色が、いまの腕と違う。Cで代われることを、頭の上で教える
   if (r.mode === 'walk' && r.call.t === 0 && r.swT === 0 && r.swCd === 0 && r.held < 0 && needSwap(k, r)) {
@@ -327,8 +408,8 @@ function keysOf(k: LookCtx, r: Robo, i: 0 | 1): [string, HintItem[]] {
   }
   if (r.mode === 'cart') return [leg ? '下の腕' : '上の腕', leg ? [[B, 'なぐる']] : [[B, 'なぐる'], [A, '盾']]];
   if (r.mode === 'climb') return [leg ? '左手' : '右手', [[B, 'のぼる'], ['↓', '離す']]];
-  if (r.fin) return leg ? ['足', [['→', '走る'], [B, '線で!']]] : ['腕', [[B, r.chg >= 20 ? '離して、線で!' : 'ためる']]];
-  if (r.held >= 0 && !leg && k.s.e.some((e) => e.id === r.held && e.k === 'taru')) return ['腕', [[B, '置く'], ['↓', 'ひざ']]];
+  if (r.fin) return leg ? ['足', [['→', '走る'], [B, '線で!']]] : ['腕', [[B, r.chg >= 20 ? '線で離す!' : '押してためる']]];
+  if (r.held >= 0 && !leg && k.s.e.some((e) => e.id === r.held && e.k === 'taru')) return ['腕', [[B, '置く'], ['↓', 'ふんわり着地']]];
   if (leg) return ['足', [[['←', '→'], '歩く'], [A, '跳ぶ'], [B, '四股']]];
   return ['腕', r.held >= 0 ? [[B, '投げる'], ['↑', '高く']] : [[B, 'なぐる'], [A, '盾'], ['↑', '上']]];
 }
@@ -400,6 +481,13 @@ function nuts(c: C2D, k: LookCtx, r: Robo): void {
     c.restore();
     if (r.hp === 1 && on) twinkle(c, x + 9, y - 8, 5 + sin(k.time * 12) * 3, ON.p);
   }
+}
+/** 波の数。あと何組で終わるか */
+function nami(c: C2D, k: LookCtx): void {
+  const e = k.s.e.find((q) => q.t === 'rwave' && q.sec === k.s.sec && q.n >= 0 && !q.fin);
+  if (!e || k.s.dead) return;
+  const n = k.lv.ents[e.d]?.list?.length ?? 1;
+  text(c, `あと ${n - e.n} 組`, 480, 92, { size: 20, align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.ink, strokeW: 5, font: 'head' });
 }
 /** 弁償額 */
 function bill(c: C2D, k: LookCtx): void {

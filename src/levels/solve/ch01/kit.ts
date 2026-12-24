@@ -23,7 +23,7 @@ export function* fix(b: Bot, c: 0 | 1): BotGen {
  * せーの跳び。2人が端にそろってから、いっしょに跳ぶ。前にいる人が前に着地する。
  * edge=今の床の右端(最後の列)、next=次の床の左端の列。front=前の人の踏み切り(端から)、land=[後ろ,前]の着地
  */
-export function* seno(b: Bot, edge: number, next: number, land: [number, number] = [1.05, 2.4]): BotGen {
+export function* seno(b: Bot, edge: number, next: number, land: [number, number] = [1.05, 2.4], stop: () => boolean = () => false): Generator<number, boolean, void> {
   const at = (q: boolean) => edge + (q ? 0.8 : -0.55);
   const R = word('R');
   const L = word('L');
@@ -32,16 +32,21 @@ export function* seno(b: Bot, edge: number, next: number, land: [number, number]
   // 追い越さずに、今の並びのまま端へ寄る。2人とも止まったら、ひと呼吸おいて跳ぶ
   for (let t = 0; n < 16; t++) {
     if (t > 1500) throw new BotStuck('せーのの位置につけない');
+    if (stop() && !warn(b)) return false;
     if (n > 3 && warn(b) > 0) break; // 相方が先に跳んだら、すぐ追う
     f = b.col > b.mateCol;
     const d = at(f) - b.col;
     const far = Math.abs(d) > 0.14;
     n = !far && Math.abs(b.mateCol - at(!f)) < 0.3 && Math.abs(b.mate.vx) < 0.5 && b.mate.on > 0 && b.ground && !warn(b) ? n + 1 : 0;
     const v = b.me.vx;
-    const stop = ((v * v) / 1.24 + Math.abs(v)) / 32;
-    yield !far || (Math.abs(d) <= stop && v * d > 0) ? 0 : d > 0 ? R : L;
+    const slide = ((v * v) / 1.24 + Math.abs(v)) / 32;
+    yield !far || (Math.abs(d) <= slide && v * d > 0) ? 0 : d > 0 ? R : L;
   }
   yield* b.jumpTo(next + land[f ? 1 : 0]);
+  // 空中で相方の頭に当たったら、止まらずにそのまま進む
+  const tx = next + land[f ? 1 : 0];
+  for (let t = 0; t < 40 && (!b.me.on || b.me.on === 3); t++) yield b.col < tx - 0.1 ? R : b.col > tx + 0.1 ? L : 0;
+  return true;
 }
 
 /** 合いの手。相方が跳んで入れ替えを起こすたびに、柏手('C')か、その場ジャンプ('A')で打ち消す。done まで続ける */

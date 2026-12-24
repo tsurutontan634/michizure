@@ -86,6 +86,30 @@ function belly(c: C2D, e: Ent, k: LookCtx, y: number, s: number): void {
   text(c, h.size < 1 ? '太れ!' : 'そのまま!', h.size < 1 ? 18 : 0, y0, { size: 18, align: 'center', color: h.size < 1 ? PAL.paperL : PAL.goldL, stroke: PAL.ink });
   c.restore();
 }
+/** 頭の上の吹き出し。いま食べたい相手(小さい体)を思いうかべる。二番では、まだ食べていないほう */
+function craving(c: C2D, e: Ent, k: LookCtx, y: number, hot: boolean): void {
+  const { s } = k;
+  const got = e.R > 4 ? (s.x.szAte ?? -1) : -1;
+  const who = (got >= 0 ? 1 - got : s.h[0].size < 0 ? 0 : s.h[1].size < 0 ? 1 : Math.floor(k.time / 1.2) % 2) as 0 | 1;
+  const x = e.cx + (e.R > 4 ? 118 : 96);
+  c.save();
+  c.fillStyle = PAL.paperL;
+  c.strokeStyle = PAL.ink;
+  c.lineWidth = 3;
+  const bob = sin(k.time * (hot ? 16 : 3)) * (hot ? 2 : 3);
+  for (const [dx, dy, r] of [[-54, 46, 5], [-42, 34, 8]] as const) {
+    c.beginPath();
+    c.arc(x + dx, y + dy + bob * 0.5, r, 0, TAU);
+    c.fill();
+    c.stroke();
+  }
+  c.beginPath();
+  c.ellipse(x, y + bob, 42, 34, 0, 0, TAU);
+  c.fill();
+  c.stroke();
+  drawHero(c, { who, x, y: y + bob + 18, face: -1, scale: (SIZE_BOX[0][1] / HERO_H) * 1.3, act: 'panic', t: k.time, vx: 0, vy: 0, mood: 'scared' });
+  c.restore();
+}
 registerEntLook('sz_ozeki', (c, e, d, k, layer) => {
   if (layer === 'hud') {
     if (k.s.sec === e.sec) hud(c, '大関やきもち', (d.ban ?? 1) - 1 + (e.st ? 1 : 0), e.st > 0, k.time);
@@ -188,6 +212,7 @@ registerEntLook('sz_ozeki', (c, e, d, k, layer) => {
     }
     c.restore();
   }
+  if (e.act === 'wait' || e.act === 'sui') craving(c, e, k, by - e.h - (e.R > 4 ? 6 : 26), e.act === 'sui');
   if (e.act === 'mogu' && e.belly >= 0) belly(c, e, k, by - e.h * 0.4, s);
 });
 registerEntLook('sz_nami', only('mid', (c, e, _d, k) => {

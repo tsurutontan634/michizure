@@ -6,7 +6,8 @@ import { PAL, fade, hash, mix, pattern, pen } from '../../art/ink.ts';
 import { registerPart } from '../../art/parts.ts';
 import { ON, circle, clamp, cos, evilEye, face, flame, FIRE, flat, glowAt, grain, inner, lampion, lerp, lookAt, plank, poly, put, putA, putAt, rr, sin, slab, smooth, spr, stud, tassel, wire } from '../../art/props/kit.ts';
 import type { PropCtx } from '../../art/props/kit.ts';
-import { panel, text, textWidth } from '../../art/ui.ts';
+import { keycap, panel, text, textWidth } from '../../art/ui.ts';
+import { keyOf } from '../../game/labels.ts';
 import { DEAD_TIME, T } from '../consts.ts';
 import type { EntDef } from '../level.ts';
 import { ENT_LOOK, registerEntLook, registerFxLook, registerHiddenLook, registerRuleLook } from '../look.ts';
@@ -313,6 +314,18 @@ registerEntLook('futon', (c, e, d, k, layer) => {
   const t = clamp(e.rev / 34, 0, 1); // 正体がばれていく
   const dip = e.dip > 0 ? sin((e.dip / 12) * Math.PI) * 0.22 : e.up > 28 ? -((e.up - 28) / 12) * 0.3 : 0;
   if (!fake || e.rev > 0) putAt(c, futonSpr(e.w, e.h), e.x, e.y + e.h * dip, 0, 1, 1 - dip);
+  // 1人ずつ跳ねていたら「2人いっしょに」、1人だけ谷底にいたら「相方も来て」と教える
+  const low = k.s.h.map((h) => h.y + h.h > e.y - 1.4 * T && h.y < e.y && h.x + h.w > e.x && h.x < e.x + e.w);
+  const both = low[0] && low[1];
+  const one = low[0] !== low[1] && k.s.h[low[0] ? 1 : 0].on === 1;
+  if (e.rev >= 60 && e.up === 0 && !k.s.dead && (both || one)) {
+    const X = both ? (k.at[0].x + k.at[1].x) / 2 + 13 : k.at[low[0] ? 0 : 1].x + 13;
+    const Y = e.y - 126 + sin(k.time * 5) * 3;
+    const w = both ? 62 : 76;
+    panel(c, X - w, Y - 19, w * 2, 38, { kind: 'paper', r: 8, alpha: 0.95 });
+    text(c, both ? 'せーので' : '相方も、下へ', X + (both ? -24 : 0), Y, { size: 16, align: 'center', base: 'middle', color: PAL.ink, font: 'head' });
+    if (both) keycap(c, keyOf('A'), X + 36, Y, { size: 22, align: 'center' });
+  }
   if (!fake || t >= 1) return;
   const g = c.globalAlpha;
   c.globalAlpha = g * (1 - t);
@@ -736,7 +749,7 @@ export const addIcon = (name: string, f: (c: C2D, k: LookCtx, who: number) => vo
 };
 let cardAt = -99;
 let cardKey = '';
-/** 受け持ちの札。k=大きさ(1=小さく左上 / 2=大きく真ん中) */
+/** 受け持ちの札。いつも左上。区画に入ったときと、入れ替わったときだけ大きい(足場や相方を隠さないよう、真ん中には出さない) */
 function drawCard(c: C2D, k: LookCtx, x: number, y: number, s: number, a: number, turn: number): void {
   const eyes = k.lv.secs[k.s.sec].opt.eyes as [string[], string[]] | undefined;
   if (!eyes || a <= 0 || !(eyes[0].length + eyes[1].length)) return;
@@ -750,7 +763,7 @@ function drawCard(c: C2D, k: LookCtx, x: number, y: number, s: number, a: number
     const mine = eyes[w ^ k.s.swap] ?? [];
     const his = eyes[(w ^ k.s.swap) ^ 1] ?? [];
     const row = (yy: number, ids: string[], open: boolean) => {
-      if (s > 1.2 && k.me >= 0) text(c, open ? '自分だけ見える' : '相方だけ見える', ox + 8, yy - 13, { size: 6, align: 'left', base: 'middle', color: open ? colOf(w) : PAL.inkL });
+      if (s > 1.2 && k.me >= 0) text(c, open ? '自分だけ見える' : '相方だけ見える', ox + 8, yy - 13, { size: 6.6, align: 'left', base: 'middle', color: open ? colOf(w) : PAL.inkL });
       if (s > 1.2) yy += 3;
       eyeMark(c, ox + 18, yy, open ? 11 : 10, open ? w : 1 - w, open ? blink(k.time, 1) : 0.12);
       if (!open) {
@@ -762,6 +775,7 @@ function drawCard(c: C2D, k: LookCtx, x: number, y: number, s: number, a: number
         c.lineTo(ox + 27, yy - 8);
         c.stroke();
       }
+      if (!ids.length) text(c, 'なし', ox + 58, yy, { size: 11, align: 'center', base: 'middle', color: PAL.inkL });
       ids.forEach((id, n) => {
         c.save();
         c.translate(ox + 58 + n * 44, yy);
@@ -860,7 +874,9 @@ registerRuleLook('see', {
   front(c, k) {
     const x = seeOf(k.s);
     if (!x) return;
-    const clones = k.lv.secs[k.s.sec].opt.clones || (k.eye >= 0 && x.me[k.eye as 0 | 1] === 'bunshin');
+    // ダメ出し三択では、2人が段に乗って時計が動き出すまでは、ふつうの1人に見える(灯籠の前で、増えた体だけが宙に浮かないように)
+    const wait = k.s.e.find((e) => e.t === 'dame');
+    const clones = (k.lv.secs[k.s.sec].opt.clones && !(wait && !wait.r && !wait.st)) || (k.eye >= 0 && x.me[k.eye as 0 | 1] === 'bunshin');
     if (clones && k.me >= 0 && !k.s.dead) {
       const p = last[1 - k.me].p;
       const step = (typeof clones === 'number' && clones > 1 ? clones : 6) * T;
@@ -953,9 +969,9 @@ registerRuleLook('see', {
       cardAt = k.time;
     }
     const q = k.time - cardAt;
-    const big = q < 1.5 ? 1 : clamp(1 - (q - 1.5) / 0.35, 0, 1);
+    const big = q < 2.4 ? 1 : clamp(1 - (q - 2.4) / 0.35, 0, 1);
     const b = smooth(big);
-    if (!k.s.dead) drawCard(c, k, lerp(14, VIEW_W / 2 - (k.me < 0 ? 165 : 80), b), lerp(46, 104, b), lerp(k.me < 0 ? 0.72 : 0.86, 1.9, b), 1, q < 0.3 ? 0.5 - q / 0.6 : 0);
+    if (!k.s.dead) drawCard(c, k, 14, lerp(46, 58, b), lerp(k.me < 0 ? 0.72 : 0.86, k.me < 0 ? 1.3 : 1.75, b), 1, q < 0.3 ? 0.5 - q / 0.6 : 0);
     // 指の残り。体の上に、3本の指で
     for (const i of [0, 1] as const) {
       if (k.me >= 0 && i !== k.me) continue;
@@ -1063,7 +1079,9 @@ function drawDark(c: C2D, k: LookCtx): void {
     const h = s.h[(1 - k.me) as 0 | 1];
     const q = k.at[(1 - k.me) as 0 | 1];
     // 半径は、8タイル下(上)の階にいる自分が映らない大きさ
-    darkness(c, k, [[q.x + h.w / 2, q.y + h.h / 2, 6.2 * T, 1]], 1, '#060410');
+    const holes: [number, number, number, number][] = [[q.x + h.w / 2, q.y + h.h / 2, 6.2 * T, 1]];
+    for (const e of s.e) if (e.t === 'koko' && !e.done) holes.push([e.x + 16, e.y, 58, 0.85]);
+    darkness(c, k, holes, 1, '#060410');
   } else if (o.oni && s.h[(1 - k.me) as 0 | 1].on === 3 && s.h[(1 - k.me) as 0 | 1].onId === k.me) {
     // だーれだ? 目をふさがれて、足もとしか見えない
     const h = s.h[k.me as 0 | 1];

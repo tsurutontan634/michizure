@@ -394,12 +394,30 @@ function drawTail(c: C2D, k: LookCtx, i: 0 | 1, x: number, y: number, vx: number
   c.restore();
 }
 
-/** 教えるキー。1=手前と奥 2=斜め上と下 3=相方の足元 4=その区画では出さない。いま要るキーだけを頭の上に */
+const YA: Record<string, string> = { U: '↑', D: '↓', L: '←', R: '→' };
+/** 矢印つきの座布団に立っている人に、撃つキーを出す。その区画でまだ穴を開けていない間だけ */
+function zabuKeys(k: LookCtx, i: 0 | 1): string {
+  const h = k.s.h[i];
+  if (!h.on) return '';
+  const x = h.x + h.w / 2;
+  for (const e of k.s.e) {
+    if (e.t !== 'po_zabu' || e.sec !== k.s.sec || Math.abs(x - e.x - T / 2) > T * 0.8 || Math.abs(h.y + h.h - e.y - T) > 6) continue;
+    const d = k.lv.ents[e.d];
+    // 真下を撃つ座布団で、もう相方がそこに開けているなら出さない
+    const q = portalOf(k.s).h[1 - i];
+    if (d.after && !(q && q.k === 'c')) continue;
+    if (d.dir === 'D' && q?.k === 'f' && Math.abs(q.c - e.x - T / 2) < T * 2.5) continue;
+    if (d.dir && (d.who === undefined || d.who === i)) return d.dir;
+  }
+  return '';
+}
+/** 教えるキー。1=手前と奥 2=斜め上と下 3=相方の足元と袖 5=2人とも落ちている間の C 6=3の C だけ 7=飛んでいる間の移し替え(8-4③)。どの区画でも、座布団に乗れば撃つ向きが出る。いま要るキーだけを頭の上に */
 function teach(c: C2D, k: LookCtx): void {
   const { s } = k;
   const mode = k.lv.secs[s.sec]?.opt?.teach;
-  if (!mode || s.dead) return;
+  if (s.dead) return;
   const o = portalOf(s);
+  if (!o) return;
   for (const i of [0, 1] as const) {
     const h = s.h[i];
     const q = s.h[1 - i];
@@ -423,6 +441,17 @@ function teach(c: C2D, k: LookCtx): void {
     } else if (mode === 2) {
       if (i === 0 && !local && h.on && col < 5.4) shot('↑→');
       if (i === 1 && !local && h.on && o.h[0]?.k === 'c' && col < 12) shot('↓');
+    } else if (!local && zabuKeys(k, i)) {
+      shot([...zabuKeys(k, i)].map((q) => YA[q]).join(''));
+    } else if (mode === 5) {
+      if (!h.on && !q.on && h.vy > 2 && q.vy > 0 && mine?.k !== 'f' && h.y > sec.y + T * 7) row([[keyC(i), true]]);
+    } else if (mode === 6) {
+      if (h.on && !q.on && !q.gone && q.vy > 0 && mine?.k !== 'f' && q.y > sec.y + T * 3) row([[keyC(i), true]]);
+    } else if (mode === 7) {
+      // 飛び上がった人は自分の出口を右下へ、相方は足元へ
+      const at = local && mine ? (mine.c - sec.x) / T : 99;
+      if (!h.on && o.since[i] < 80 && at < 14) shot('→↓');
+      else if (h.on && !q.on && o.since[1 - i] < 80 && at < 8 && q.x > h.x) row([[keyC(i), true]]);
     } else if (mode === 3) {
       const fall = !q.on && !q.gone && q.vy > 0 && q.y > sec.y + T * 6;
       if (fall && h.on && mine?.k !== 'f') row([[keyC(i), true]]); // キーだけなら、相方の足元へ自動で撃つ

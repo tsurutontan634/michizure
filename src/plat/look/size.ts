@@ -5,7 +5,7 @@ import { PAL, fade } from '../../art/ink.ts';
 import { TAU, clamp, cos, lerp, outBack, sin, smooth } from '../../art/props/kit.ts';
 import { keycap, panel, text } from '../../art/ui.ts';
 import { keyOf } from '../../game/labels.ts';
-import { HERO_H } from '../consts.ts';
+import { HERO_H, T } from '../consts.ts';
 import { SIZE_BOX } from '../hero.ts';
 import { registerRuleLook } from '../look.ts';
 import type { LookCtx } from '../look.ts';
@@ -133,10 +133,13 @@ function teach(c: C2D, k: LookCtx, z: SizeSt): void {
 }
 
 /**
+ * han 胃の中で1段もらう  bane 溜めバネ(乗った人は太る、相方は縮みきったら取る)  kuu シーソーへ空中で太って落ちる  kita 投げられて着いたら太る
  * 区画の opt.tip に書いた動作だけ、ちょうど押せるときに、キーを頭の上へ出す(覚えたら邪魔にならないよう、教える区画だけに書く)
  * f 前投げ  u 上投げ  sen 投球線  arm 受け止め  pull 引き上げ  uke 張り手にふんばる  tubo 胃のツボ(2人とも なみ で壁ぎわ)。f と u は、飛ぶ道すじの点線も出す
  */
-const TIP: Record<string, [string, string]> = { f: ['', '前へ'], u: ['↑', '真上'], sen: ['↓', '転がす'], arm: ['', '受け止め'], pull: ['↓', '引き上げ'], uke: ['', 'ふんばる'], tubo: ['', 'せーの!'] };
+const TIP: Record<string, [string, string]> = { f: ['', '前へ'], u: ['↑', '真上'], sen: ['↓', '転がす'], arm: ['', '受け止め'], pull: ['↓', '引き上げ'], uke: ['', 'ふんばる'], tubo: ['', 'せーの!'], han: ['', '1段もらう'], noru: ['', '太って縮める'], toru: ['', '取って飛ばす'], kuu: ['', '空中で太る'], kita: ['', '太って受ける'] };
+/** C で行う動作 */
+const TIPC = ['han', 'noru', 'toru', 'kuu', 'kita'];
 function tips(c: C2D, k: LookCtx, z: SizeSt): void {
   const want = k.lv.secs[k.s.sec]?.opt?.tip as string[] | undefined;
   if (!want || k.s.dead) return;
@@ -148,7 +151,17 @@ function tips(c: C2D, k: LookCtx, z: SizeSt): void {
     const x = k.at[i].x + h.w / 2;
     const y = k.at[i].y;
     let on: string[] = [];
-    if (h.size === 0 && o.size === 0 && want.includes('tubo')) {
+    const bane = want.includes('bane') ? s.e.filter((e) => e.t === 'sz_bane' && e.sec === s.sec) : [];
+    const mine = h.on === 2 && bane.some((e) => e.id === h.onId);
+    const his = o.on === 2 ? bane.find((e) => e.id === o.onId) : undefined;
+    const see = want.includes('kuu') ? s.e.find((e) => e.t === 'sz_shiso' && e.sec === s.sec) : undefined;
+    if (h.size < 1 && mine && !(his && o.size > 0)) on = ['noru'];
+    else if (h.size < 1 && his && o.size > 0 && his.c >= 30) on = ['toru'];
+    else if (h.size === 0 && see && !h.on && Math.abs(h.x + h.w / 2 - see.x - T * 3) < T * 5 && h.y + h.h < see.py - T && o.on === 2) on = ['kuu'];
+    else if (h.size < 0 && h.on && want.includes('kita') && o.size > 0 && Math.abs(h.x - o.x) > T * 6 && Math.abs(h.x - o.x) < T * 18) on = ['kita'];
+    else if (h.size < 0 && want.includes('tubo')) {
+      if (s.e.some((e) => e.t === 'sz_ibuk' && e.sec === s.sec && e.go && !e.st)) on = ['han'];
+    } else if (h.size === 0 && o.size === 0 && want.includes('tubo')) {
       const w = s.e.find((e) => e.t === 'sz_ibuk' && e.sec === s.sec);
       if (w && w.go && !w.st && Math.min(h.x - w.x - w.in, w.x + w.w - w.in - h.x - h.w) < 48) on = ['tubo'];
     } else if (h.size !== 1) continue;
@@ -186,7 +199,7 @@ function tips(c: C2D, k: LookCtx, z: SizeSt): void {
       const at = x - W / 2 + j * 92 + 46;
       const [arrow, word] = TIP[n];
       if (arrow) keycap(c, arrow, at - 13, top - 18, { size: 22, align: 'center' });
-      keycap(c, keyOf('B', i), at + (arrow ? 13 : 0), top - 18, { size: 22, align: 'center', hot: true });
+      keycap(c, keyOf(TIPC.includes(n) ? 'C' : 'B', i), at + (arrow ? 13 : 0), top - 18, { size: 22, align: 'center', hot: true });
       text(c, word, at, top + 4, { size: 14, align: 'center', color: PAL.paperL, stroke: PAL.ink });
     });
     c.restore();

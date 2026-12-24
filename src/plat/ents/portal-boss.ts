@@ -7,6 +7,7 @@
 //           'liquid' 囮の穴に飛びこんで、液体の猫 po_nyan になって落ち続ける(8-5⑤の前半)
 //   floor   床の上の面の行   top  天井の下の面の行   wins  顔が出る窓の中心の列の一覧   x0 x1  猫が動ける列の範囲
 //   hp(3)   ch  倒したら出す信号
+//   同じ部屋で3回やられると、体力が1つ減った所から始まる
 //   見える決まり: 影 = これから落ちてくる所。影が濃くなって止まったら、もう動かない。顔が出ている窓の真上の天井の穴だけが顔に効く
 //   例 B: { t:'po_biri', mode:'hand', floor:15, top:0, wins:[6,15.5,24.5], x0:3, x1:27, ch:'win' }
 // po_kane  鐘。w2 h2。side 'L' 'R' 'U'(その鐘を鳴らす口がある向き)。猫の頭が半径3タイル以内の穴から出ると鳴って割れる
@@ -30,13 +31,13 @@ import { yaburu } from './portal.ts';
 
 /** 技の長さ(フレーム)と速さ */
 export const TM = {
-  ear: 120, // 耳がのぞく
+  ear: 100, // 耳がのぞく
   chase: 90, // 影が追う
-  lock: 30, // 影が止まって濃くなる
+  lock: 45, // 影が止まって濃くなる(ここから落ちてくるまでが、囮の逃げる時間)
   hit: 12, // 突き下ろす
-  stuck: 90, // 刺さったまま
-  pull: 48,
-  rest: 90,
+  stuck: 64, // 刺さったまま
+  pull: 36,
+  rest: 60,
   shadow: 3, // 影の速さ
   second: 45, // 両手の2本目の遅れ
   tail: 45, // しっぽの予告
@@ -200,6 +201,8 @@ registerEnt('po_biri', {
       return;
     }
     const mode: string = d.mode ?? 'hand';
+    // 3回やられたら、1つ分だけ弱った猫から始める(やり直しを長くしない)
+    if (s.fails >= 3 && e.n === 0 && e.hp === e.max && e.max > 2 && e.tm === 1) e.hp--;
     if (mode === 'hand' || mode === 'both') {
       switch (e.st) {
         case 'wait': {

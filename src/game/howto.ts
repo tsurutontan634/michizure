@@ -1,7 +1,7 @@
 // ミニゲームの「遊び方」。本物のゲームを自動操作で動かした小さな見本を見せ、押しているキーを光らせる。
 import { makePad } from '../core/pad.ts';
 import { BTN, VIEW_H, VIEW_W } from '../core/types.ts';
-import type { PartsApi, View } from '../core/types.ts';
+import type { Fx, PartsApi, View } from '../core/types.ts';
 import { PAL, fade, roundRect } from '../art/ink.ts';
 import { createParts } from '../art/parts.ts';
 import { keycap, panel, text } from '../art/ui.ts';
@@ -9,15 +9,16 @@ import type { MiniDef, MiniRole } from '../mini/index.ts';
 import { keyOf } from './labels.ts';
 
 const BIT: Record<string, number> = { '←': BTN.LEFT, '→': BTN.RIGHT, '↑': BTN.UP, '↓': BTN.DOWN, A: BTN.A, B: BTN.B, C: BTN.C };
-const NOFX = () => {};
+const NOFX: Fx = () => {};
 
 /** 見本の再生機 */
 export class Demo {
   private id = '';
   private first: 0 | 1 = 0;
-  private s: any = null;
+  s: any = null;
   private prev: any = null;
-  private f = 0;
+  /** 始めてからのフレーム */
+  f = 0;
   private acc = 0;
   private p: [number, number] = [0, 0];
   private cv: HTMLCanvasElement | null = null;
@@ -25,7 +26,7 @@ export class Demo {
   /** いま押しているキー [ミチ, ヅレ] */
   held: [number, number] = [0, 0];
 
-  private start(d: MiniDef, first: 0 | 1): void {
+  start(d: MiniDef, first: 0 | 1): void {
     this.id = d.id;
     this.first = first;
     this.s = d.mode.init({ first }, 7);
@@ -34,13 +35,17 @@ export class Demo {
     this.f = 0;
     this.p = [0, 0];
   }
-  private tick(d: MiniDef): void {
+  tick(d: MiniDef, fx: Fx = NOFX): void {
     const w: [number, number] = d.demo ? [d.demo.play(this.s, 0, this.f), d.demo.play(this.s, 1, this.f)] : [0, 0];
     this.prev = structuredClone(this.s);
-    if (d.demo) d.mode.step(this.s, [makePad(w[0], this.p[0]), makePad(w[1], this.p[1])], NOFX);
+    if (d.demo) d.mode.step(this.s, [makePad(w[0], this.p[0]), makePad(w[1], this.p[1])], fx);
     this.p = w;
     this.held = w;
     this.f++;
+  }
+  /** 画面いっぱいに描く(題名の「見本」)。進めるのは呼ぶ側 */
+  full(v: View, d: MiniDef): void {
+    d.mode.draw({ ...v, demo: true }, this.s, this.prev);
   }
   /** 枠の中に見本を描く */
   draw(v: View, d: MiniDef, first: 0 | 1, x: number, y: number, w: number): void {

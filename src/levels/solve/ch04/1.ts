@@ -17,6 +17,7 @@ const s1: SecSolve = {
     const a = new Omo(b, 12, 1);
     yield* a.until(() => a.tiny && a.mate.on > 0 && Math.abs(a.qx - 6) < 0.4 && Math.abs(a.mate.vx) < 0.1);
     yield* a.wait(8);
+    yield* a.behind();
     yield* a.go(4.3);
     for (let n = 0; n < 6 && a.b.s.gu === 0; n++) {
       yield* a.hop(6);
@@ -33,10 +34,10 @@ const s1: SecSolve = {
 /** ② 頭を借りて上へ。石に乗って、かわるがわる格子を開ける */
 const s2: SecSolve = {
   *m(b) {
-    const a = new Omo(b, 13);
+    const a = new Omo(b, 12);
     yield* a.be(1);
     yield* a.go(4.4);
-    yield* a.until(() => a.qh > 4.9);
+    yield* a.idle(4.4, () => a.qh > 4.9);
     yield* a.go(11);
     yield* a.idle(11, () => a.tiny && a.sig('ue'));
     yield* a.wait(5);
@@ -44,8 +45,9 @@ const s2: SecSolve = {
     yield* a.meet(34.5);
   },
   *z(b) {
-    const a = new Omo(b, 13);
+    const a = new Omo(b, 12);
     yield* a.until(() => a.tiny && Math.abs(a.qx - 4.4) < 0.3 && Math.abs(a.mate.vx) < 0.1);
+    yield* a.behind();
     yield* a.go(3);
     for (let n = 0; n < 20 && a.h < 4.9; n++) {
       yield* a.hop(4.4);

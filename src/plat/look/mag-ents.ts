@@ -133,8 +133,8 @@ registerEntLook('magita', (c, e, d, k, layer) => {
 /** 触れると点く提灯 */
 const lamp = (on: number) => spr('磁提灯' + on, -15, -20, 16, 18, () => {
   slab(-6, -17, 12, 5, 1.5, IRON.m, IRON.d, IRON.l, 1, 0.6);
-  face(circle(0, -1, 11.5, 11), on ? '#ffc24a' : '#6b5f63', on ? '#d97b28' : '#473d44', on ? '#fff0b8' : '#8a7f83', 2.6, 1.4);
-  if (!pen.edge) for (const y of [-6, -1, 4]) wire([-10, y, 0, y + 1.4, 10, y], on ? '#d97b28' : '#473d44', 1.4);
+  face(circle(0, -1, 11.5, 11), on ? '#ffc24a' : '#e6d3b4', on ? '#d97b28' : '#a98a72', on ? '#fff0b8' : '#fffaf0', 2.6, 1.4);
+  if (!pen.edge) for (const y of [-6, -1, 4]) wire([-10, y, 0, y + 1.4, 10, y], on ? '#d97b28' : '#a98a72', 1.4);
   slab(-6, 9, 12, 4.4, 1.5, IRON.m, IRON.d, IRON.l, 1, 0.6);
 }, { edge: 3.4, edgeCol: PAL.ink, shadow: 0.3 });
 registerEntLook('maglamp', (c, e, d, k, layer) => {

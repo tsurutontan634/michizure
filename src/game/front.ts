@@ -24,6 +24,8 @@ export abstract class Page {
   sel = '';
   /** 開いてからの秒 */
   t = 0;
+  /** この画面で流す曲 */
+  music: string | null = 'title';
   private glow: Record<string, number> = {};
   private old = 0;
   private mouse: [number, number] = [-1, -1];

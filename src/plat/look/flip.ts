@@ -3,7 +3,7 @@ import { drawFace } from '../../art/hero.ts';
 import { PAL, fade, pen } from '../../art/ink.ts';
 import { registerPart } from '../../art/parts.ts';
 import { ON, abs, circle, clamp, cos, cut, face, glowAt, inner, lerp, lump, poly, put, putAt, rope, rr, sin, slab, smooth, spr, stud, wire } from '../../art/props/kit.ts';
-import { sigIndex, sigTint } from '../../art/props/signal.ts';
+import { drawPlate, sigIndex, sigTint } from '../../art/props/signal.ts';
 import { text } from '../../art/ui.ts';
 import { registerSfx } from '../../audio/index.ts';
 import type { Ent } from '../state.ts';
@@ -293,25 +293,26 @@ registerEntLook('frog', (c, e, d, k, layer) => {
   }
   frogAt(c, x, y, clamp((e.tm - every + 60) / 60, 0, 1), 'n', k.time);
 });
+const METRO_PRE = 45; // ents/flip.ts の metro と同じ
 registerEntLook('metro', (c, e, d, k, layer) => {
   if (layer !== 'mid') return;
   const seq: number[] = d.seq ?? [90, 90, 90, 75, 75, 75, 75, 75];
   const x = e.x + 16;
   const y = e.y + 32;
   const done = e.n >= seq.length;
-  c.fillStyle = 'rgba(40,24,48,.55)';
-  c.fillRect(x - 24, y - 42, 48, 40);
-  frogAt(c, x, y - 3, !e.go || done ? 0 : clamp((e.tm - seq[e.n] + 30) / 30, 0, 1), !e.go || done ? 'zz' : 'n', k.time);
-  put(c, spr('fl-ori', -30, -52, 30, 4, () => {
-    slab(-27, -50, 54, 8, 3, '#8d5a3a', '#54302a', '#c08a58', 2, 1);
-    slab(-27, -5, 54, 7, 3, '#8d5a3a', '#54302a', '#c08a58', 2, 1);
-    for (const q of [-23, -11.5, 0, 11.5, 23]) slab(q - 1.6, -44, 3.2, 40, 1, '#b98a55', '#7a5434', '#e6bf86', 1, 0.5);
+  c.fillStyle = 'rgba(255,246,222,.86)';
+  c.fillRect(x - 32, y - 54, 64, 52);
+  frogAt(c, x, y - 5, !e.go || done ? 0 : clamp((e.tm - seq[e.n] + METRO_PRE) / METRO_PRE, 0, 1), !e.go || done ? 'zz' : 'n', k.time, 1.35);
+  put(c, spr('fl-ori', -40, -66, 40, 6, () => {
+    slab(-36, -62, 72, 9, 3, '#8d5a3a', '#54302a', '#c08a58', 2, 1);
+    slab(-36, -5, 72, 8, 3, '#8d5a3a', '#54302a', '#c08a58', 2, 1);
+    for (const q of [-31, -19, 19, 31]) slab(q - 1.6, -55, 3.2, 52, 1, '#b98a55', '#7a5434', '#e6bf86', 1, 0.5);
   }, { edge: 3, shadow: 0.2 }), x, y);
   // 残りの回数
   for (let i = 0; i < seq.length; i++) {
     c.fillStyle = i < e.n ? fade(PAL.ink, 0.5) : PAL.goldL;
     c.beginPath();
-    c.arc(x - (seq.length - 1) * 3.4 + i * 6.8, y - 58, 2.6, 0, TAU);
+    c.arc(x - (seq.length - 1) * 4.2 + i * 8.4, y - 71, 3.4, 0, TAU);
     c.fill();
   }
 });
@@ -320,16 +321,31 @@ registerEntLook('pot', (c, e, d, k, layer) => {
   const t = sigTint(d.ch ?? '');
   const x = e.x + 16;
   const y = e.y + 32;
-  if (!e.st && e.open) glowAt(c, t.l, x, y - 24, 40 + sin(k.time * 3) * 4, 0.6);
+  if (!e.st && e.open) {
+    glowAt(c, t.l, x, y - 24, 40 + sin(k.time * 3) * 4, 0.6);
+    // カエルを抱いた人がいたら、ここへ、の矢印
+    if (k.s.e.some((q) => q.t === 'frog' && q.held && q.sec === e.sec)) {
+      const q = y - 62 + sin(k.time * 6) * 4;
+      c.fillStyle = PAL.ink;
+      c.fill(poly(x - 13, q - 9, x + 13, q - 9, x, q + 8));
+      c.fillStyle = t.c;
+      c.fill(poly(x - 8.6, q - 6.4, x + 8.6, q - 6.4, x, q + 4.6));
+    }
+  }
   if (e.st) frogAt(c, x, y - 24, 0, 'zz', k.time, 0.9);
   put(c, spr(`fl-pot/${sigIndex(d.ch ?? '')}`, -26, -40, 26, 4, () => {
     lump(new Path2D('M-14,-34 C-26,-28 -25,-6 -13,0 L13,0 C25,-6 26,-28 14,-34 Z'), '#8a5648', '#4f2f35', '#bd8468', 3, 1.4);
     slab(-17, -38, 34, 7, 3, '#a86a55', '#633a3c', '#d99c7c', 2, 1);
     if (pen.edge > 0) return;
-    inner(circle(0, -16, 9), t.c);
-    inner(circle(0, -16, 6), t.l);
-    for (const q of [-1, 1]) inner(circle(q * 2.8, -17.4, 1.2), t.d);
-    wire([-3.4, -14, 0, -12.6, 3.4, -14], t.d, 1.4);
+    // 腹にカエルの顔。入れる物を絵で示す。地の色は、つながる扉の色
+    inner(circle(0, -15.4, 11), t.c);
+    inner(new Path2D('M-8,-10.6 C-9.4,-18 -5,-19.6 0,-19.4 C5,-19.6 9.4,-18 8,-10.6 C5,-8.6 -5,-8.6 -8,-10.6 Z'), '#4f9a3c');
+    for (const q of [-1, 1]) {
+      inner(circle(q * 4.4, -20.2, 3.5), '#4f9a3c');
+      inner(circle(q * 4.4, -20.4, 2.2), '#fffaf0');
+      inner(circle(q * 4.4, -20.4, 1.1), PAL.ink);
+    }
+    wire([-4.6, -13.6, 0, -11.8, 4.6, -13.6], '#28502a', 1.4);
   }, { edge: 3, shadow: 0.2 }), x, y);
   if (!e.open) put(c, spr('fl-futa', -22, -10, 22, 4, () => {
     slab(-19, -5, 38, 7, 3, '#6d4634', '#3d2622', '#9a6a4b', 2, 1);
@@ -440,16 +456,14 @@ registerEntLook('omochi', (c, e, d, k, layer) => {
   c.arc(x, fy + 1, 5, 0.2, Math.PI - 0.2);
   c.stroke();
   if (e.st) return;
-  // 次につく人の色の「ぺったん」札。最初はどちらでもよい
+  // あと何回つくか。小さな餅が並び、つくたびに1つずつ焼ける。上に、次につく人の顔(最初はどちらでもよい)
   for (let i = 0; i < need; i++) {
-    c.fillStyle = PAL.ink;
-    c.beginPath();
-    c.arc(x + (i - (need - 1) / 2) * 17, top - 92, 6.4, 0, TAU);
-    c.fill();
-    c.fillStyle = i < e.n ? PAL.goldL : fade(PAL.paperL, 0.35);
-    c.beginPath();
-    c.arc(x + (i - (need - 1) / 2) * 17, top - 92, 4.4, 0, TAU);
-    c.fill();
+    const on = i < e.n;
+    const now = i === e.n ? 1 + abs(sin(k.time * 5)) * 0.18 : 1;
+    putAt(c, spr(`fl-komochi/${on ? 1 : 0}`, -10, -9, 10, 8, () => {
+      lump(new Path2D('M-8,5 C-9.5,-3 -5,-7 0,-7 C5,-7 9.5,-3 8,5 C5,6.6 -5,6.6 -8,5 Z'), on ? '#ffdf9a' : '#fffaf0', on ? '#c98a3a' : '#d8c0ae', '#ffffff', 1.4, 0.7);
+      if (on && pen.edge === 0) inner(circle(0, -2.4, 4.6, 2.4), '#d98f3e');
+    }, { edge: 2.4, shadow: 0.2 }), x + (i - (need - 1) / 2) * 23, top - 92, 0, now);
   }
   if (e.last >= 0) {
     const n = (1 - e.last) as 0 | 1;
@@ -559,7 +573,14 @@ registerEntLook('gauge', (c, e, d, k, layer) => {
   if (layer === 'hud') {
     if (k.s.sec !== e.sec) return;
     gaugeBar(c, 480, 112, 260, u, !!e.act, t.l, k.time);
-    text(c, d.label ?? (e.act ? 'いいぞ、そのまま' : '2人とも踏んで、ためる'), 480, 132, { size: 14, align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.ink });
+    // 両端の札は2枚の板の紋。踏まれている方が点く(見えない相方の様子が分かる)
+    const p = (d.in ?? []) as (string | number)[];
+    if (p.length === 2) for (const i of [0, 1]) {
+      const on = (k.s.sig[p[i]] ?? 0) > 0;
+      if (on) glowAt(c, sigTint(p[i]).l, 480 + (i ? 1 : -1) * 156, 112, 30, 0.7);
+      drawPlate(c, p[i], 480 + (i ? 1 : -1) * 156, 112, on, { r: 12 });
+    }
+    text(c, e.act ? 'いいぞ、そのまま!' : d.label ?? '2人とも踏んで、ためる', 480, 136, { size: 17, align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.ink, strokeW: 5 });
     return;
   }
   if (layer !== 'mid') return;
@@ -581,6 +602,24 @@ registerEntLook('himo', (c, e, d, k, layer) => {
     return;
   }
   if (free) glowAt(c, PAL.goldL, x + sw, e.y + e.h - 14, 34 + sin(k.time * 4) * 4, 0.7);
+  // 下から上へ流れる山形: ここへ跳びつく
+  if (free && k.s.sec === e.sec) for (let i = 0; i < 3; i++) {
+    const q = (k.time * 0.9 + i / 3) % 1;
+    const y = e.y + e.h + 58 - q * 42;
+    c.globalAlpha = sin(q * Math.PI);
+    for (const [col, w] of [[PAL.ink, 8], [PAL.goldL, 4.4]] as const) {
+      c.strokeStyle = col;
+      c.lineWidth = w;
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.beginPath();
+      c.moveTo(x - 10, y + 7);
+      c.lineTo(x, y - 2);
+      c.lineTo(x + 10, y + 7);
+      c.stroke();
+    }
+    c.globalAlpha = 1;
+  }
   // 鈴つきの玉。ここにつかまる
   putAt(c, spr('fl-suzu', -15, -22, 15, 20, () => {
     slab(-7, -20, 14, 9, 3, PAL.red, PAL.redD, PAL.redL, 1.6, 0.8);

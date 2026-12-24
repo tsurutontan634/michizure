@@ -3,7 +3,7 @@ import { registerStage } from '../../plat/level.ts';
 
 registerStage({
   id: '8-3', ch: 8, name: '返品はお早めに', theme: 'ana', music: 'ch8', rules: { portal: true },
-  par: { time: 260, deaths: 8 },
+  par: { time: 230, deaths: 8 },
   sections: [
     {
       // 区画1 受取拒否。光った口の段で受けて、光った的の段から返す。撃ったら、残りの1段へ逃げる
@@ -35,12 +35,12 @@ c........................f.....
         y: { t: 'po_zabu', dir: 'L' },
         z: { t: 'po_zabu', dir: 'L' },
         k: { t: 'po_koshi', w: 1, h: 11, ch: 'don1', latch: true },
-        t: { t: 'po_taiho', mode: 'rows', rows: [0, 3, 6], dy: 0.5, pairs: [[1, 2], [1, 0], [2, 0], [0, 1]], need_n: 4, warn: 70, ch: 'don1' },
+        t: { t: 'po_taiho', mode: 'rows', rows: [0, 3, 6], dy: 0.5, pairs: [[1, 2], [1, 0], [2, 0], [0, 1]], need_n: 3, warn: 70, ch: 'don1' },
       },
     },
     {
       // 区画2 とばっちり。玉のすぐ後ろを追いかけて穴へ。踏み板に乗る前に、玉の通り道を閉じる
-      shift: 2, hint: '玉のあとに続け。袖でゆっくりな', cam: 'fix',
+      shift: 2, hint: '玉のあとから穴へ。B でゆっくり降りろ', cam: 'fix',
       map: `
 ###############################
 #####################PPPP#PPPP#
@@ -72,7 +72,7 @@ a..............................
     },
     {
       // 区画3 狙われてるの、お前。狙われた人は白い床で止まって玉を落とさせる。もう1人は銅鑼の高さに出口を開ける
-      shift: -4, hint: '狙われた人が囮。白い床で待て', cam: 'fix',
+      shift: -4, hint: '狙われた人は白い床で待ち、足元に穴', cam: 'fix',
       map: `
 ###############################
 ###############################
@@ -103,7 +103,7 @@ c............................f#
         g: { t: 'po_mato', row: 9, side: 'L', ch: 'kago' },
         e: { t: 'po_mato', row: 0, side: 'L' },
         f: { t: 'po_mato', row: 1, side: 'L' },
-        t: { t: 'po_taiho', mode: 'track', w: 27, chase: 100, hold: 36, seq: [1, 0, 1, 0], need_n: 4, ch: 'don3' },
+        t: { t: 'po_taiho', mode: 'track', w: 27, chase: 100, hold: 36, seq: [1, 0, 1, 0], need_n: 3, ch: 'don3' },
         K: { t: 'po_kago', ch: 'kago' },
         D: { t: 'door', ch: 'don3', latch: true, h: 2 },
         z: { t: 'po_zabu', dir: 'UL', dx: 0.4 },
@@ -112,7 +112,7 @@ c............................f#
     },
     {
       // 区画4 だるま便。先に落とし穴を2つ開け、だるまを盾にして2人で押し、向こうのボタンへ配達する
-      shift: 12, hint: 'だるまを押して、向こうのボタンへ', cam: 'fix',
+      shift: 12, hint: '穴を2つ開けて、だるまをボタンへ飛ばせ', cam: 'fix',
       map: `
 ###############################
 ###############################

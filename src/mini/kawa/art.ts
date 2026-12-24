@@ -2,7 +2,7 @@
 import { PAL, bake, fade, hash, mix, pattern, whenLost } from '../../art/ink.ts';
 
 export type C2 = CanvasRenderingContext2D;
-export const T = 38; // 1タイルの大きさ(px)
+export const T = 36; // 1タイルの大きさ(px)
 const TAU = Math.PI * 2;
 
 const shelf = new Map<string, HTMLCanvasElement>();

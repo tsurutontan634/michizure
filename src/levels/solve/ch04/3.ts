@@ -30,14 +30,15 @@ const s1: SecSolve = {
     yield* a.meet(38.5);
   },
 };
-const BEAM = [12, 19, 25];
+/** とげの梁の列 */
+const BEAM = [13, 20, 26];
 const s2: SecSolve = {
   *m(b) {
     const a = new Omo(b, 42);
     yield* a.be(1);
     yield* pick(a);
     for (const x of BEAM) {
-      if (x === 19 && !(b.s.gu & 1)) {
+      if (x === 20 && !(b.s.gu & 1)) {
         yield* a.go(16.9);
         yield* fling(a, 'U');
         yield* catch_(a);
@@ -45,8 +46,8 @@ const s2: SecSolve = {
       yield* a.go(x - 1.35);
       yield* fling(a, 'U');
       // 歩いて下をくぐり、抜けた所で両腕を広げる
-      const to = x + 4.6;
-      yield* a.until(() => a.x > x + 2.8, 'R');
+      const to = x + 3.6;
+      yield* a.until(() => a.x > x + 1.8, 'R');
       yield* a.until(() => a.mate.vy > 1 && a.qh < 5.5, () => a.key(to));
       yield* a.tap('B');
       yield* a.until(() => held(a), '', 60);
@@ -58,8 +59,7 @@ const s2: SecSolve = {
   *z(b) {
     const a = new Omo(b, 42);
     for (const x of BEAM) {
-      if (x === 19 && !(b.s.gu & 1)) yield* fly(a, () => (b.s.gu & 1 ? a.qx + 0.6 : 16.6));
-      yield* fly(a, () => (a.x < x + 2.8 ? 99 : a.qx + 0.7));
+      while (a.x < x + 0.6) yield* fly(a, () => (x === 20 && !(b.s.gu & 1) ? 16.6 : a.qx < x - 2.2 ? a.qx + 0.6 : a.x < x + 1.8 ? 99 : a.qx + 0.7));
     }
     yield* a.until(() => a.z.car === o_(a));
     yield* a.until(() => a.z.car < 0);

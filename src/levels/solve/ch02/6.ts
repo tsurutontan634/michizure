@@ -1,7 +1,7 @@
 // 2-6 の自動操作
 import type { Bot, BotGen, SecSolve } from '../../../plat/bot.ts';
 import type { Ent } from '../../../plat/state.ts';
-import { turned } from '../../../plat/rules/rope.ts';
+import { looped, turned } from '../../../plat/rules/rope.ts';
 import { Nawa } from './lib.ts';
 
 const both = (f: (b: Bot) => BotGen): SecSolve => ({ m: f, z: f });
@@ -118,9 +118,17 @@ const s4 = both(function* (b) {
   const k = () => ent(b, 'benkei');
   const calm = () => k().act === 'stand' && k().tm < 170;
   const lift = b.i === 1; // ヅレが先に登る
+  let air = 0;
   for (let n = 0; n < 3000 && k().act !== 'end'; n++) {
     const lo = Math.min(a.h, a.qh);
     const next = lo < 3.9 ? 4 : 8;
+    air = a.me.on && a.mate.on ? 0 : air + 1;
+    if (air > 150 && a.me.on) {
+      // 縄がこぶに巻きついて相方が降りられない。ふんばりをやめて、寄ってやる
+      yield* a.go(a.qx - 0.9 * Math.sign(a.qx - a.x), '', 40);
+      if (air > 400) air = 0;
+      continue;
+    }
     if (!a.me.on || !a.mate.on) {
       yield* a.k(a.me.on ? 'B' : a.x < 14.5 ? 'R' : 'L');
       continue;
@@ -129,6 +137,14 @@ const s4 = both(function* (b) {
       const j = k().done[0] ? 1 : 0;
       const d = j ? 1 : -1;
       const peg = 14.5 + d * 2.2;
+      if (looped(b.s, j ? k().peg1 : k().peg0)) {
+        // もう縄が掛かっている。その場で、2人とも引く
+        yield* a.until(() => b.s.f % 60 === 0, 'B', 60);
+        yield* b.react('B');
+        yield* b.hold('BC', 3);
+        yield* b.hold('B', 30);
+        continue;
+      }
       yield* a.go(lift ? peg - d * 1 : peg - d * 2, '', 80);
       yield* a.until(() => calm() && Math.abs(a.x - a.qx) > 0.8, 'B', 200);
       yield* a.wait(3);
@@ -181,6 +197,7 @@ const s5 = both(function* (b) {
   const k = () => ent(b, 'benkei');
   const run = b.i === 1;
   let stuck = 0;
+  let low = 0;
   for (let n = 0; n < 3000 && k().act !== 'end'; n++) {
     // 1人だけ肩に乗れたら、もう1人は膝から引き上げる
     if (a.h > 7.9 && a.me.on && a.mate.on && a.qh > 3.9 && a.qh < 7.9) {
@@ -195,9 +212,17 @@ const s5 = both(function* (b) {
     }
     if (a.h < 7.9 && a.me.on) {
       yield* a.go(run ? 7.2 : 6.2, '', 200);
-      yield* a.until(() => Math.abs(a.x - a.qx) < 1.4 && a.mate.on > 0, '', 200);
+      // 「せーの」の代わりに、同じ拍で走り出す
+      yield* a.until(() => a.me.on === 1 && a.mate.on === 1 && Math.abs(a.x - a.qx) < 1.4 && Math.abs(a.qx - (run ? 6.2 : 7.2)) < 0.3 && b.s.f % 60 === 0, () => 'LR'[a.x < (run ? 7.1 : 6.1) ? 1 : 0].repeat(Math.abs(a.x - (run ? 7.2 : 6.2)) > 0.3 ? 1 : 0), 300);
       yield* a.until(() => !a.me.on, 'R', 60);
       yield* a.until(() => a.me.on > 0, () => (a.x < (run ? 14 : 13.2) ? 'R' : a.x > 15 ? 'L' : ''), 200);
+      continue;
+    }
+    // 相方が膝の下にぶら下がってしまった。いったん2人とも降りて、やり直す
+    low = a.me.on && !a.mate.on && a.qh < 3.9 && a.qh > 0.5 ? low + 1 : 0;
+    if (low > 90) {
+      yield* a.until(() => a.h < 7, a.x < 14.5 ? 'L' : 'R', 90);
+      low = 0;
       continue;
     }
     if (a.qh < 7.9 || !a.mate.on || !a.me.on) {

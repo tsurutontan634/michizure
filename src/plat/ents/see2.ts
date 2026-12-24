@@ -3,6 +3,7 @@
 //
 // ■ 3-3「え、無いけど?」
 //   tatami  色畳とお題太鼓。文字=左端の畳の上面のタイル。w=3(1枚の幅) times=[270,240,270,240,270,240] drop=60 ch(6回耐えたら出し続ける)
+//           kinds=[0,0,1,1,2,2](回ごとのお題の種類。長さが回数。0=役0に色 1=役1に番号 2=相方の分だけ見える)。省くと下の6回
 //           2人とも畳に乗ると両脇(e.x の左隣と、右端の隣)に戸が立って始まり、終わると消える。畳の下は奈落(~)にしておく。
 //           1・2回目 役0に太鼓が色で / 3・4回目 役1に番号で(役0には番号札が1つずれて見える)/ 5・6回目 相方のお題だけが見える。
 //           盤面の値: e.st(0待ち 1お題 2落下 3終わり) e.r(回) e.tm(残り) e.cp(6枚の色) e.tp([役0の答え, 役1の答え]。番号の回は畳の番号) e.sv(色が食い違う役)
@@ -21,6 +22,8 @@
 //   kagami  合わせ鏡の頂上の床。w=4。2人とも乗ると鏡にひびが入り、割れて抜ける(ch を出し続ける)。鏡の絵は len(タイル)だけ下へのびる
 //   yabu    矢の廊下。文字=上の廊下の左の戸のタイル(床のすぐ上)。w=13(左の戸から右の戸まで) row=6(下の廊下まで何行下か) h=2 volleys=10 ch(しのぎ切ったら) mir=役 at=6(6回目の予告から、鏡をこの役に替える)
 //           上下に1人ずつ60f入ると、両端の戸が閉まる。矢と前ぶれは相方にだけ見える。向いている側の矢を戸板で受ける(Bでふんばらないと40px押され20f固まる)
+//           solo=5(交互に1本ずつの回数。そのあとは上下同時) gaps=[200,170](それぞれの間)
+//   koko    立つ所の印(絵だけ)。「ここに1人」。人がいると、その人の色で埋まる。r=6(左右に何タイルまでを、いると数えるか) ch(省くと位置で見る。信号) off(この信号が出たら消える。同じ区画の yabu が始まっても消える)
 //   geta    鉄下駄の台(触れると履く)  getaoff 歯がすり減る所 w h(中に入ると脱げる)  maki まきびし w=1(下駄の人だけ平気)
 //   suika   スイカ(固い)。肩車の上の人の B の棒で割れる。dy で高さを合わせる。目隠しと棒は区画の opt.oni:1
 //   kyu     鏡の床(すり抜け板) w=2。opt.sym の軸で2人が左右対称の間だけ乗れる。ズレが24f続くと割れ、そろうと戻る。see も可
@@ -85,9 +88,10 @@ export function safeMats(e: Ent, role: Who): number[] {
   if (e.kd === 1) return [e.tp[0]];
   return [0, 1, 2, 3, 4, 5].filter((i) => e.cp[i] === e.tp[role]);
 }
+const KINDS = [0, 0, 1, 1, 2, 2];
 function newRound(e: Ent, k: Ctx): void {
   e.cp = [...shuffle3(k), ...shuffle3(k)];
-  e.kd = e.r < 2 ? 0 : e.r < 4 ? 1 : 2;
+  e.kd = (k.def(e).kinds ?? KINDS)[e.r];
   const a = e.kd === 1 ? rndInt(k.s, 6) : rndInt(k.s, 3);
   e.tp = [a, e.kd === 2 ? (a + 1 + rndInt(k.s, 2)) % 3 : a];
   e.st = 1;
@@ -134,7 +138,7 @@ registerEnt('tatami', {
       k.fx(bad ? 'mat_bad' : 'mat_ok', e.x + e.w / 2, e.y);
     } else {
       for (let i = 0; i < 6; i++) mat(s, e, i)!.solid = 1;
-      if (++e.r < 6) newRound(e, k);
+      if (++e.r < (d.kinds ?? KINDS).length) newRound(e, k);
       else {
         e.st = 3;
         for (const q of s.e) if (e.ga.includes(q.id)) q.gone = 1;
@@ -334,7 +338,7 @@ registerEnt('omoshi', {
 });
 
 // ── 3-4② 矢の廊下 ──
-const VOL = (n: number): { pre: number; v: number; gap: number } => (n < 5 ? { pre: 60, v: 2.67, gap: 200 } : { pre: 50, v: 3.2, gap: 170 });
+const VOL = (n: number, d: EntDef): { pre: number; v: number; gap: number } => (n < (d.solo ?? 5) ? { pre: 60, v: 2.67, gap: d.gaps?.[0] ?? 200 } : { pre: 50, v: 3.2, gap: d.gaps?.[1] ?? 170 });
 registerEnt('yabu', {
   // st 0=入るのを待つ 1=撃ち合い 2=終わり  q=前ぶれの列 [{r:廊下, d:向き, t:残り}]
   make: (d) => ({ w: T * (d.w ?? 13), h: T, solid: 0, st: 0, n: 0, tm: 0, q: [] as { r: number; d: number; t: number }[], ga: [] as number[], wide: 1, tall: 1 }),
@@ -359,7 +363,7 @@ registerEnt('yabu', {
     for (const q of e.q) {
       if (--q.t !== 0) continue;
       const i = (r0 === q.r ? 0 : 1) as Who;
-      const v = VOL(e.n - 1).v;
+      const v = VOL(e.n - 1, d).v;
       k.spawn('ya', { x: q.d > 0 ? e.x + T - 6 : e.x + e.w - T - 24, y: fy[q.r] - H + 4, w: 30, h: H - 8, vx: q.d * v, i, see: (1 - i) ^ s.swap, sec: e.sec, pt: 1, end: q.d > 0 ? e.x + e.w - T : e.x + T });
       k.fx('ya_shot', q.d > 0 ? e.x + T : e.x + e.w - T, fy[q.r] - T, i, q.d);
     }
@@ -373,8 +377,8 @@ registerEnt('yabu', {
       k.fx('see_bell', e.x + e.w / 2, e.y);
       return;
     }
-    const v = VOL(e.n);
-    for (const r of e.n < 5 ? [e.n % 2] : [0, 1]) e.q.push({ r, d: rndInt(s, 2) ? 1 : -1, t: v.pre });
+    const v = VOL(e.n, d);
+    for (const r of e.n < (d.solo ?? 5) ? [e.n % 2] : [0, 1]) e.q.push({ r, d: rndInt(s, 2) ? 1 : -1, t: v.pre });
     e.n++;
     if (d.mir !== undefined && e.n === (d.at ?? 6)) setMirror(k, eyeOf(s, d.mir));
     e.tm = v.gap;
@@ -510,6 +514,18 @@ registerEnt('kagami', {
   on: (e) => e.st === 2,
 });
 registerEnt('meji', {});
+// 立つ所の印。「上と下に1人ずつ」を、字でなく場所で見せる
+registerEnt('koko', {
+  make: () => ({ solid: 0, who: 0, done: 0 }),
+  step(e, k) {
+    const d = k.def(e);
+    const { s } = k;
+    e.done = s.sec !== e.sec || (d.off !== undefined && k.sig(d.off) > 0) || s.e.some((q) => q.t === 'yabu' && q.sec === e.sec && q.st > 0) ? 1 : 0;
+    e.who = 0;
+    for (const i of WHO) if (!s.h[i].gone && Math.abs(mid(s.h[i]) - e.x - T / 2) < (d.r ?? 6) * T && Math.abs(feet(s.h[i]) - e.y - T) < T * 1.6) e.who |= 1 << i;
+    if (d.ch !== undefined && !(k.sig(d.ch) > 0)) e.who = 0;
+  },
+});
 // 夜明け。区画に入ってから、だんだん明るくなる(絵だけ)
 registerEnt('me_asa', {
   make: () => ({ solid: 0, wide: 1, tall: 1, tm: 0 }),

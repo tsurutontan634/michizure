@@ -1,10 +1,12 @@
 // 9章 ボス「カミダノミ」。地図では1文字(床のすぐ上の行、左端)。戦いの種類は round で選ぶ。
 //   { t: 'kami', round: 1, ch: 1 }  倒すと ch の信号が入る(門などに使う)
-//   round 1 足と腕     hp 12。上段(しゃがむ)・下段(跳ぶ)・正面(盾)。はじめの3回は必ず 上→下→正面
-//         2 色よろい   hp 8。2減るごとに よろいが 朱→緑→朱→緑。その色の人が腕の時だけ効く。二連撃
+//   round 1 足と腕     hp 18。上段(しゃがむ)・下段(跳ぶ)・正面(盾)。はじめの3回は必ず 上→下→正面
+//         2 色よろい   hp 12。2減るごとに よろいが 朱→緑→朱→緑。その色の人が腕の時だけ効く。二連撃
+//         1・2 とも、体力が半分になると1度だけ、双子の「せーの」がずれて勝手に転ぶ(長い隙。2戦目は、その間に代わってもう2発)
 //         3 がっぷり   区画の rules を { robo: { mode: 'step' } } に。win(既定 8)歩押すと勝ち、lose(6)歩押されると ねじ−1
-//         4 町を投げるな hp 4。list の順に物を投げてくる。投げ返して当てる。半分になると鐘を1回投げる
-//         5 二人パンチ  よろけている。line(区画の列、既定 20)の赤い線を越えて、2人とも B。480f で起きて2回投げる
+//         4 町を投げるな hp 5(最後の五重塔が とどめになる)。list の順に物を投げてくる。投げ返して当てる。半分になると鐘を1回投げる
+//         5 二人パンチ  よろけている。line(区画の列、既定 20)の赤い線を越えて、2人とも B(溜めている腕は、離すだけでもよい)。480f で起きて2回投げる
+// やられてやり直すと、前に減らした分のほとんどが残っている(s.st.kami = [戦, 残り体力])
 import { registerEnt } from '../reg.ts';
 import type { Ctx } from '../reg.ts';
 import { rndInt } from '../../core/state.ts';
@@ -20,9 +22,10 @@ import { lob } from './robo-throw.ts';
 
 type D = EntDef & { x: number; y: number };
 export const KAMI = {
-  W: 112, H: 150, SPD: 1.2, HP: [12, 8, 1, 4, 1],
+  W: 112, H: 150, SPD: 1.2, HP: [18, 12, 1, 5, 1],
   /** 攻撃 [予告, 当たるフレーム, 隙, 下端の高さ, 上端の高さ, 届くタイル] 0=上段 1=下段 2=正面 */
   ATK: [[60, 10, 100, 80, 200, 4], [60, 8, 100, 0, 32, 5], [70, 8, 100, 32, 110, 4]],
+  ZUKO: [46, 170, 210], // ずっこけ: よろめく長さと、転んでいる隙(1戦目・2戦目)
   STUCK: 120, // 正面を盾で受けたときの隙
   WARN2: 50, GAP2: 45, REST2: 90, // 2戦目の二連撃
   PUSH: 100, CALL: 20, BACK: 40, // 3戦目の周期
@@ -36,11 +39,11 @@ const DMG: Record<string, number> = { oke: 0, ie: 1, neko: 1, yatai: 1, tou: 2, 
 /** よろいの色(2戦目)。-1=よろいなし */
 export const yoroi = (e: Ent): -1 | 0 | 1 => (e.rd === 2 ? ((Math.floor((KAMI.HP[1] - e.hp) / 2) % 2) as 0 | 1) : -1);
 
-// st: 0登場前 1間合い 2予告 3攻撃 4隙 5投げ(4戦目) 6よろけ(5戦目) 7土俵 8拳が飛んでくる 9星になる
+// st: 0登場前 1間合い 2予告 3攻撃 4隙 5投げ(4戦目) 6よろけ(5戦目) 7土俵 8拳が飛んでくる 9星になる 10ずっこける途中
 registerEnt('kami', {
   make: (d: D) => ({
     x: d.x, y: d.y + T - KAMI.H, w: KAMI.W, h: KAMI.H, solid: 0, wide: 1, tall: 1, rd: d.round ?? 1, hp: d.hp ?? KAMI.HP[(d.round ?? 1) - 1],
-    st: 0, tm: 0, dir: -1, ak: 0, n: 0, same: 0, two: 0, shk: 0, bx: d.x, by: d.y, f0: 0, lost: 0, bell: 0, wk: 0, hot: 0, rec: 0, wake: 0,
+    st: 0, tm: 0, dir: -1, ak: 0, n: 0, same: 0, two: 0, shk: 0, bx: d.x, by: d.y, f0: 0, lost: 0, bell: 0, wk: 0, hot: 0, rec: 0, wake: 0, zk: 0,
   }),
   on: (e) => e.st === 9,
   step(e, k) {
@@ -61,10 +64,11 @@ registerEnt('kami', {
     }
     if (e.st === 0) {
       if (e.rd === 3) k.s.x.roboSumo = 1;
+      if (e.tm === 1) kizu(e, k, d);
       if (e.tm < 50 || r.quiet > 0) return;
       k.fx('robo_kamiyo', e.x + 56, e.y, e.rd);
       e.st = e.rd === 3 ? 7 : e.rd === 4 ? 5 : e.rd === 5 ? 6 : 1;
-      e.tm = 0;
+      e.tm = e.rd === 4 ? 50 : 0;
       return;
     }
     if (e.st === 8) {
@@ -91,6 +95,19 @@ registerEnt('kami', {
         if (Math.floor(e.wk / 40) !== Math.floor((e.wk - KAMI.SPD) / 40)) k.fx('robo_oiashi', e.x + 56, F);
       }
       if (gap < T * 3 && e.tm > 24 && r.quiet === 0) begin(e, k, r);
+      return;
+    }
+    if (e.st === 10) {
+      // 「せーの」がずれて、自分で転ぶ
+      if (e.tm < KAMI.ZUKO[0]) return;
+      e.st = 4;
+      e.tm = 0;
+      e.zk = 2;
+      e.ak = 2;
+      e.hot = 0;
+      e.rec = KAMI.ZUKO[e.rd];
+      k.fx('robo_zukko', e.x + 56 - e.dir * 40, F);
+      k.stop(8);
       return;
     }
     const [w0, act, rest, lo, hi, far] = KAMI.ATK[e.ak];
@@ -127,6 +144,7 @@ registerEnt('kami', {
       return;
     }
     if (e.st === 4 && e.tm >= e.rec) {
+      if (e.zk === 2) e.zk = 3;
       e.st = 1;
       e.tm = 0;
     }
@@ -143,8 +161,22 @@ function hat(e: Ent, k: Ctx, r: Robo, F: number): void {
   g.x += (tx - g.x) * (low ? 0.25 : 0.4);
   g.y += (ty - g.y) * 0.25;
 }
+/** 前にやられたときの傷が残っている。まるごと最初からにはしない */
+function kizu(e: Ent, k: Ctx, d: any): void {
+  const st = (k.s.st as any).kami as [number, number] | undefined;
+  if (!k.s.fails || !st || st[0] !== e.rd || e.rd > 4 || e.rd === 3) return;
+  const max = d.hp ?? KAMI.HP[e.rd - 1];
+  e.hp = Math.min(max, st[1] + [0, 4, 2, 0, 1][e.rd] + (e.rd === 2 ? st[1] % 2 : 0));
+}
 /** 次の攻撃を決めて、予告に入る */
 function begin(e: Ent, k: Ctx, r: Robo): void {
+  if (e.zk === 0 && e.n >= 3 && e.hp <= KAMI.HP[e.rd - 1] / 2) {
+    e.zk = 1;
+    e.st = 10;
+    e.tm = 0;
+    k.fx('robo_kamiseno', e.x + 56, e.y, 4);
+    return;
+  }
   let a = e.n;
   if (e.rd === 2) a = e.n % 2 === 0 ? 2 : 0;
   else if (e.n > 2) {
@@ -198,6 +230,7 @@ function beaten(e: Ent, k: Ctx): void {
 }
 function ouch(e: Ent, k: Ctx, n: number): void {
   e.hp -= n;
+  (k.s.st as any).kami = [e.rd, Math.max(0, e.hp)];
   e.shk = 14;
   k.fx('robo_kamiita', e.x + 56, e.y + 60, n, e.hp);
   if (e.hp <= 0) beaten(e, k);
@@ -309,6 +342,7 @@ function futari(e: Ent, k: Ctx, r: Robo, d: any): void {
   if (e.wake > 0) {
     // 起きて、2回投げてから、またよろける
     r.fin = 0;
+    r.bh = 0;
     r.top = 0;
     if (e.tm % KAMI.EVERY === 0) {
       if (--e.wake === 0) {
@@ -365,7 +399,7 @@ function futari(e: Ent, k: Ctx, r: Robo, d: any): void {
 }
 
 // ── 最後: 落ちてきた双子(コメ太とコメ助)の仲直り。終わると鳥居が開く ──
-export const FUTA = { FALL: 140, SAY: [184, 249, 306, 362], END: 416 } as const;
+export const FUTA = { FALL: 140, SAY: [184, 249, 306, 362], END: 416, ROOM: 6.5 } as const;
 registerEnt('rfutago', {
   // 文字の列に落ちてくる。5戦目の区画に1つ。鳥居 G は、話が終わるまで隠しておく
   make: (d: D) => ({ x: d.x, y: d.y, w: T, h: T, solid: 0, wide: 1, tall: 1, st: 0, tm: 0 }),
@@ -379,6 +413,13 @@ registerEnt('rfutago', {
       e.tm = 0;
     }
     e.tm++;
+    // 話が終わるまで、2人の前へは出られない(ふきだしに重ならない)
+    const r = robo(k.s);
+    const over = r ? r.x + r.w - (e.x - FUTA.ROOM * T) : 0;
+    if (r && over > 0 && e.tm < FUTA.END) {
+      r.x -= Math.min(over, 5);
+      r.vx = Math.min(0, r.vx);
+    }
     if (e.tm === FUTA.FALL) k.fx('robo_futago', e.x + 16, e.y + T);
     if (e.tm === FUTA.SAY[3]) k.fx('robo_nakanaori', e.x + 16, e.y);
     if (e.tm === FUTA.END && goal) {

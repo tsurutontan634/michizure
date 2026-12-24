@@ -7,6 +7,7 @@ import { T } from '../consts.ts';
 import { registerEntLook } from '../look.ts';
 import type { EntLook, LookCtx } from '../look.ts';
 import type { Ent } from '../state.ts';
+import { sigOn, sigTint } from '../../art/props/signal.ts';
 import { BOMB, bombs } from '../rules/ni-bomb.ts';
 import { DARUMA } from '../ents/ni.ts';
 
@@ -56,7 +57,18 @@ export function drawBomb(c: C2D, x: number, y: number, o: { who: number; roll: n
   if (hot) c.arc(x, y + 6.4, 2.4, 0, TAU);
   else c.arc(x, y + 2, 2.6, 0.3, Math.PI - 0.3);
   c.stroke();
-  if (!o.lit) return;
+  if (!o.lit) {
+    c.lineCap = 'round';
+    for (const [w, col] of [[5.5, PAL.ink], [3, PAL.straw]] as const) {
+      c.lineWidth = w;
+      c.strokeStyle = col;
+      c.beginPath();
+      c.moveTo(x, y - 17);
+      c.quadraticCurveTo(x + 3, y - 27, x + 12, y - 24);
+      c.stroke();
+    }
+    return;
+  }
   // 導火線は、残りが輪になって燃えていく
   const r = 20;
   c.lineCap = 'round';
@@ -86,15 +98,30 @@ registerEntLook('ni_bomb', only('front', (c, e, _d, k) => {
 }));
 
 const daiSpr = () => spr('ni_dai', -20, -4, 20, 24, () => {
-  plank(-15, 4, 30, 6, { r: 2, seed: 3 });
-  slab(-11, 9, 5, 14, 1, PAL.wood, PAL.woodD, PAL.woodL, 1, 0.6);
-  slab(6, 9, 5, 14, 1, PAL.wood, PAL.woodD, PAL.woodL, 1, 0.6);
+  // 三方の形の台(足をつけると、爆弾が歩いて見える)
+  face(poly(-15, 9, 15, 9, 18, 23, -18, 23), PAL.wood, PAL.woodD, PAL.woodL, 1.6, 0.8);
+  inner(circle(0, 16, 4), '#3d2530');
+  plank(-18, 3, 36, 7, { r: 2, seed: 3 });
   face(poly(-13, 4, 13, 4, 9, -1, -9, -1), PAL.red, PAL.redD, PAL.redL, 1.2, 0.8);
 }, EDGE);
-registerEntLook('ni_dai', only('back', (c, e, d) => {
+registerEntLook('ni_dai', (c, e, d, k, layer) => {
   if (d.ch !== undefined) return;
-  put(c, daiSpr(), e.x + 16, e.y + 9);
-}));
+  if (layer === 'back') put(c, daiSpr(), e.x + 16, e.y + 9);
+  // まだだれも取っていない爆弾: 名札と、はずむ矢印。近くに来たら「取る」のキーに替わる(ni.ts の teach)
+  if (layer !== 'front' || k.s.sec !== e.sec || k.s.dead) return;
+  const b = k.s.e.find((q) => q.id === e.b);
+  if (!b || b.gone || b.st !== 0) return;
+  const x = e.x + 16;
+  if (k.s.h.some((h) => Math.abs(h.x + 13 - x) < 56 && Math.abs(h.y - e.y) < 60)) return;
+  const y = e.y - 34 - Math.abs(sin(k.time * 5)) * 6;
+  text(c, '爆弾', x, y - 14, { size: 19, align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.redD, strokeW: 4, weight: 800 });
+  c.fillStyle = PAL.gold;
+  c.strokeStyle = PAL.ink;
+  c.lineWidth = 4;
+  const p = new Path2D(`M${x - 9},${y} L${x + 9},${y} L${x},${y + 11}Z`);
+  c.stroke(p);
+  c.fill(p);
+});
 
 // ── だるま岩 ──
 type Tone = [string, string, string];
@@ -254,7 +281,24 @@ registerEntLook('ni_daruma', (c, e, _d, k, layer) => {
     const v = clamp(e.tm / 9, 0, 1);
     if (v < 1) drawBomb(c, lerp(e.fx, e.mx + r * 0.4, v), lerp(e.fy, e.my, v), { who: 2, roll: e.tm, fuse: 200, lit: false, t: k.time, z: 1 - v * 0.5 });
   }
-  if (m.o > 0.25 && e.ph === 0)
+  if (m.o < 0.2 && e.ph === 0 && k.s.sec === e.sec && k.s.t > 20) {
+    // 食べたい物の吹き出し。的が「口」だと分かるように、しっぽを口へ向ける
+    const g = big ? 1.7 : 1;
+    const bx = e.mx - 34 * g;
+    const y = e.my - 62 * g + sin(k.time * 2.6) * 3;
+    c.fillStyle = PAL.paperL;
+    c.strokeStyle = PAL.ink;
+    c.lineWidth = 3;
+    const p = new Path2D(`M${bx + 12 * g},${y + 17 * g} L${e.mx - 4 * g},${e.my - 14 * g} L${bx + 21 * g},${y + 9 * g} A${25 * g},${22 * g} 0 1 0 ${bx + 12 * g},${y + 17 * g}Z`);
+    c.stroke(p);
+    c.fill(p);
+    drawBomb(c, bx, y + 1, { who: 2, roll: 0, fuse: 200, lit: false, t: k.time, z: g * 0.86 });
+  }
+  if ((e.ph === 1 && e.tm > 9) || (e.ph === 2 && e.tm < 46)) {
+    const v = Math.min(1, (e.ph === 1 ? e.tm - 9 : e.tm + 5) / 9);
+    text(c, 'ごっくん!', e.mx - (big ? 90 : 34), e.my - (big ? 60 : r * 1.35), { size: (big ? 44 : 30) * outBack(v), align: 'center', base: 'middle', color: PAL.goldL, stroke: PAL.redD, strokeW: 6, font: 'head' });
+  }
+  if (m.o >= 0.2 && e.ph === 0)
     text(c, 'あーん', e.mx - (big ? 74 : 4 + r * 0.1), e.my - (big ? 40 : r * 1.5) + sin(k.time * 6) * 2, { size: (big ? 34 : 22) * outBack(m.o), align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.redD, strokeW: 5, font: 'head' });
 });
 
@@ -420,4 +464,37 @@ registerEntLook('ni_oi', only('front', (c, e, d, k) => {
     putAt(c, rollSpr(i === 0 ? 9 : i % 4), x, y, a, i === 0 ? 1.15 : 1);
     if (!out) flame(c, x + 4, y - 26, 20, t, FIRE.warm, i);
   }
+}));
+
+// ── ボタンと扉をつなぐ火縄 ──
+registerEntLook('ni_sen', only('mid', (c, e, d, k) => {
+  const t = sigTint(d.ch);
+  const on = sigOn(k as any, d);
+  const y = e.y + 16;
+  c.lineCap = 'round';
+  for (const [w, col] of [[9, PAL.ink], [5, on ? t.l : t.c]] as const) {
+    c.lineWidth = w;
+    c.strokeStyle = col;
+    c.beginPath();
+    c.moveTo(e.x + 16, y);
+    c.lineTo(e.x + e.w - 16, y);
+    c.stroke();
+  }
+  // 両端のボタンから、まん中の扉へ流れる粒
+  const half = (e.w - 32) / 2;
+  const cx = e.x + e.w / 2;
+  for (const s of [-1, 1])
+    for (let i = 0; i < 3; i++) {
+      const u = (k.time * (on ? 1.4 : 0.35) + i / 3) % 1;
+      c.fillStyle = on ? '#ffffff' : fade(PAL.paperL, 0.55);
+      c.beginPath();
+      c.arc(cx + s * half * (1 - u), y, on ? 3.4 : 2.4, 0, TAU);
+      c.fill();
+    }
+  c.fillStyle = on ? t.l : t.c;
+  c.strokeStyle = PAL.ink;
+  c.lineWidth = 3;
+  const p = new Path2D(`M${cx - 10},${y + 3} L${cx + 10},${y + 3} L${cx},${y - 11}Z`);
+  c.stroke(p);
+  c.fill(p);
 }));

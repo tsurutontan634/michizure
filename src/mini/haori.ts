@@ -33,6 +33,7 @@ function awards(r: ModeResult): Award[] {
 
 registerMini({
   id: 'haori',
+  tell: true,
   name: '二人羽織',
   title: '替え玉ラーメン',
   kind: 'coop',

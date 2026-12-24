@@ -60,7 +60,9 @@ const s2 = both(function* (b) {
   yield* a.until(() => a.qh > 3.9 && a.mate.on > 0, 'B', 500);
   for (let t = 0; t < 12 && !e.ph; t++) {
     // うんとこ……しょ、で引く
-    yield* a.wait(24, 'B');
+    // (声のかけ合いの代わりに、同じ拍で引く)
+    yield* a.until(() => b.s.f % 90 === 0, 'B', 90);
+    yield* b.react('B');
     if (e.ph) break;
     yield* b.hold('BC', 3);
     yield* b.hold('B', 40);
@@ -109,7 +111,7 @@ const s4 = both(function* (b) {
   const R = a.x > a.qx;
   const crow = () => foes(b).find((e) => e.t === 'karasu' && (e.ph === 1 || e.ph === 2));
   const boar = () => foes(b).find((e) => e.t === 'inoshishi' && (e.ph === 1 || e.ph === 2));
-  for (let n = 0; n < 4000 && !b.sig(414); n++) {
+  for (let n = 0; n < 4000 && !b.sig(413); n++) {
     const c = crow();
     if (c) {
       if (R) {

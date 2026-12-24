@@ -478,11 +478,24 @@ registerEntLook('sz_bane', only('mid', (c, e, d, k) => {
   const jig = e.c >= 30 ? sin(k.time * 60) * 1.6 : 0;
   c.save();
   c.lineCap = 'round';
-  for (const [w, col] of [[8, PAL.paperL], [5, STONED]] as const) {
+  // 板の下に、横に並んだバネの山。縮むほど平たくなる
+  c.lineJoin = 'round';
+  for (const [w, col] of [[7, PAL.ink], [3.4, '#e9eef5']] as const) {
     c.strokeStyle = col;
     c.lineWidth = w;
     c.beginPath();
-    for (let i = 0; i <= 5; i++) c.lineTo(e.x + 32 + (i % 2 ? 17 : -17), lerp(base, e.y + 10, i / 5));
+    for (let i = 0; i <= 8; i++) c.lineTo(e.x + 4 + i * 7, i % 2 ? Math.min(base - 2, e.y + 11) : base - 1);
+    c.stroke();
+  }
+  if (e.c === 0) for (const q of [0, 1]) {
+    // 上へ飛ぶ印
+    const u = (k.time * 0.8 + q * 0.5) % 1;
+    c.strokeStyle = fade(d.big ? PAL.gold : PAL.red, 0.85 * sin(u * 3.14));
+    c.lineWidth = 4;
+    c.beginPath();
+    c.moveTo(e.x + 22, e.y - 8 - u * 26);
+    c.lineTo(e.x + 32, e.y - 17 - u * 26);
+    c.lineTo(e.x + 42, e.y - 8 - u * 26);
     c.stroke();
   }
   c.restore();
@@ -577,7 +590,7 @@ registerEntLook('sz_hakari', only('mid', (c, e, _d, k) => {
     slab(28, 12, 40, 12, 3, PAL.gold, PAL.goldD, PAL.goldL, 2, 1);
   }, RIM), 0, e.open > 0 ? 26 : 0);
   c.globalAlpha = 1;
-  text(c, `${e.kg}`, 48, 19 + (e.open > 0 ? 26 : 0), { size: 13, align: 'center', base: 'middle', color: e.ok ? PAL.leafD : PAL.ink });
+  text(c, e.kg ? `${e.kg}` : '乗れ', 48, 19 + (e.open > 0 ? 26 : 0), { size: 13, align: 'center', base: 'middle', color: e.ok ? PAL.leafD : PAL.ink });
   if (e.ok) glowAt(c, PAL.leaf, 48, -4, 60 + sin(k.time * 8) * 3, 0.5);
   c.restore();
 }));
@@ -598,6 +611,17 @@ registerEntLook('sz_gyoji', only('mid', (c, e, d, k) => {
   putAt(c, spr('szgunbai', -14, -34, 14, 14, () => { wire([0, 12, 0, -4], '#5a3522', 4); face(rr(-11, -30, 22, 27, 9), PAL.red, PAL.redD, PAL.redL, 2.4, 1.2); inner(circle(0, -17, 5.6), PAL.gold); }, RIM), x + 28, y - 24, e.ph === 1 ? sin(k.time * 10) * 0.4 : talk ? -0.3 : 0.5, 1);
   const cards = d.cards as [number, number][] | undefined;
   const now = cards?.[e.n];
+  // 秤に乗るまでは、1枚目の札を下げて見せておく(何をする所か、先に分かるように)
+  const pre = e.ph === 0 && !e.st ? cards?.[0] : undefined;
+  if (pre) for (const j of [0, 1]) {
+    c.save();
+    c.translate(x + (j ? 1 : -1) * 144, y - 84 + sin(k.time * 3 + j) * 2);
+    c.scale(0.8, 0.8);
+    c.globalAlpha = 0.92;
+    put(c, spr('szkado', -36, -46, 36, 46, () => { slab(-32, -42, 64, 84, 8, PAL.paper, PAL.paperD, PAL.paperL, 3, 1.4); slab(-32, -42, 64, 9, 4, PAL.red, PAL.redD, PAL.redL, 1.6, 0.8); }, RIM), 0, 0);
+    drawHero(c, { who: j as 0 | 1, x: 0, y: 34, face: j ? -1 : 1, scale: (SIZE_BOX[pre[j] + 1][1] / HERO_H) * 0.84, act: 'idle', t: k.time, vx: 0, vy: 0 });
+    c.restore();
+  }
   if (talk && now) for (const j of [0, 1]) {
     // 次の体格の札(左の秤 / 右の秤)。影絵で大きさを見せる
     const cx = x + (j ? 44 : -44);

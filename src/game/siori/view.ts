@@ -1,12 +1,11 @@
 // しおり: 一時停止の右側に開く、縁ごとの「できる動き」の折り本。
 import { PAL, fade, roundRect } from '../../art/ink.ts';
-import { drawFace } from '../../art/hero.ts';
-import { keyLine, keyWidth, keycap, panel, text, textWidth, wrapText } from '../../art/ui.ts';
+import { keyLine, panel, text, textWidth, wrapText } from '../../art/ui.ts';
 import { registerSfx } from '../../audio/index.ts';
 import { clamp, lerp, smooth } from '../../core/dmath.ts';
-import { BTN } from '../../core/types.ts';
 import type { View } from '../../core/types.ts';
-import { each, keyC, keyOf, keyText, labels, withKeys } from '../labels.ts';
+import { HeldKeys } from '../held.ts';
+import { keyC, keyText, labels, withKeys } from '../labels.ts';
 import type { Pause } from '../world.ts';
 import type { Leaf, Move } from './all.ts';
 import { ShowView } from './show.ts';
@@ -26,7 +25,6 @@ const SW = 384;
 const SH = (SW * 9) / 16;
 const COLS = [PAL.indigo, PAL.leafD, PAL.michiD, PAL.zureD, PAL.goldD, PAL.michi, PAL.zure, PAL.orange, PAL.wood, PAL.ink];
 
-const KEYS: [number, string][] = [[BTN.LEFT, '←'], [BTN.RIGHT, '→'], [BTN.UP, '↑'], [BTN.DOWN, '↓'], [BTN.A, 'A'], [BTN.B, 'B'], [BTN.C, 'C'], [BTN.CALL, 'Q']];
 /** 'B 長押し' → キーの絵と字。Q は『せーの!』、E は縁の力のうちマウスではない方のキー */
 const parts = (keys: string): (string | [string])[] =>
   withKeys(keys).flatMap((q) => (typeof q === 'string' ? q.split(/([QE])/).filter(Boolean).map((s): string | [string] => (s === 'Q' ? [labels.CALL] : s === 'E' ? [keyC()] : s)) : [q]));
@@ -49,8 +47,7 @@ export class SioriView {
   /** ページをめくり始めてからの秒数と、向き */
   private turn = 9;
   private dir = 1;
-  /** 見本の2人が、それぞれのキーを最後に押した時刻 */
-  private lit: [Record<string, number>, Record<string, number>] = [{}, {}];
+  private held = new HeldKeys();
   private keyId = '';
 
   draw(v: View, p: Pause, book: Leaf[], pickMove: number, pickPage: number, press: Press): void {
@@ -169,31 +166,13 @@ export class SioriView {
     c.restore();
     this.words(c, m, x, y + SH + 36);
   }
-  /** 見本の中の2人が、いま押しているキー。左下にミチ、右下にヅレ。軽くたたいただけのキーも見えるように、少し残す */
+  /** 見本の中の2人が、いま押しているキー */
   private keys(v: View, id: string, x: number, y: number): void {
-    const c = v.c;
     if (id !== this.keyId) {
       this.keyId = id;
-      this.lit = [{}, {}];
+      this.held.reset();
     }
-    for (const w of [0, 1] as const) {
-      const held = this.show.held[w];
-      const lit = this.lit[w];
-      const on = KEYS.filter(([bit, key]) => {
-        if (held & bit) lit[key] = v.time;
-        return v.time - (lit[key] ?? -9) < 0.28;
-      });
-      if (!on.length) continue;
-      const names = on.map(([bit, key]): [string, boolean] => [key === 'Q' ? each[w].CALL : key === 'C' && !this.show.aims(w) ? keyC(w) : keyOf(key, w), (held & bit) !== 0]);
-      const wide = names.reduce((a, [q]) => a + keyWidth(c, q, 21) + 3, 30);
-      let X = w ? x + SW - 8 - wide : x + 8;
-      c.fillStyle = fade(PAL.ink, 0.62);
-      roundRect(c, X - 3, y - 14, wide + 4, 28, 10);
-      c.fill();
-      drawFace(c, w, X + 11, y, 9.5, 'normal');
-      X += 26;
-      for (const [q, down] of names) X += keycap(c, q, X, y, { size: 21, hot: down, press: down ? 1 : 0, alpha: down ? 1 : 0.7 }) + 3;
-    }
+    this.held.draw(v, this.show.held, x, x + SW, y, 21, (w) => this.show.aims(w));
   }
   private words(c: C2, m: Move, x: number, y: number): void {
     const w = keyLine(c, parts(m.keys), x + 6, y, { size: 21, color: PAL.ink });

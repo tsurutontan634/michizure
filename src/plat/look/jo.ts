@@ -3,7 +3,7 @@ import { PAL, fade, mix, pen } from '../../art/ink.ts';
 import { drawOnigiri, drawMusubi } from '../../art/musubi.ts';
 import { registerPart } from '../../art/parts.ts';
 import { ON, abs, circle, clamp, cos, cut, face, flame, FIRE, glowAt, halo, inner, lerp, lump, outBack, plank, poly, put, putAt, rope, rr, sagPts, shide, sin, slab, smooth, spr, stud, tassel, wire } from '../../art/props/kit.ts';
-import { sigIndex, sigTint } from '../../art/props/signal.ts';
+import { drawPlate, sigIndex, sigTint } from '../../art/props/signal.ts';
 import { keycap, text } from '../../art/ui.ts';
 import { registerSfx } from '../../audio/index.ts';
 import { keyOf } from '../../game/labels.ts';
@@ -143,7 +143,21 @@ interface Scene {
   rise?: [number, number][];
   /** 崩れる床が消える時刻(左から) */
   drop?: [number, number][];
+  /** 種類 P の床の上面が動く道 [時刻, 高さ] */
+  lift?: [number, number][];
+  /** 扉 [左端, 下端, 高さ, 開く時刻, 閉まる時刻(省くと開いたまま)] */
+  door?: [number, number, number, number, number?];
+  /** 踏む板 [左端, 上面の高さ, 踏まれる時刻, 離れる時刻] */
+  ita?: [number, number, number, number][];
+  /** 矢 [高さ, 右端から出る時刻, 1秒に進むマス] */
+  ya?: [number, number, number][];
+  /** 壺 [中心, 足元の高さ, ふたが開く時刻, カエルが入る時刻] */
+  tubo?: [number, number, number, number];
 }
+const along = (r: [number, number][], t: number, v = 0): number => {
+  for (let j = 0; j < r.length; j++) if (r[j][0] <= t) v = j + 1 < r.length ? lerp(r[j][1], r[j + 1][1], clamp((t - r[j][0]) / (r[j + 1][0] - r[j][0]), 0, 1)) : r[j][1];
+  return v;
+};
 const DEAD_B = 0.45;
 const SCENES: Record<string, Scene> = {
   // 自分が跳ぶと次の床が出る → 渡りきって丸。相方が跳ぶと足元が消えて、ばつ
@@ -154,6 +168,16 @@ const SCENES: Record<string, Scene> = {
     a: [[0, 1.5, 1], [0.7, 1.5, 1, 'j'], [1.4, 3.65, 1], [1.8, 3.65, 1, 'j'], [2.5, 6.05, 1], [2.9, 6.05, 1, 'j'], [3.6, 8.5, 1], [4.2, 8.5, 1, 'p'], [4.3, 1.5, 1], [4.9, 1.5, 1, 'j'], [5.6, 3.65, 1], [6.3, 3.65, 1, 'f'], [6.9, 3.65, -1.4, 'p']],
     b: [[0, 0.55, 1], [6, 0.55, 1, 'j'], [6.6, 0.55, 1], [6.9 + DEAD_B, 0.55, 1, 'p']],
     mark: [[3.5, 4.2, 'o'], [6.6, 8.3, 'x']],
+  },
+  // 同じ色が続く所。1人で跳ぶと行き先が消える。待つ人も跳ぶと、消えない
+  aite: {
+    w: 11, h: 4.6, len: 7.4,
+    f: [[0, 2.4, 1, '#'], [3.4, 5.4, 1, 'b'], [6.4, 8.4, 1, 'b'], [9.4, 11, 1, '#']],
+    flip: [[0, 1], [0.95, 0], [2.9, 1], [5.55, 0]],
+    a: [[0, 4.5, 1], [0.7, 4.5, 1, 'j'], [1.4, 7.2, 0.7, 'f'], [1.9, 7.2, -1.4, 'p'], [2.9, 4.5, 1], [3.9, 4.5, 1, 'j'], [4.7, 7.4, 1], [5.3, 7.4, 1, 'j'], [6.1, 10.1, 1]],
+    b: [[0, 1.2, 1], [1.9 + DEAD_B, 1.2, 1, 'p'], [2.9, 1.2, 1], [3.95, 1.2, 1, 'j'], [4.65, 1.2, 1]],
+    mark: [[1.7, 2.8, 'x'], [4.8, 7.2, 'o']],
+    cue: [3.9],
   },
   // 1人だけ跳ぶと、行き先が消える。いっしょに跳ぶと消えない
   seno: {
@@ -199,13 +223,37 @@ const SCENES: Record<string, Scene> = {
     mark: [[3, 4.6, 'o']],
     cue: [2.25],
   },
+  // 供え物は投げ渡せる。台に載せると扉が開く
   throw: {
-    w: 9, h: 4.2, len: 4.4,
-    f: [[0, 3, 0.8, '#'], [3, 6, 0.1, '^'], [6, 9, 0.8, '#']],
-    a: [[0, 2, 0.8, 'k'], [4, 2, 0.8]],
-    b: [[0, 7, 0.8], [2, 7, 0.8, 'k'], [4, 7, 0.8]],
-    ball: [[0, 2, 1.95], [1.2, 2, 1.95, 'j'], [2, 7, 1.95], [4.2, 7, 1.95]],
-    mark: [[2.2, 4, 'o']],
+    w: 11, h: 4.4, len: 5.4,
+    f: [[0, 3, 0.8, '#'], [3, 5.6, 0.1, '^'], [5.6, 11, 0.8, '#'], [8.2, 9.4, 1.6, 'o']],
+    a: [[0, 2, 0.8, 'k'], [1.2, 2, 0.8]],
+    b: [[0, 6.4, 0.8], [1.3, 6.4, 0.8, 'k'], [2.4, 6.4, 0.8, 'w'], [3, 7.6, 0.8]],
+    ball: [[0, 2, 1.95], [1.1, 2, 1.95, 'j'], [1.9, 6.4, 1.95], [2.4, 6.4, 1.95, 'w'], [3, 7.6, 1.95, 'j'], [3.4, 8.8, 1.62]],
+    door: [10, 0.8, 2.6, 3.6],
+    mark: [[3.7, 5.2, 'o']],
+  },
+  // 穴の底に1人いる間だけ、扉が開く。抜けた人が板を踏むと、底が上がる
+  ana: {
+    w: 11, h: 5.4, len: 7.6,
+    f: [[0, 3, 2.8, '#'], [5.2, 11, 2.8, '#'], [3, 5.2, 0.5, 'P']],
+    lift: [[0, 0.5], [4.4, 0.5], [5.2, 2.8]],
+    a: [[0, 0.7, 2.8], [1.9, 0.7, 2.8, 'w'], [2.4, 2.5, 2.8, 'j'], [3.1, 6, 2.8, 'w'], [4.2, 9.4, 2.8]],
+    b: [[0, 1.8, 2.8], [0.7, 1.8, 2.8, 'w'], [1, 2.7, 2.8, 'f'], [1.4, 4.1, 0.5], [4.4, 4.1, 0.5, 'e'], [5.2, 4.1, 2.8], [5.4, 4.1, 2.8, 'w'], [6.2, 8.2, 2.8]],
+    door: [6.8, 2.8, 2.4, 1.5],
+    ita: [[8.9, 2.8, 4.2, 99]],
+    mark: [[6.2, 7.5, 'o']],
+  },
+  // 下の人が矢を跳ぶと、上の人の足元が消える。声をかけて、境目で待たせてから跳ぶ
+  ya: {
+    w: 11, h: 5.4, len: 8.6,
+    f: [[0, 11, 0.4, '#'], [1.5, 5.5, 3.2, 'r'], [5.5, 9.5, 3.2, 'b']],
+    flip: [[0, 0], [1.55, 1], [3.3, 0], [6.35, 1]],
+    a: [[0, 2.2, 3.2], [0.3, 2.2, 3.2, 'w'], [1.3, 3.8, 3.2], [1.55, 3.8, 3.2, 'f'], [2.2, 3.8, 0.6, 'p'], [3.3, 2.2, 3.2], [3.6, 2.2, 3.2, 'w'], [4.8, 5.5, 3.2], [6.6, 5.5, 3.2, 'w'], [7.6, 8.4, 3.2]],
+    b: [[0, 6.6, 0.4], [1.3, 6.6, 0.4, 'j'], [2, 6.6, 0.4], [2.2 + DEAD_B, 6.6, 0.4, 'p'], [3.3, 6.6, 0.4], [6.1, 6.6, 0.4, 'j'], [6.8, 6.6, 0.4]],
+    ya: [[0.85, 0.7, 5], [0.85, 5.45, 5]],
+    cue: [5.4],
+    mark: [[1.9, 3.1, 'x'], [7.4, 8.5, 'o']],
   },
   run: {
     w: 10, h: 3.8, len: 4.4,
@@ -236,15 +284,17 @@ const SCENES: Record<string, Scene> = {
     mark: [[4.7, 6.2, 'o']],
     cue: [1.4, 3.4],
   },
-  // 鳴くと床が入れ替わって落ちる。抱いている間は黙るので、渡れる
+  // 鳴くと床が入れ替わって落ちる。抱いている間は黙るので、渡れる。渡った人が板を踏むと壺が開く
   kero: {
-    w: 10, h: 4.8, len: 8.2,
-    f: [[0, 3, 1, '#'], [4, 6.2, 1, 'r'], [7.2, 10, 1, '#']],
+    w: 11, h: 4.8, len: 9.4,
+    f: [[0, 4.2, 1, '#'], [5.2, 7.2, 1, 'r'], [8.2, 11, 1, '#']],
     flip: [[0, 0], [1.3, 1], [2.9, 0]],
-    a: [[0, 0.9, 1], [2 + DEAD_B, 0.9, 1, 'p'], [2.9, 0.9, 1], [3.4, 0.9, 1, 'w'], [3.6, 1.3, 1, 'k'], [8.2, 1.3, 1]],
-    b: [[0, 5.1, 1], [1.3, 5.1, 1, 'f'], [2, 5.1, -1.4, 'p'], [2.9, 2.6, 1], [4.4, 2.6, 1, 'j'], [5.1, 5.1, 1], [5.6, 5.1, 1, 'j'], [6.3, 8.4, 1]],
-    kaeru: { size: 1.1, k: [[0, 1.9, 1], [1.05, 1.9, 1, 'j'], [1.4, 1.9, 1], [3.6, 1.9, 1, 'l'], [3.75, 1.3, 2.35], [8.2, 1.3, 2.35]], kero: [1.05] },
-    mark: [[1.8, 2.8, 'x'], [6.3, 8, 'o']],
+    a: [[0, 0.9, 1], [2 + DEAD_B, 0.9, 1, 'p'], [2.9, 0.9, 1], [3.3, 0.9, 1, 'w'], [3.6, 1.7, 1, 'k'], [7.7, 1.7, 1]],
+    b: [[0, 6.1, 1], [1.3, 6.1, 1, 'f'], [2, 6.1, -1.4, 'p'], [2.9, 3.4, 1], [4.4, 3.4, 1, 'j'], [5.1, 6.2, 1], [5.6, 6.2, 1, 'j'], [6.3, 8.9, 1], [6.5, 8.9, 1, 'w'], [6.9, 9.9, 1]],
+    kaeru: { size: 1.1, k: [[0, 2.4, 1], [1.05, 2.4, 1, 'j'], [1.4, 2.4, 1], [3.6, 2.4, 1, 'l'], [3.75, 1.7, 2.35], [7.5, 1.7, 2.35, 'j'], [7.9, 0.75, 1.9]], kero: [1.05] },
+    tubo: [0.75, 1, 6.9, 7.9],
+    ita: [[9.4, 1, 6.9, 99]],
+    mark: [[1.8, 2.8, 'x'], [7.9, 9.3, 'o']],
   },
   // 背中でいっしょに跳ぶと、大ガマが跳ぶ。跳ぶと次の葉が出る
   gama: {
@@ -393,13 +443,24 @@ function scene(c: C2D, sc: Scene, kind: string, t: number, u: number, world: boo
         c.restore();
       } else if (q === 'm') {
         // 大餅。踏まれるとへこむ
-        let v = y;
-        const r = sc.rise ?? [];
-        for (let j = 0; j < r.length; j++) if (r[j][0] <= t) v = j + 1 < r.length ? lerp(r[j][1], r[j + 1][1], clamp((t - r[j][0]) / (r[j + 1][0] - r[j][0]), 0, 1)) : r[j][1];
+        const v = along(sc.rise ?? [], t, y);
         const p = rr(X, -v * u, w * u, v * u, u * 0.45);
-        face(p, '#fff7e8', '#dcc4ae', '#ffffff', 2, 1);
+        c.fillStyle = '#fffaf0';
+        c.fill(p);
+        c.fillStyle = PAL.ink;
+        for (const a of [-0.55, 0.55]) {
+          c.beginPath();
+          c.arc(X + (w / 2 + a) * u, -v * u * 0.6, 1.9, 0, TAU);
+          c.fill();
+        }
+        c.fillStyle = '#f3a6a0';
+        for (const a of [-1.1, 1.1]) {
+          c.beginPath();
+          c.ellipse(X + (w / 2 + a) * u, -v * u * 0.45, 3.6, 2, 0, 0, TAU);
+          c.fill();
+        }
         c.strokeStyle = PAL.ink;
-        c.lineWidth = 1.4;
+        c.lineWidth = 1.8;
         c.stroke(p);
       } else if (q === '^') {
         c.fillStyle = ON.b;
@@ -418,14 +479,77 @@ function scene(c: C2D, sc: Scene, kind: string, t: number, u: number, world: boo
         const dr = q === 'c' ? sc.drop?.find((a) => a[0] === i) : undefined;
         const fall = dr ? t - dr[1] : -1;
         if (fall > 0.9) continue;
-        const dy = fall > 0 ? fall * fall * u * 6 : 0;
-        const p = rr(X, Y + dy, w * u, q === 'd' ? u * 0.3 : q === 'o' ? u * 0.45 : q === 'c' ? u * 0.5 : Math.max(u * 0.5, y * u + 4), 3);
-        c.fillStyle = q === 'd' ? '#c98f55' : q === 'o' ? PAL.red : q === 'c' ? '#c9a06a' : '#b88d5a';
+        const dy = (fall > 0 ? fall * fall * u * 6 : 0) + (q === 'P' ? (y - along(sc.lift ?? [], t, y)) * u : 0);
+        const p = rr(X, Y + dy, w * u, q === 'd' ? u * 0.3 : q === 'o' ? u * 0.45 : q === 'c' || q === 'P' ? u * 0.5 : Math.max(u * 0.5, y * u + 4), 3);
+        c.fillStyle = q === 'd' ? '#c98f55' : q === 'P' ? '#8d5a3a' : q === 'o' ? PAL.red : q === 'c' ? '#c9a06a' : '#b88d5a';
         c.fill(p);
-        c.fillStyle = q === 'o' ? '#fff3d8' : q === 'd' ? PAL.gold : 'rgba(255,240,200,.75)';
+        c.fillStyle = q === 'o' ? '#fff3d8' : q === 'd' || q === 'P' ? PAL.gold : 'rgba(255,240,200,.75)';
         c.fillRect(X + 1.5, Y + dy + 1, w * u - 3, u * 0.13);
       }
     }
+  // 扉・踏む板・壺・矢
+  const tint = sigTint(1);
+  if (sc.door) {
+    const [x, y, h, on, off] = sc.door;
+    const o = clamp((t - on) / 0.25, 0, 1) * (off === undefined ? 1 : 1 - clamp((t - off) / 0.25, 0, 1));
+    const H = h * u * (1 - o * 0.88);
+    const p = rr(x * u, -(y + h) * u, u * 0.62, H, 2);
+    c.fillStyle = tint.c;
+    c.fill(p);
+    c.strokeStyle = PAL.ink;
+    c.lineWidth = 1.6;
+    c.stroke(p);
+  }
+  for (const [x, y, on, off] of sc.ita ?? []) {
+    const d = t >= on && t < off ? 0.08 : 0.24;
+    c.fillStyle = d < 0.1 ? tint.l : tint.c;
+    c.fillRect(x * u, -(y + d) * u, u * 1.1, d * u);
+    c.strokeStyle = PAL.ink;
+    c.lineWidth = 1.2;
+    c.strokeRect(x * u, -(y + d) * u, u * 1.1, d * u);
+  }
+  if (sc.tubo) {
+    const [x, y, on, inn] = sc.tubo;
+    c.save();
+    c.translate(x * u, -y * u);
+    const r = u * 0.62;
+    const p = new Path2D(`M${-r * 0.7},${-r * 1.7} C${-r * 1.35},${-r * 1.3} ${-r * 1.2},${-r * 0.2} ${-r * 0.7},0 L${r * 0.7},0 C${r * 1.2},${-r * 0.2} ${r * 1.35},${-r * 1.3} ${r * 0.7},${-r * 1.7} Z`);
+    c.fillStyle = '#8a5648';
+    c.fill(p);
+    c.strokeStyle = PAL.ink;
+    c.lineWidth = 1.6;
+    c.stroke(p);
+    c.fillStyle = tint.c;
+    c.beginPath();
+    c.arc(0, -r * 0.8, r * 0.38, 0, TAU);
+    c.fill();
+    if (t < on || t >= inn + 0.15) {
+      c.fillStyle = '#4b2f2a';
+      c.fillRect(-r * 0.95, -r * 1.95, r * 1.9, r * 0.32);
+    }
+    c.restore();
+  }
+  for (const [y, at, v] of sc.ya ?? []) {
+    const d = t - at;
+    const X = (sc.w - 0.2 - d * v) * u;
+    if (d < -0.5 || X < -u) continue;
+    if (d < 0) {
+      // 出る前の合図
+      c.fillStyle = fade(ON.r, 0.4 + 0.4 * sin(t * 30));
+      c.beginPath();
+      c.arc((sc.w - 0.3) * u, -y * u, u * 0.3, 0, TAU);
+      c.fill();
+      continue;
+    }
+    c.strokeStyle = ON.r;
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(X, -y * u);
+    c.lineTo(X + u * 1.1, -y * u);
+    c.stroke();
+    c.fillStyle = PAL.ink;
+    c.fill(poly(X - u * 0.4, -y * u, X, -y * u - u * 0.2, X, -y * u + u * 0.2));
+  }
   // 合図の線
   for (const q of sc.cue ?? []) {
     const d = t - q;
@@ -490,7 +614,7 @@ function scene(c: C2D, sc: Scene, kind: string, t: number, u: number, world: boo
       c.stroke();
     }
   }
-  if (sc.kaeru) {
+  if (sc.kaeru && !(sc.tubo && t >= sc.tubo[3])) {
     const { size, k, kero } = sc.kaeru;
     const p = keyAt(k, t);
     const fuku = (kero ?? []).some((q) => t > q - 0.7 && t < q) ? 0.18 : 0;
@@ -534,7 +658,7 @@ function scene(c: C2D, sc: Scene, kind: string, t: number, u: number, world: boo
   }
   if (sc.ball) {
     const p = keyAt(sc.ball, t);
-    drawOnigiri(c, p.x * u, -p.y * u - 6 * s, 9 * s, 0);
+    putAt(c, tai(false), p.x * u, -p.y * u - 7 * s, p.m === 'j' ? -p.u * TAU : 0, 0.72 * s);
   }
 }
 const frame = (w: number, h: number, usagi: boolean) => spr(`jo-frame/${w}/${h}/${usagi ? 1 : 0}`, -12, -22, w + 12, h + 12, (c) => {
@@ -645,14 +769,13 @@ const face3 = (n: number, over: boolean) => spr(`jo-teiin/${n}/${over ? 1 : 0}`,
   if (over) inkText(c, '定員オーバー', 0, -1, 14, PAL.paperL);
   else {
     inner(rr(-41, -13, 82, 24, 3), '#fff3d8');
-    inkText(c, '定員', -16, 0, 17, PAL.ink);
-    for (let i = 0; i < 1; i++) {
-      c.fillStyle = n > i ? PAL.gold : fade(PAL.ink, 0.28);
-      c.beginPath();
-      c.arc(22, -6, 5, 0, TAU);
-      c.fill();
-      c.fill(rr(15, -1, 14, 10, 4));
-    }
+    inkText(c, '定員', -17, 0, 17, PAL.ink);
+    c.fillStyle = n > 0 ? PAL.gold : PAL.red;
+    c.beginPath();
+    c.arc(9, -6, 5, 0, TAU);
+    c.fill();
+    c.fill(rr(2, -1, 14, 10, 4));
+    inkText(c, '×1', 28, 0, 16, n > 0 ? '#a96a10' : PAL.redD);
   }
 }, { edge: 3, shadow: 0.25, text: true });
 registerEntLook('ana', (c, e, d, k, layer) => {
@@ -660,8 +783,8 @@ registerEntLook('ana', (c, e, d, k, layer) => {
   if (layer === 'back') {
     // 穴の奥
     const g = c.createLinearGradient(0, e.by, 0, e.by + deep + T);
-    g.addColorStop(0, '#6a4b46');
-    g.addColorStop(1, '#2f2030');
+    g.addColorStop(0, '#9c7a62');
+    g.addColorStop(1, '#6b4a4a');
     c.fillStyle = g;
     c.fillRect(e.x, e.by, e.w, deep + T);
     return;
@@ -676,6 +799,8 @@ registerEntLook('ana', (c, e, d, k, layer) => {
     q.restore();
     for (const x of [8, e.w - 8]) stud(x, 14, 3);
   }, { edge: 2 }), e.x, e.y);
+  // 底は大きな踏み板。扉と同じ紋が、乗ると点く
+  if (e.up < 2) drawPlate(c, d.ch, e.x + e.w / 2, e.y + 14, e.n > 0 && e.up === 0, { r: 10 });
   // 穴の上の札
   const over = e.up === 0 && e.tm > 0;
   const cx = e.x + e.w / 2;
@@ -893,6 +1018,29 @@ registerEntLook('korori', (c, e, _d, k, layer) => {
   }
   putAt(c, g, x, y, e.ang, 1);
 });
+/** お供えの鯛。集め物のおむすびと見間違えない形。ghost=置く場所を示す影 */
+const tai = (ghost: boolean) => spr(`jo-tai/${ghost ? 1 : 0}`, -26, -20, 26, 16, (c) => {
+  const body = new Path2D('M-20,1 C-17,-9 -7,-13 3,-10 C8,-8.4 11,-5 13,-2.4 L21,-10 C22,-5 21,2 22,8 L13,3 C9,8 1,11 -7,9.4 C-13,8.4 -18,5.4 -20,1 Z');
+  if (ghost) {
+    c.fillStyle = 'rgba(255,250,240,.75)';
+    c.fill(body);
+    c.setLineDash([4, 3]);
+    c.strokeStyle = '#c23a5e';
+    c.lineWidth = 2.2;
+    c.stroke(body);
+    c.setLineDash([]);
+    return;
+  }
+  face(poly(-9, -9, -4, -16, 0, -14.6, 3, -16.4, 6, -13, 8, -7), '#d8486c', '#98274b', '#ff93a8', 1.4, 0.7);
+  lump(body, '#ee6d86', '#b0385c', '#ffb9c0', 2.4, 1.2);
+  if (pen.edge > 0) return;
+  inner(new Path2D('M-18,3.4 C-13,8 -3,9.8 5,7 C0,6 -10,6 -18,3.4 Z'), '#ffe3da');
+  wire([-9.4, -7.4, -7.4, -1.6, -9.4, 5], '#b0385c', 1.4);
+  for (const [x, y] of [[-3, -5], [2, -3], [-1, 0], [5, 0]]) inner(circle(x, y, 1.1), '#8fd3f0');
+  face(poly(-5, 1, 1, 4.6, -5, 6), '#d8486c', '#98274b', '#ff93a8', 1, 0.5);
+  inner(circle(-13.4, -2.6, 2.9), '#fffaf0');
+  inner(circle(-13.8, -2.6, 1.5), PAL.ink);
+}, ghost ? { edge: 0 } : { edge: 3, shadow: 0.25 });
 registerEntLook('sonae', (c, e, d, k, layer) => {
   if (layer !== 'mid') return;
   const x = e.x + e.w / 2;
@@ -907,7 +1055,8 @@ registerEntLook('sonae', (c, e, d, k, layer) => {
     slab(-15, 0, 30, 5, 2, '#e9c48c', '#a87b48', '#fbe6bd', 1.6, 0.8);
     face(poly(-10, 5, 10, 5, 8, 13, -8, 13), '#d8ab6c', '#96683a', '#f3d49b', 1.6, 0.8);
   }, { edge: 2.6 }), x, y + 1);
-  drawOnigiri(c, x, y - 8, 12, d.v ?? 0);
+  const v = Math.abs(e.vx) > 1 && !e.held ? sin(k.time * 20) * 0.5 : 0;
+  putAt(c, tai(false), x, y - 9 + (e.held || e.set ? 0 : -abs(sin(k.time * 5)) * 2.5), v, e.vx > 1 ? -1 : 1, 1);
   if (e.bad > 0) c.restore();
 });
 registerEntLook('saidan', (c, e, d, k, layer) => {
@@ -924,9 +1073,15 @@ registerEntLook('saidan', (c, e, d, k, layer) => {
   // まだ空なら、置く物の影
   if (!e.st) {
     c.save();
-    c.globalAlpha = 0.4 + 0.2 * sin(k.time * 4);
-    drawOnigiri(c, cx, e.y - 10, 12, 0, { ghost: true });
+    c.globalAlpha = 0.78 + 0.2 * sin(k.time * 4);
+    put(c, tai(true), cx, e.y - 12);
     c.restore();
+    // ここへ、の矢印
+    const y = e.y - 42 + sin(k.time * 5) * 4;
+    c.fillStyle = PAL.ink;
+    c.fill(poly(cx - 13, y - 9, cx + 13, y - 9, cx, y + 8));
+    c.fillStyle = t.c;
+    c.fill(poly(cx - 8.6, y - 6.4, cx + 8.6, y - 6.4, cx, y + 4.6));
   }
 });
 

@@ -16,7 +16,7 @@ registerStage({
   ],
   sections: [
     {
-      hint: '札と同じ体格になれ',
+      hint: '1人ずつ秤へ。C で札の絵と同じ体に',
       opt: { teach: 1 },
       map: solid(`
 #######################
@@ -39,14 +39,14 @@ registerStage({
       ents: {
         g: {
           t: 'sz_gyoji', ch: 'keiryo', lx: -5, rx: 4,
-          cards: [[1, -1], [0, 0], [-1, 1], [1, -1], [0, 0], [-1, 1], [1, -1], [0, 0]],
-          times: [130, 120, 120, 130, 110, 100, 110, 90],
+          cards: [[1, -1], [0, 0], [-1, 1], [1, -1], [0, 0], [-1, 1]],
+          times: [150, 130, 120, 130, 110, 100],
         },
         d: { t: 'door', ch: 'keiryo', h: 4, latch: true },
       },
     },
     {
-      hint: '小さいほうが、うまそうに見えるらしい',
+      hint: '食べられたら、腹の中で C!',
       zoom: 0.88,
       opt: { tip: ['uke'] },
       cam: 'both',
@@ -76,7 +76,7 @@ registerStage({
       },
     },
     {
-      hint: 'さっき食べた味は、もう嫌らしい',
+      hint: '次は、まだ食べてないほうを狙う',
       zoom: 0.8,
       opt: { tip: ['uke'] },
       cam: 'both',
@@ -106,7 +106,7 @@ registerStage({
       },
     },
     {
-      hint: '同じ重さで、せーの!',
+      hint: '同じ重さで、左右いっしょに B',
       opt: { tip: ['tubo'] },
       cam: 'both',
       map: solid(`
@@ -141,7 +141,7 @@ registerStage({
 ##################################`, 3, 4),
       ents: {
         q: { t: 'sz_kuchi', to: [8, 14] },
-        i: { t: 'sz_ibuk', w: 17, h: 9, need: 4, ch: 'hanbun' }, d: { t: 'door', ch: 'hanbun', h: 5, latch: true },
+        i: { t: 'sz_ibuk', w: 17, h: 9, need: 5, ch: 'hanbun' }, d: { t: 'door', ch: 'hanbun', h: 5, latch: true },
       },
     },
   ],

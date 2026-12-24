@@ -3,7 +3,8 @@ import { PAL, fade, hash, pen } from '../../art/ink.ts';
 import { drawHero } from '../../art/hero.ts';
 import type { HeroAct } from '../../art/hero.ts';
 import { TAU, abs, circle, clamp, cos, face, flat, glowAt, grain, inner, lerp, plank, poly, put, putAt, rope, rr, sagPts, shide, sin, slab, smooth, spr, stud, tassel, wire } from '../../art/props/kit.ts';
-import { callout } from '../../art/ui.ts';
+import { callout, keyWidth, keycap } from '../../art/ui.ts';
+import { keyOf } from '../../game/labels.ts';
 import { T } from '../consts.ts';
 import type { EntDef } from '../level.ts';
 import { registerEntLook } from '../look.ts';
@@ -143,7 +144,7 @@ registerEntLook('hibi', only('mid', (c, e, _d, k) => {
 
 // ── 大鐘 ──
 const bellSpr = (w: number, h: number, big: number, crack: number) => spr(`kane${w},${h},${big},${crack}`, -w / 2 - 12, -20, w / 2 + 12, h + 10, () => {
-  const [b, d, l] = big ? ['#6f7f6a', '#3a4a48', '#b3bd96'] : ['#7d8f78', '#44574f', '#c0cba4'];
+  const [b, d, l] = big ? ['#c79a45', '#7c4a35', '#f6dc92'] : ['#7d8f78', '#44574f', '#c0cba4'];
   const a = w / 2;
   // 吊り手
   slab(-9, -15, 18, 18, 6, d, '#24332f', b, 1.6, 0.8);
@@ -165,6 +166,42 @@ const bellSpr = (w: number, h: number, big: number, crack: number) => spr(`kane$
     wire([x + 8, y + 12, x + 18, y + 9], '#141d1c', 2);
   }
 }, RIMW);
+/** 大きい鐘の横の「速さ」の目盛り。振れている人の速さで針が動き、金の所まで届けば鳴る */
+let needle = 0;
+function speedo(c: C2D, e: Ent, min: number, k: LookCtx): void {
+  let v = 0;
+  for (const h of k.s.h) if (!h.on && !h.grab && !h.gone && abs(h.x - e.x) < T * 9) v = Math.max(v, Math.hypot(h.vx, h.vy));
+  needle += (v - needle) * 0.25;
+  const x = e.x + e.w / 2;
+  const y = e.y - 66;
+  const top = min * 1.45;
+  const A = (q: number): number => Math.PI * (1 + clamp(q / top, 0, 1));
+  c.fillStyle = PAL.paperL;
+  c.beginPath();
+  c.arc(x, y, 36, Math.PI, 0);
+  c.lineTo(x + 36, y + 8);
+  c.lineTo(x - 36, y + 8);
+  c.fill();
+  c.lineWidth = 9;
+  for (const [a, b, col] of [[0, min, fade(PAL.ink, 0.25)], [min, top, PAL.gold]] as const) {
+    c.strokeStyle = col;
+    c.beginPath();
+    c.arc(x, y, 27, A(a), A(b));
+    c.stroke();
+  }
+  const g = A(needle);
+  c.strokeStyle = needle >= min ? PAL.red : PAL.ink;
+  c.lineWidth = 4;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(x, y);
+  c.lineTo(x + cos(g) * 26, y + sin(g) * 26);
+  c.stroke();
+  c.fillStyle = c.strokeStyle;
+  c.beginPath();
+  c.arc(x, y, 5, 0, TAU);
+  c.fill();
+}
 registerEntLook('kane', (c, e, d, k, layer) => {
   const x = e.x + e.w / 2;
   if (layer === 'back') {
@@ -197,6 +234,7 @@ registerEntLook('kane', (c, e, d, k, layer) => {
     return;
   }
   putAt(c, bellSpr(e.w, e.h, d.big ?? 0, crack), x + (e.cool > 12 ? sin(e.cool * 3) * 2 : 0), y, clamp(e.sway * 0.06, -0.2, 0.2));
+  if (d.big && !e.dead) speedo(c, e, d.min ?? 7, k);
   // 残りの力: 鐘の下に札の数で出す
   const n = Math.ceil((e.max * left) / (d.min ?? 5) - 0.01);
   const all = Math.ceil(e.max / (d.min ?? 5));
@@ -215,88 +253,142 @@ registerEntLook('kane', (c, e, d, k, layer) => {
 });
 
 // ── お手本の絵 ── 文字を使わず、2人の人形が動いて見せる
-interface Doll { x: number; y: number; act: HeroAct; face?: 1 | -1; ang?: number; vx?: number; vy?: number }
-/** 時刻 u(0〜1)での、2人の位置と、押すキーの印。座標は幅120・高さ76の絵の中(床の高さ y=0 が下から14) */
-type Show = (u: number) => { a: Doll; b: Doll; ring?: [number, number][]; ground: number[][]; flash?: number; down?: number; over?: [number, number]; boar?: number[]; crow?: number[]; root?: number };
+interface Doll { x: number; y: number; act: HeroAct; face?: 1 | -1; ang?: number; vx?: number; vy?: number; key?: string }
+/** 時刻 u(0〜1)での、2人の位置と、押すキー(key: B C A と D=↓ L=← R=→。小文字は押しっぱなし)。
+ *  wind=吹き上げる風の範囲 post=こぶ付きの柱 [x, 傾き] path=足取りの点線 wood=つかみ木 [x,y] lamp=提灯 [x,y,点灯] gate=扉 [x, 上がり]。座標は幅120・高さ76の絵の中(床の高さ y=0 が下から14) */
+type Show = (u: number) => { a: Doll; b: Doll; ring?: [number, number][]; ground: number[][]; flash?: number; over?: [number, number]; boar?: number[]; crow?: number[]; root?: number; wind?: number[][]; post?: number[]; path?: number[]; wood?: number[][]; lamp?: number[]; gate?: number[]; fuda?: number[]; deck?: number; head?: number[] };
 const mv = (u: number, a: number, b: number): number => smooth(clamp((u - a) / (b - a), 0, 1));
 const SHOWS: Record<string, Show> = {
-  wait: (u) => ({ ground: [[0, 60, 30], [60, 120, 0]], a: { x: 48, y: 30, act: 'brace', face: 1 }, b: { x: 76, y: 0, act: 'jump', face: -1, vy: sin(u * 20) } }),
+  wait: (u) => ({ ground: [[0, 60, 30], [60, 120, 0]], a: { x: 48, y: 30, act: 'brace', face: 1, key: 'b' }, b: { x: 80, y: 0, act: 'jump', face: -1, vy: sin(u * 20) } }),
   pull: (u) => {
     const q = mv(u, 0.45, 0.7);
-    return { ground: [[0, 60, 34], [60, 120, 0]], flash: u > 0.42 && u < 0.55 ? 1 : 0, a: { x: 40 - q * 14, y: 34, act: u > 0.4 && u < 0.55 ? 'throw' : 'brace', face: 1 }, b: { x: 74 - q * 26, y: q * 34 + sin(q * Math.PI) * 14, act: q > 0 && q < 1 ? 'panic' : 'idle', face: -1 } };
+    return { ground: [[0, 60, 34], [60, 120, 0]], flash: u > 0.42 && u < 0.55 ? 1 : 0, a: { x: 40 - q * 14, y: 34, act: u > 0.4 && u < 0.55 ? 'throw' : 'brace', face: 1, key: u > 0.36 && u < 0.62 ? 'bC' : 'b' }, b: { x: 74 - q * 26, y: q * 34 + sin(q * Math.PI) * 14, act: q > 0 && q < 1 ? 'panic' : 'idle', face: -1 } };
   },
   edge: (u) => {
     const q = mv(u, 0.1, 0.35);
     const j = mv(u, 0.5, 0.85);
-    return { ground: [[0, 44, 20], [84, 120, 20]], a: { x: 12 + q * 24, y: 20, act: q > 0 && q < 1 ? 'run' : 'idle', face: 1, vx: 3 }, b: { x: 38 + q * 2 + j * 54, y: 20 + sin(j * Math.PI) * 26, act: j > 0 && j < 1 ? 'jump' : 'idle', face: 1 } };
+    return { ground: [[0, 44, 20], [84, 120, 20]], a: { x: 12 + q * 24, y: 20, act: q > 0 && q < 1 ? 'run' : q ? 'brace' : 'idle', face: 1, vx: 3, key: q === 1 ? 'b' : 'R' }, b: { x: 38 + q * 2 + j * 54, y: 20 + sin(j * Math.PI) * 26, act: j > 0 && j < 1 ? 'jump' : 'idle', face: 1, key: j > 0 && j < 0.6 ? 'A' : '' } };
+  },
+  // 飛び込んで、壁の札をつかむ。上の人が引き上げる
+  fuda: (u) => {
+    const d = mv(u, 0.12, 0.34);
+    const q = mv(u, 0.68, 0.9);
+    return { ground: [[0, 42, 46], [84, 120, 46]], fuda: [42, 18, u > 0.4 ? 1 : 0], flash: u > 0.64 && u < 0.76 ? 1 : 0, gate: [100, mv(u, 0.42, 0.55)], a: { x: 28, y: 46, act: u > 0.64 && u < 0.76 ? 'throw' : 'brace', face: 1, key: u > 0.6 && u < 0.8 ? 'bC' : 'b' },
+      b: q ? { x: lerp(50, 38, q), y: lerp(12, 46, q) + sin(q * Math.PI) * 12, act: q < 1 ? 'panic' : 'cheer', face: -1 } : { x: lerp(40, 50, mv(u, 0.05, 0.16)), y: lerp(46, 12, d), act: d < 1 ? (d ? 'fall' : 'idle') : 'wall', face: -1, key: d > 0.7 ? 'b' : '' } };
   },
   ring: (u) => {
     const q = u * 1.25;
     const an = q < 1 ? -1.05 * cos(q * Math.PI) : 1.05;
-    return { ground: [[0, 26, 18], [94, 120, 18]], ring: [[60, 62]], a: { x: 60, y: 34, act: 'hang', face: 1 }, b: { x: 60 + sin(an) * 44, y: 38 - cos(an) * 30, act: 'panic', face: 1, ang: -an * 0.6 } };
+    return { ground: [[0, 26, 18], [94, 120, 18]], ring: [[60, 62]], a: { x: 60, y: 34, act: 'hang', face: 1, key: 'b' }, b: { x: 60 + sin(an) * 44, y: 38 - cos(an) * 30, act: 'panic', face: 1, ang: -an * 0.6, key: 'r' } };
   },
   toss: (u) => {
     const s = mv(u, 0, 0.4);
     const t = mv(u, 0.42, 0.75);
     const an = -1 + s * 1.15;
-    return { ground: [[0, 22, 14], [106, 120, 36]], ring: [[46, 58], [92, 68]], flash: u > 0.38 && u < 0.52 ? 1 : 0, a: { x: 46, y: 30, act: 'hang', face: 1 }, b: t > 0 ? { x: lerp(52, 92, t), y: lerp(6, 40, t) + sin(t * Math.PI) * 20, act: t < 1 ? 'panic' : 'hang', face: 1 } : { x: 46 + sin(an) * 34, y: 34 - cos(an) * 28, act: 'panic', face: 1, ang: -an * 0.5 } };
+    return { ground: [[0, 22, 14], [106, 120, 36]], ring: [[46, 58], [92, 68]], flash: u > 0.38 && u < 0.52 ? 1 : 0, a: { x: 46, y: 30, act: 'hang', face: 1, key: u > 0.36 && u < 0.6 ? 'bC' : 'b' }, b: t > 0 ? { x: lerp(52, 92, t), y: lerp(6, 40, t) + sin(t * Math.PI) * 20, act: t < 1 ? 'panic' : 'hang', face: 1, key: t > 0.4 ? 'b' : '' } : { x: 46 + sin(an) * 34, y: 34 - cos(an) * 28, act: 'panic', face: 1, ang: -an * 0.5 } };
   },
   frog: (u) => {
     const t = mv(u, 0.35, 0.8);
-    return { ground: [[0, 22, 16], [52, 64, 16], [94, 106, 16]], flash: u > 0.3 && u < 0.42 ? 1 : 0, a: { x: 58, y: 16, act: u > 0.28 && u < 0.45 ? 'throw' : 'brace', face: 1 }, b: { x: lerp(14, 100, t), y: 16 + sin(t * Math.PI) * 38, act: t > 0 && t < 1 ? 'panic' : 'idle', face: 1 } };
+    return { ground: [[0, 22, 16], [52, 64, 16], [94, 106, 16]], flash: u > 0.3 && u < 0.42 ? 1 : 0, a: { x: 58, y: 16, act: u > 0.28 && u < 0.45 ? 'throw' : 'brace', face: 1, key: u > 0.26 && u < 0.5 ? 'bC' : 'b' }, b: { x: lerp(14, 100, t), y: 16 + sin(t * Math.PI) * 38, act: t > 0 && t < 1 ? 'panic' : 'idle', face: 1 } };
   },
   // つるべ: 片方が柱の向こうへ落ちると、もう片方が上がる
   turube: (u) => {
     const q = mv(u, 0.25, 0.75);
-    return { ground: [[0, 120, 0], [56, 64, 50]], a: { x: lerp(62, 78, mv(u, 0.15, 0.35)), y: lerp(50, 4, q), act: q > 0 ? 'fall' : 'idle', face: 1 }, b: { x: lerp(46, 48, q), y: lerp(0, 46, q), act: q > 0 ? 'panic' : 'idle', face: 1 }, over: [60, 52] };
+    return { ground: [[0, 120, 0], [56, 64, 50]], a: { x: lerp(62, 78, mv(u, 0.15, 0.35)), y: lerp(50, 4, q), act: q > 0 ? 'fall' : 'idle', face: 1 }, b: { x: lerp(46, 48, q), y: lerp(0, 46, q), act: q > 0 ? 'panic' : 'idle', face: 1, key: q > 0 ? 'r' : '' }, over: [60, 52] };
   },
   // ↓で重くなって、ひび床を割る
   fumi: (u) => {
     const q = mv(u, 0.2, 0.5);
     const w = mv(u, 0.55, 0.8);
-    return { ground: [[0, 56, 0], [56, 64, 46], ...(u < 0.52 ? [[64, 98, 20]] : []), [98, 120, -8]], flash: u > 0.2 && u < 0.55 ? 1 : 0, down: u > 0.22 && u < 0.6 ? 1 : 0, a: { x: 80, y: lerp(lerp(52, 20, q), -8, w), act: q > 0 ? 'fall' : 'idle', face: 1 }, b: { x: 46, y: lerp(0, 18, q) + w * 28, act: q > 0 ? 'panic' : 'idle', face: 1 }, over: [60, 48] };
+    return { ground: [[0, 56, 0], [56, 64, 46], ...(u < 0.52 ? [[64, 98, 20]] : []), [98, 120, -8]], flash: u > 0.2 && u < 0.55 ? 1 : 0, a: { x: 80, y: lerp(lerp(52, 20, q), -8, w), act: q > 0 ? 'fall' : 'idle', face: 1, key: u > 0.2 && u < 0.6 ? 'D' : '' }, b: { x: 46, y: lerp(0, 18, q) + w * 28, act: q > 0 ? 'panic' : 'idle', face: 1 }, over: [60, 48] };
+  },
+  // かご: ↓の側が下がり、もう片方が上がって、板をよける
+  kago: (u) => {
+    const q = u < 0.5 ? mv(u, 0.1, 0.25) - mv(u, 0.42, 0.5) : -mv(u, 0.55, 0.7) + mv(u, 0.92, 1);
+    const x = 60;
+    return { ground: [], ring: [[x - 20, 56 - q * 12], [x + 20, 56 + q * 12]], a: { x: x - 20, y: 30 - q * 12, act: 'hang', face: 1, key: q > 0.1 ? 'bD' : 'b' }, b: { x: x + 20, y: 30 + q * 12, act: 'hang', face: 1, key: q < -0.1 ? 'bD' : 'b' } };
+  },
+  // 交代で登る: 壁の人が C で巻き上げ、上の木をつかませる
+  noboru: (u) => {
+    const v = u < 0.5 ? u * 2 : u * 2 - 1;
+    const q = mv(v, 0.4, 0.75);
+    const lo = { x: 90, y: lerp(4, 46, q), act: (q > 0 && q < 1 ? 'panic' : 'wall') as HeroAct, face: 1 as const, key: q === 1 ? 'b' : '' };
+    const hi = { x: 90, y: 25, act: 'wall' as HeroAct, face: 1 as const, key: v < 0.8 ? 'bC' : 'b' };
+    if (q > 0 && q < 1) lo.x -= sin(q * Math.PI) * 22;
+    return { ground: [[0, 24, 90], [98, 120, 90]], wood: [[98, 6], [98, 27], [98, 48], [98, 69]], flash: v > 0.34 && v < 0.6 ? 1 : 0, a: u < 0.5 ? hi : lo, b: u < 0.5 ? lo : hi };
   },
   // 穴に入って、2人とも外へふんばる → 猪が縄で転ぶ
   hari: (u) => {
     const q = mv(u, 0.05, 0.3);
     const t = u > 0.72 ? 1 : 0;
     const x = lerp(150, 62, clamp((u - 0.3) / 0.42, 0, 1));
-    return { ground: [[0, 20, 24], [20, 40, 10], [40, 80, 24], [80, 100, 10], [100, 120, 24]], flash: q === 1 ? 1 : 0, a: { x: lerp(48, 27, q), y: q > 0.6 ? 10 : 24, act: q === 1 ? 'brace' : 'run', face: -1 }, b: { x: lerp(72, 93, q), y: q > 0.6 ? 10 : 24, act: q === 1 ? 'brace' : 'run', face: 1 }, over: q > 0.8 ? [60, 25.5] : undefined, boar: [t ? lerp(62, 20, mv(u, 0.72, 1)) : x, 24 + (t ? sin(mv(u, 0.72, 1) * Math.PI) * 26 : 0), t ? (u - 0.72) * 14 : 0] };
+    return { ground: [[0, 20, 24], [20, 40, 10], [40, 80, 24], [80, 100, 10], [100, 120, 24]], flash: q === 1 ? 1 : 0, a: { x: lerp(48, 27, q), y: q > 0.6 ? 10 : 24, act: u > 0.5 ? 'brace' : q < 1 ? 'run' : 'idle', face: -1, key: u > 0.5 ? 'b' : '' }, b: { x: lerp(72, 93, q), y: q > 0.6 ? 10 : 24, act: u > 0.5 ? 'brace' : q < 1 ? 'run' : 'idle', face: 1, key: u > 0.5 ? 'b' : '' }, over: u > 0.5 ? [60, 25.5] : undefined, boar: [t ? lerp(62, 20, mv(u, 0.72, 1)) : x, 24 + (t ? sin(mv(u, 0.72, 1) * Math.PI) * 26 : 0), t ? (u - 0.72) * 14 : 0] };
   },
   // 輪の人から下ろした縄に、カラスが当たる
   tate: (u) => {
     const h = u > 0.6 ? 1 : 0;
     const w = mv(u, 0.6, 1);
-    return { ground: [[0, 120, 0]], ring: [[64, 62]], flash: 1, a: { x: 64, y: 34, act: 'hang', face: 1 }, b: { x: 28, y: 0, act: 'brace', face: 1 }, crow: [h ? lerp(50, 74, w) : lerp(130, 50, u / 0.6), h ? 24 + sin(w * Math.PI) * 18 - w * 40 : 24, h ? w * 9 : 0] };
+    return { ground: [[0, 120, 0]], ring: [[64, 62]], flash: 1, a: { x: 64, y: 34, act: 'hang', face: 1, key: 'b' }, b: { x: 28, y: 0, act: 'brace', face: 1, key: 'b' }, crow: [h ? lerp(50, 74, w) : lerp(130, 50, u / 0.6), h ? 24 + sin(w * Math.PI) * 18 - w * 40 : 24, h ? w * 9 : 0] };
   },
   // こぶに縄を掛けて、2人で同時に引く
   daikon: (u) => {
     const p = [0.3, 0.55, 0.8].filter((q) => u > q).length;
     const f = [0.3, 0.55, 0.8].some((q) => u > q - 0.03 && u < q + 0.07);
-    return { ground: [[0, 120, 0], [30, 46, 30], [74, 90, 30]], flash: f ? 1 : 0, a: { x: 38, y: 30, act: f ? 'throw' : 'brace', face: 1 }, b: { x: 82, y: 30, act: f ? 'throw' : 'brace', face: -1 }, over: [60, 16 + p * 5], root: p * 5 };
+    return { ground: [[0, 120, 0], [30, 46, 30], [74, 90, 30]], flash: f ? 1 : 0, a: { x: 36, y: 30, act: f ? 'throw' : 'brace', face: 1, key: f ? 'bC' : 'b' }, b: { x: 84, y: 30, act: f ? 'throw' : 'brace', face: -1, key: f ? 'bC' : 'b' }, over: [60, 16 + p * 5], root: p * 5 };
   },
+  // 上と下を並んで走り、間の縄で提灯をともす → 先の扉が開く
+  jibiki: (u) => {
+    const x = lerp(8, 112, u);
+    const l = x > 50 ? 1 : 0;
+    return { ground: [[0, 120, 0]], deck: 40, lamp: [54, 20, l], gate: [90, mv(u, 0.42, 0.55)], flash: l, a: { x, y: 42, act: 'run', face: 1, vx: 3, key: 'r' }, b: { x, y: 0, act: 'run', face: 1, vx: 3, key: 'r' } };
+  },
+  // 風に入った人が浮き、下を走る人を引き上げて、穴を越えさせる
   kite: (u) => {
-    const t = mv(u, 0.3, 0.85);
-    return { ground: [[0, 40, 12], [92, 120, 12]], a: { x: lerp(22, 74, u), y: 46 + sin(u * 12) * 3, act: 'cheer', face: 1 }, b: { x: lerp(16, 102, t), y: 12 + sin(t * Math.PI) * 24, act: t > 0 && t < 1 ? 'jump' : 'run', face: 1, vx: 3 } };
+    const up = mv(u, 0.05, 0.3);
+    const go = mv(u, 0.34, 0.92);
+    const t = clamp((go - 0.35) / 0.55, 0, 1);
+    return { ground: [[0, 46, 8], [88, 120, 8]], wind: [[4, 22, 6, 44], [4, 110, 44, 72]], flash: up === 1 ? 1 : 0, a: { x: lerp(12, 88, go), y: 10 + up * 42 + sin(u * 24) * 2, act: up < 1 ? 'fall' : 'cheer', face: 1 }, b: { x: lerp(32, 102, go), y: 8 + sin(t * Math.PI) * 18, act: t > 0 && t < 1 ? 'jump' : go > 0 && go < 1 ? 'run' : 'idle', face: 1, vx: 3, key: t > 0 && t < 0.6 ? 'A' : go > 0 && go < 1 ? 'r' : '' } };
+  },
+  // 1人がふんばり、もう1人が跳び越えて、くぐって戻る。縄が回ったら、2人で引く
+  mawasu: (u) => {
+    const j = mv(u, 0.08, 0.34);
+    const w = mv(u, 0.38, 0.62);
+    const f = u > 0.7 && u < 0.84;
+    const x = w ? lerp(98, 42, w) : lerp(46, 98, j);
+    return { ground: [[0, 120, 6]], post: [72, mv(u, 0.78, 0.96)], path: [48, 16, 56, 44, 72, 58, 90, 44, 98, 16, 80, 11, 60, 11], flash: f ? 1 : 0,
+      a: { x: 18, y: 6, act: f ? 'throw' : 'brace', face: 1, key: f ? 'bC' : 'b' }, b: { x, y: 6 + sin(j * Math.PI) * 46, act: j > 0 && j < 1 ? 'jump' : f ? 'throw' : w > 0 && w < 1 ? 'run' : 'idle', face: w > 0 && w < 1 ? -1 : 1, vx: 3, key: f ? 'bC' : j > 0 && j < 0.5 ? 'A' : w > 0 && w < 1 ? 'l' : '' }, over: x > 78 || w ? [72, 32] : undefined };
+  },
+  // 肩の外へ1人が降りて、こぶに縄を掛ける。2人で引く
+  kata: (u) => {
+    const q = mv(u, 0.12, 0.42);
+    const f = u > 0.6 && u < 0.78;
+    return { ground: [[0, 120, 4], [44, 120, 34]], head: [92, 34, 0], post: [44, mv(u, 0.68, 0.84) * 1.2, 34, 1], flash: f ? 1 : 0, a: { x: 66, y: 34, act: f ? 'throw' : 'brace', face: -1, key: f ? 'bC' : 'b' }, b: { x: lerp(54, 25, q), y: lerp(34, 12, q) + sin(q * Math.PI) * 22, act: f ? 'throw' : q > 0 ? 'fall' : 'idle', face: f ? 1 : -1, key: f ? 'C' : '' }, over: u > 0.36 && u < 0.76 ? [44, 54] : undefined };
+  },
+  // まげに縄を掛け、2人とも同じ側へ降りて重くなる → 傾く
+  mage: (u) => {
+    const q = mv(u, 0.1, 0.4);
+    const w = mv(u, 0.5, 0.95);
+    return { ground: [[0, 120, 2]], head: [84, 20, w], flash: w > 0 ? 1 : 0, a: { x: lerp(62, 28, q), y: lerp(40, 14, q) - w * 8, act: 'fall', face: 1, key: u > 0.44 ? 'd' : '' }, b: { x: lerp(74, 46, q), y: lerp(40, 22, q) - w * 8, act: 'fall', face: 1, key: u > 0.44 ? 'd' : '' }, over: q > 0.5 ? [84 - sin(w * 0.7) * 44, 20 + cos(w * 0.7) * 44] : undefined };
   },
   swing: (u) => {
     const an = cos(u * TAU) * -1;
-    return { ground: [[0, 22, 40]], ring: [[54, 66]], a: { x: 54, y: 38, act: 'hang', face: 1 }, b: { x: 54 + sin(an) * 38, y: 40 - cos(an) * 32, act: 'fall', face: 1, ang: -an * 0.7 } };
+    return { ground: [[0, 22, 40]], ring: [[54, 66]], a: { x: 54, y: 38, act: 'hang', face: 1, key: 'b' }, b: { x: 54 + sin(an) * 38, y: 40 - cos(an) * 32, act: 'fall', face: 1, ang: -an * 0.7, key: u < 0.5 ? 'r' : 'l' } };
   },
   reel: (u) => {
     const an = cos(u * TAU) * -1.1;
     const down = u < 0.27 || (u > 0.5 && u < 0.77) ? 1 : 0;
     const L = 1 - 0.3 * (0.5 - 0.5 * cos(u * TAU * 2));
-    return { ground: [[0, 22, 40]], ring: [[54, 66]], flash: down, a: { x: 54, y: 38, act: 'hang', face: 1 }, b: { x: 54 + sin(an) * 38 * L, y: 40 - cos(an) * 32 * L, act: 'fall', face: 1, ang: -an * 0.7 } };
+    return { ground: [[0, 22, 40]], ring: [[54, 66]], flash: down, a: { x: 54, y: 38, act: 'hang', face: 1, key: down ? 'bc' : 'b' }, b: { x: 54 + sin(an) * 38 * L, y: 40 - cos(an) * 32 * L, act: 'fall', face: 1, ang: -an * 0.7, key: u < 0.5 ? 'r' : 'l' } };
   },
 };
+const KEY_OF: Record<string, string> = { A: 'A', B: 'B', C: 'C', D: '↓', L: '←', R: '→' };
 registerEntLook('tehon', only('back', (c, e, d, k) => {
-  const W = 132;
-  const H = 88;
+  const W = 164;
+  const H = 108;
   const x = e.x + T / 2;
   const y = e.y + T;
   put(c, spr('tehon', -W / 2 - 12, -H - 62, W / 2 + 12, 6, () => {
-    for (const q of [-1, 1]) slab(q * 42 - 4, -52, 8, 54, 1, '#8d5f45', '#573931', '#c08f66', 1.6, 0.9);
+    for (const q of [-1, 1]) slab(q * 54 - 4, -52, 8, 54, 1, '#8d5f45', '#573931', '#c08f66', 1.6, 0.9);
     slab(-W / 2, -H - 40, W, H, 3, '#8f6147', '#573931', '#d3a673', 2.4, 1.2);
     if (!pen.edge) inner(rr(-W / 2 + 6, -H - 34, W - 12, H - 12, 1), '#f4e8cf');
     face(new Path2D(`M${-W / 2 - 9},${-H - 38} L0,${-H - 58} L${W / 2 + 9},${-H - 38} L${W / 2 + 5},${-H - 32} L0,${-H - 51} L${-W / 2 - 5},${-H - 32}Z`), '#6b5560', '#43323f', '#a08a90', 1.6, 0.9);
@@ -305,16 +397,145 @@ registerEntLook('tehon', only('back', (c, e, d, k) => {
   const per = d.act === 'swing' || d.act === 'reel' ? 2.4 : 2.6;
   const u = (k.time / per) % 1;
   const q = f(u);
-  const ox = x - 60;
-  const oy = y - 48;
   c.save();
   c.beginPath();
   c.rect(x - W / 2 + 6, y - H - 34, W - 12, H - 12);
   c.clip();
+  // 絵の中は幅120・高さ76で描いて、看板の大きさに広げる
+  const G = (W - 12) / 120;
+  c.translate(x, y - 47);
+  c.scale(G, G);
+  const ox = -60;
+  const oy = 0;
+  for (const [a, b, lo, hi] of q.wind ?? []) {
+    c.fillStyle = 'rgba(120,184,214,0.28)';
+    c.fillRect(ox + a, oy - hi, b - a, hi - lo);
+    c.strokeStyle = '#ffffff';
+    c.lineWidth = 1.6;
+    for (let n = 0; n < (b - a) / 9; n++) {
+      const v = (k.time * 1.1 + n * 0.37) % 1;
+      const wx = ox + a + 5 + n * 9;
+      const wy = oy - lerp(lo, hi, v);
+      c.beginPath();
+      c.moveTo(wx, wy);
+      c.lineTo(wx, Math.min(oy - lo, wy + 8));
+      c.stroke();
+    }
+  }
   c.fillStyle = '#8ba0b0';
   for (const [a, b, h] of q.ground) c.fillRect(ox + a, oy - h, b - a, h + 20);
   c.fillStyle = '#5a6c80';
   for (const [a, b, h] of q.ground) c.fillRect(ox + a, oy - h, b - a, 3);
+  if (q.deck) {
+    c.fillStyle = '#b98a50';
+    c.fillRect(ox, oy - q.deck, 120, 3.5);
+  }
+  if (q.gate) {
+    const g = q.deck ? 36 : 24;
+    c.fillStyle = '#8f6a2f';
+    c.fillRect(ox + q.gate[0] - 3, oy - (q.deck ? 0 : 46) - g, 6, g * (1 - q.gate[1]));
+  }
+  if (q.fuda) {
+    c.fillStyle = q.fuda[2] ? PAL.gold : '#e9b96b';
+    c.fillRect(ox + q.fuda[0] - 5, oy - q.fuda[1] - 12, 6, 16);
+    c.fillStyle = PAL.red;
+    c.fillRect(ox + q.fuda[0] - 3.5, oy - q.fuda[1] - 8, 3, 8);
+  }
+  for (const [wx, wy] of q.wood ?? []) {
+    c.fillStyle = '#e0a94e';
+    c.fillRect(ox + wx - 1, oy - wy - 12, 8, 13);
+    c.fillStyle = '#9b6f33';
+    for (const n of [3, 8]) c.fillRect(ox + wx - 1, oy - wy - 12 + n, 8, 1.4);
+  }
+  if (q.lamp) {
+    const [lx, ly, on] = q.lamp;
+    if (on) glowAt(c, PAL.gold, ox + lx, oy - ly, 22, 0.9);
+    c.fillStyle = '#5a4a42';
+    c.fillRect(ox + lx - 0.7, oy - 38, 1.4, 38 - ly - 8);
+    c.fillStyle = on ? '#ffd36b' : '#a99aa0';
+    c.beginPath();
+    c.ellipse(ox + lx, oy - ly, 6, 8, 0, 0, TAU);
+    c.fill();
+  }
+  if (q.post) {
+    // こぶ付きの石灯籠
+    c.save();
+    c.translate(ox + q.post[0], oy - (q.post[2] ?? 6));
+    c.rotate(-q.post[1] * 1.2);
+    c.fillStyle = '#8b95a2';
+    if (q.post[3]) c.fillRect(-2, -20, 4, 20);
+    else {
+      c.fillRect(-3.5, -38, 7, 38);
+      c.fillRect(-9, -48, 18, 10);
+      c.fillStyle = '#6b7584';
+      c.beginPath();
+      c.moveTo(-13, -47);
+      c.lineTo(0, -56);
+      c.lineTo(13, -47);
+      c.fill();
+    }
+    c.fillStyle = STRAW;
+    c.strokeStyle = '#8d5f2b';
+    c.lineWidth = 1.4;
+    c.beginPath();
+    c.arc(0, q.post[3] ? -20 : -26, 6, 0, TAU);
+    c.fill();
+    c.stroke();
+    c.restore();
+  }
+  if (q.head) {
+    // 弁慶の頭と、まげのこぶ
+    c.save();
+    c.translate(ox + q.head[0], oy - q.head[1]);
+    c.rotate(-q.head[2] * 0.7);
+    c.fillStyle = '#3a4468';
+    c.fillRect(-15, -6, 30, 30);
+    c.fillStyle = '#f1efe6';
+    c.beginPath();
+    c.arc(0, -16, 15, 0, TAU);
+    c.fill();
+    c.fillStyle = '#c98d63';
+    c.fillRect(-10, -20, 20, 11);
+    c.strokeStyle = '#2b1d2e';
+    c.lineWidth = 2.4;
+    c.beginPath();
+    c.moveTo(-8, -19);
+    c.lineTo(-2, -15.5);
+    c.moveTo(8, -19);
+    c.lineTo(2, -15.5);
+    c.stroke();
+    if (!q.post) {
+      c.fillStyle = STRAW;
+      c.strokeStyle = '#8d5f2b';
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.arc(0, -40, 6, 0, TAU);
+      c.fill();
+      c.stroke();
+      c.fillRect(-1.5, -34, 3, 4);
+    }
+    c.restore();
+  }
+  if (q.path && q.post && q.post[1] < 0.2) {
+    // 足取り
+    c.save();
+    c.setLineDash([3, 4]);
+    c.lineDashOffset = -k.time * 16;
+    c.strokeStyle = PAL.red;
+    c.lineWidth = 2;
+    c.beginPath();
+    q.path.forEach((v, n) => { if (n % 2) return; if (n) c.lineTo(ox + v, oy - q.path![n + 1]); else c.moveTo(ox + v, oy - q.path![1]); });
+    c.stroke();
+    c.setLineDash([]);
+    const n = q.path.length;
+    c.fillStyle = PAL.red;
+    c.beginPath();
+    c.moveTo(ox + q.path[n - 2] - 6, oy - q.path[n - 1]);
+    c.lineTo(ox + q.path[n - 2] + 2, oy - q.path[n - 1] - 4.5);
+    c.lineTo(ox + q.path[n - 2] + 2, oy - q.path[n - 1] + 4.5);
+    c.fill();
+    c.restore();
+  }
   for (const [rx, ry] of q.ring ?? []) {
     c.strokeStyle = '#8d5f2b';
     c.lineWidth = 4;
@@ -381,19 +602,15 @@ registerEntLook('tehon', only('back', (c, e, d, k) => {
     c.restore();
   }
   for (const [i, p] of [[0, q.a], [1, q.b]] as const) drawHero(c, { who: i as 0 | 1, x: ox + p.x, y: oy - p.y, face: p.face ?? 1, scale: 0.52, act: p.act, t: k.time, vx: p.vx ?? 0, vy: p.vy ?? 0, angle: p.ang ?? 0 });
-  if (q.down) {
-    // ↓の印
-    c.fillStyle = PAL.red;
-    const [px, py] = [ox + q.a.x + 17, oy - q.a.y - 14 + sin(u * 60) * 1.5];
-    c.beginPath();
-    c.moveTo(px - 3, py - 8);
-    c.lineTo(px + 3, py - 8);
-    c.lineTo(px + 3, py);
-    c.lineTo(px + 7, py);
-    c.lineTo(px, py + 8);
-    c.lineTo(px - 7, py);
-    c.lineTo(px - 3, py);
-    c.fill();
+  // 押すキー。小文字は、押しっぱなし
+  for (const [i, p] of [[0, q.a], [1, q.b]] as const) {
+    if (!p.key) continue;
+    const ks = [...p.key].map((w) => [keyOf(KEY_OF[w.toUpperCase()], i), w === w.toLowerCase()] as const);
+    const size = 13.5;
+    const all = ks.reduce((n, [w]) => n + keyWidth(c, w, size) + 1.5, -1.5);
+    let at = ox + clamp(p.x, all / 2 + 2, 118 - all / 2) - all / 2;
+    const ky = oy - Math.min(p.y + 31, 66);
+    for (const [w, held] of ks) at += keycap(c, w, at, ky, { size, hot: !held, press: held ? 1 : u * 8 % 1 > 0.5 ? 1 : 0 }) + 1.5;
   }
   c.restore();
 }));

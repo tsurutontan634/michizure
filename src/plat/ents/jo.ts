@@ -24,7 +24,8 @@
 //
 // ■ demo の場面 SCENES(look/jo.ts に動きがある)
 //   heads 頭に乗って跳ぶ / drum せーので太鼓 / link 片方が落ちるともう片方も / double 二段跳び / throw 投げ渡し / run 崩れる床 /
-//   flip1 自分が跳ぶと次の色が出る。相方が跳ぶと落ちる / seno せーので跳べば消えない / clap 跳ぶ人と打つ人 / brace 消えてもこらえる / duo そろって着地
+//   flip1 自分が跳ぶと次の色が出る。相方が跳ぶと落ちる / seno せーので跳べば消えない / clap 跳ぶ人と打つ人 / brace 消えてもこらえる / duo そろって着地 /
+//   aite 待つ人も跳ぶと消えない / ana 底に1人いる間だけ扉が開く / ya 下の人が矢を跳ぶと上の人が落ちる / kero カエルを抱いて、渡って、壺へ
 import { clamp } from '../../core/dmath.ts';
 import { BTN } from '../../core/types.ts';
 import { T } from '../consts.ts';

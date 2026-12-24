@@ -14,14 +14,14 @@ function* along(b: Bot, jumps: [number, number][], gap: number): BotGen {
 }
 
 function* s1run(b: Bot, gap: number): BotGen {
-  const p = 13 + bit(b, 0);
-  const q = 22 + bit(b, 1);
-  yield* along(b, [[8, 11.5], [p - 1.6, p + 2.1], [15.95, 19.5], [q - 1.6, q + 2.2]], gap);
+  const p = 14 + bit(b, 0);
+  const q = 23 + bit(b, 1);
+  yield* along(b, [[8, 11.5], [p - 1.6, p + 2.1], [16.95, 20.5], [q - 1.6, q + 2.2]], gap);
 }
 function* s1end(b: Bot, gap: number): BotGen {
-  const r = 30 + bit(b, 2);
-  yield* along(b, [[r - 1.6, r + 2.2], [33, 36.5]], gap);
-  yield* b.go(gap ? 43.4 : 44.6);
+  const r = 31 + bit(b, 2);
+  yield* along(b, [[r - 1.6, r + 2.2], [34.5, 38.2]], gap);
+  yield* b.go(gap ? 45.4 : 46.6);
 }
 
 /** 板を列 c で1枚ずつ降りて、行 row まで */
@@ -40,7 +40,7 @@ export const SOLVE: SecSolve[] = [
     function* (b) {
       yield* b.until(() => b.mateCol < b.col, '', 300, '先に行く');
       yield* s1run(b, 0);
-      yield* b.go(25.45);
+      yield* b.go(26.45);
       yield* b.until(() => b.sig('1a') > 0, '', 900);
       yield* b.until(() => b.row < 9.1, '', 400);
       yield* b.until(() => b.ent('mover').dy === 0, '', 400);
@@ -51,13 +51,13 @@ export const SOLVE: SecSolve[] = [
       yield* s1run(b, 2.4);
       yield* b.wait(8);
       if (b.me.on !== 3) {
-        yield* b.go(Math.max(23.8, b.col - 0.05));
-        yield* b.until(() => b.mate.on !== 0 && b.mateCol > 25.2, '', 600);
+        yield* b.go(Math.max(24.8, b.col - 0.05));
+        yield* b.until(() => b.mate.on !== 0 && b.mateCol > 26.2, '', 600);
         yield* b.jumpTo(b.mateCol);
       }
       yield* b.wait(6);
-      yield* b.jumpTo(26.8);
-      yield* b.go(28);
+      yield* b.jumpTo(27.8);
+      yield* b.go(29);
       yield* b.until(() => b.mateRow < 9.1, '', 600);
       yield* s1end(b, 0);
     },
@@ -101,7 +101,7 @@ export const SOLVE: SecSolve[] = [
       // とげを跳んで着くまでに、目の玉が着地の所へ戻ってこないか
       const safe = (e: (typeof eyes)[0], sp: number): boolean => {
         const c = b.entCol(e);
-        const end = (e.bx + 12) / 32 - b.ox + (e === eyes[0] ? 4 : 7);
+        const end = (e.bx + 12) / 32 - b.ox + (e === eyes[0] ? 4 : 6);
         return e.dir > 0 ? c > sp + 2.2 && end - c + (end - sp - 2.6) > 3.2 : c > sp + 5;
       };
       const go = function* (to: number, from: number): BotGen {

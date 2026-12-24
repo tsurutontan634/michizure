@@ -18,7 +18,7 @@ function* climb(b: Bot, c: number, r: number): BotGen {
   }
 }
 function* dan(b: Bot): BotGen {
-  const P: P2[] = [[4, 10], [12, 15], [18, 21], [23, 25], [18, 21], [12, 15], [5, 10]];
+  const P: P2[] = [[4, 10], [12, 15], [18, 21], [23, 25], [17, 20], [11, 14], [5, 9]];
   yield* calm(b);
   for (let i = 0; i + 1 < P.length; i++) yield* seno2(b, P[i], P[i + 1], i === 2 ? [0.7, 2] : undefined);
 }

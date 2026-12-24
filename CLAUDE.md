@@ -19,7 +19,9 @@ node tests/e2e-play.mjs          # 遅れと欠けのある回線で、2つの�
 node tests/e2e-release.mjs       # 公開する index.html そのものを、キーボードの操作だけで動かす(作り直した後に)
 node tests/e2e-lost.mjs          # 焼いた絵がブラウザに消されても、元の絵に戻るか(焼き置きを増やしたら必ず)
 node tests/e2e-mouse.mjs         # マウスだけで、題名から指さし・穴・しおり・結果まで
+node tests/e2e-solo.mjs          # 「1人でためす」。題名から屋台を選んで、機械の相方と遊び、題名へ戻るまで
 node tools/siori.ts rope 2       # しおりの見本を画面なしで動かす(引数なしで、全部が成り立っているか)
+node tools/reel.ts                # 題名の「見本」の名場面を録り直す(ステージや縁の力を直して tests/reel.test.ts が落ちたら。画面は tests/e2e-reel.mjs)
 node tools/shot.mjs --help       # 画面を撮る(使い方はファイルの先頭)
 ```
 
@@ -42,6 +44,7 @@ node tools/shot.mjs --help       # 画面を撮る(使い方はファイルの�
   そういう大きな変化は、確かになるまで映さない・鳴らさない(絵は `src/plat/view.ts` の `settle`、音と粒は `src/game/client.ts` の `SURE`)。足したら、ここにも足す。
 - わざと起こしている変わったこと(隠れた物が見える、跳んでいないのに床が替わる、など)は、不具合に見えないように、画面で理由を言う。
 - 外部のライブラリ・画像・音声ファイルは入れない(見出しの書体だけ Google Fonts から読む。読めなくても成立する)。
+  直下の `og.jpg` は、リンクを LINE や Discord に貼ったときの見出しの絵。ゲーム本体は読み込まない。
 - **焼き置き(1回だけ描いて使い回す canvas と Pattern)は、いつでも消える。** ブラウザが GPU を立て直すと、全部まっさらになる。
   覚えておく所には `whenLost(() => 捨てる)` を必ず書く(`src/art/ink.ts`)。canvas は `bake()` か `brushOf()` で作る。
 - `src` を直したら `index.html` も作り直して一緒にコミットする。版番号は中身から自動で決まり、版が違う2人はつながらず「開き直して」と案内される。

@@ -53,6 +53,8 @@ export const SOLVE: SecSolve[] = [
       yield* flip(b);
       yield* b.go(20);
       yield* flipped(b, at + 1);
+      yield* b.go(31.5);
+      yield* b.until(() => open(b, 'e'), '', 900);
       yield* b.go(38.4);
     },
     *z(b) {
@@ -62,6 +64,7 @@ export const SOLVE: SecSolve[] = [
       yield* b.go(31.5);
       yield* b.waitMate((q) => q.mateCol > 19.4 && Math.abs(q.mate.vx) < 0.5);
       yield* flip(b);
+      yield* b.until(() => open(b, 'e'), '', 900);
       yield* b.go(38.4);
     },
   },

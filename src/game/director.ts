@@ -11,6 +11,7 @@ import { addTotals, platAwards } from './awards.ts';
 import { chapterOpen, nextStage, openChapters, pastChapters, stageOpen, stagesOf, towerOpen } from './chapters.ts';
 import { endingScene, stepEnding } from './ending.ts';
 import { stepHub } from './hub.ts';
+import { fesNext, fesResult, startFes } from './meguri.ts';
 import { stepMini } from './minirun.ts';
 import { stepPick } from './pick.ts';
 import { makeTower, redoFloor, stepTower } from './tower.ts';
@@ -40,6 +41,8 @@ export function makeScene(w: World, r: Req): Scene {
       return { t: 'stage', id: r.id, s: initPlat(r.id, rndInt(w, 1 << 30)), k: 0, end: 0 };
     case 'mini':
       return { t: 'mini', id: r.id, phase: 'how', first: ((w.prog.minis[r.id]?.n ?? 0) & 1) as 0 | 1, k: 0, ready: [0, 0], m: null, res: null };
+    case 'fes':
+      return fesResult(w);
     case 'ending':
       return endingScene();
     case 'tower':
@@ -95,6 +98,7 @@ function setScene(w: World, r: Req): void {
     w.progN++;
   }
   w.scene = makeScene(w, r);
+  if (r.t !== 'mini' && r.t !== 'fes') w.fes = null; // 途中で抜けたら、めぐりはおしまい
   w.n++;
   w.pause = null;
 }
@@ -106,7 +110,7 @@ export function pauseItems(w: World): { id: 'go' | 'redo' | 'skip' | 'set' | 'hu
   const s = w.scene;
   if (s.t === 'hub') return [{ id: 'go', name: 'つづける' }, { id: 'set', name: '設定' }, { id: 'leave', name: '題名へもどる' }];
   const redo = s.t === 'mini' ? '最初からやり直す' : s.t === 'tower' ? 'やり直す(緒が1本切れる)' : '灯籠からやり直す';
-  const items = [{ id: 'go' as const, name: 'つづける' }, { id: 'redo' as const, name: redo }, { id: 'set' as const, name: '設定' }, { id: 'hub' as const, name: '境内へもどる' }];
+  const items = [{ id: 'go' as const, name: 'つづける' }, { id: 'redo' as const, name: redo }, { id: 'set' as const, name: '設定' }, { id: 'hub' as const, name: w.fes ? (w.solo ? 'めぐりをやめて一覧へ' : 'めぐりをやめて境内へ') : w.solo ? '屋台の一覧へ' : '境内へもどる' }];
   // 何度もやられた所は、先へ進めるようにする(メダルは付かない)
   if (s.t === 'stage' && !s.end && s.s.fails >= SKIP_AFTER) return [...items.slice(0, 2), { id: 'skip', name: '次の灯籠へ飛ばす' }, ...items.slice(2)];
   return items;
@@ -210,7 +214,7 @@ function stepPause(w: World, pads: Pads, fx: Fx): void {
         else if (sc.t === 'tower') redoFloor(sc, fx);
       } else if (id === 'skip') {
         if (w.scene.t === 'stage') skipSection(w.scene.s, fx);
-      } else if (id === 'hub') go(w, { t: 'hub', at: homeGate(w) });
+      } else if (id === 'hub') go(w, w.solo && w.scene.t === 'mini' ? fairReq(w.scene.id) : { t: 'hub', at: homeGate(w) });
       else if (id === 'leave') fx('my_leave', 0, 0, i);
       return;
     }
@@ -222,7 +226,7 @@ export function homeGate(w: World): string {
   if (s.t === 'stage') return 'ch' + getLevel(s.id).def.ch;
   if (s.t === 'mini') return 'fair';
   if (s.t === 'tower') return 'tower';
-  if (s.t === 'result') return s.kind === 'mini' ? 'fair' : s.kind === 'tower' ? 'tower' : 'ch' + getLevel(s.id).def.ch;
+  if (s.t === 'result') return s.kind === 'mini' || s.kind === 'fes' ? 'fair' : s.kind === 'tower' ? 'tower' : 'ch' + getLevel(s.id).def.ch;
   return '';
 }
 
@@ -301,9 +305,14 @@ export function stick(w: World, hero: -1 | 0 | 1, kind: number): void {
   if (hero >= 0) w.fuda[hero ^ w.swap] = kind;
 }
 
+/** 結果の画面で選べるもの */
+export function resultItems(w: World, s: ResultScene): readonly string[] {
+  const home = w.solo ? 'おしまい' : '境内へ';
+  if (s.kind === 'mini' && w.fes) return [fesNext(w.fes) ? 'つぎの屋台へ' : `${w.fes.list.length}軒の成績を見る`, w.solo ? home : 'めぐりをやめる'];
+  return { stage: ['つぎへ', 'もう一回', '境内へ'], mini: ['もう一回', 'ほかの屋台', home], tower: ['もう一回', '境内へ'], fes: ['もう一回り', home] }[s.kind];
+}
 /** 屋台の一覧を開いた境内。カーソルは、いま遊んでいた屋台に合わせておく */
 export const fairReq = (id: string): Req => ({ t: 'hub', at: 'fair', menu: { kind: 'fair', at: Math.max(0, MINIS.findIndex((m) => m.id === id)) } });
-export const RESULT_ITEMS = { stage: ['つぎへ', 'もう一回', '境内へ'], mini: ['もう一回', 'ほかの屋台', '境内へ'], tower: ['もう一回', '境内へ', '境内へ'] } as const;
 
 function stepResult(w: World, pads: Pads, fx: Fx): void {
   const s = w.scene;
@@ -322,8 +331,7 @@ function stepResult(w: World, pads: Pads, fx: Fx): void {
     if ((pads[0].pressed | pads[1].pressed) & BTN.A && s.k > 30) s.k = open;
     return;
   }
-  const items = RESULT_ITEMS[s.kind];
-  const n = s.kind === 'tower' ? 2 : items.length;
+  const n = resultItems(w, s).length;
   const sel = stepPick(s, pads, { n, move: (q, p) => (q + (p.pressed & (BTN.DOWN | BTN.RIGHT) ? 1 : 0) - (p.pressed & (BTN.UP | BTN.LEFT) ? 1 : 0) + n) % n }, fx);
   if (sel < 0 || w.wipe) return;
   if (s.kind === 'stage') {
@@ -336,6 +344,12 @@ function stepResult(w: World, pads: Pads, fx: Fx): void {
       if (d.outro?.length && !w.prog.seen['o-' + s.id]) to = { t: 'talk', lines: d.outro, then: to, seen: 'o-' + s.id };
       go(w, to);
     }
+  } else if (s.kind === 'fes') {
+    if (sel === 0) startFes(w);
+    else go(w, { t: 'hub', at: 'fair' });
+  } else if (s.kind === 'mini' && w.fes) {
+    const id = fesNext(w.fes);
+    go(w, sel ? { t: 'hub', at: 'fair' } : id ? { t: 'mini', id } : { t: 'fes' });
   } else if (s.kind === 'mini') {
     if (sel === 0) go(w, { t: 'mini', id: s.id });
     else go(w, sel === 1 ? fairReq(s.id) : { t: 'hub', at: 'fair' });

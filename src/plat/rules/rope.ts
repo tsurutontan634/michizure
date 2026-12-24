@@ -31,11 +31,11 @@
 //   ・足した統計: st.sukka 空振り / st.onjin 引き上げた / st.chuzuri 宙づりの長さ(f) / st.otoshi 引っぱり落とした
 import { approach, clamp } from '../../core/dmath.ts';
 import { BTN } from '../../core/types.ts';
-import { EPS, T } from '../consts.ts';
+import { COYOTE, EPS, T } from '../consts.ts';
 import { kiteOn } from './tako.ts';
 import { TL, cornersIn, isSolidCode, tileAt } from '../level.ts';
 import type { Corner, Level } from '../level.ts';
-import { heroX, heroY, hit, sweepX, wallAt } from '../phys.ts';
+import { heroX, heroY, hit, sweepX, sweepY, wallAt } from '../phys.ts';
 import { registerRule } from '../reg.ts';
 import type { Ctx } from '../reg.ts';
 import type { Ent, Hero, PlatState, RopeState } from '../state.ts';
@@ -81,6 +81,7 @@ export interface Rope extends RopeState {
   miss: Two; // 空振りの演出の残り
   keep: number; // 巻いた長さを保つ残り
   lift: Two; // 引かれて飛んでいる残り
+  haul: Two; // そのうち、ふんばった相方に引き上げられた分(縁へひとりでに乗る)
   saved: Two; // 下から引き上げられている途中
   vx: Two; // 操作の前の横の速さ(振り子で使う)
   tire: Two; // 我慢の残り
@@ -286,7 +287,7 @@ export function newRope(s: PlatState, lv: Level, len = ROPE_MAX): Rope {
   const z = (v = 0): Two => [v, v];
   const r: Rope = {
     L: len, max: len, wr: [], a: tie(s.h[0]), b: tie(s.h[1]), tight: 0, pull: z(),
-    wind: z(), miss: z(), keep: 0, lift: z(), saved: z(), vx: z(), tire: z(F.TIRE), numb: z(), yf: z(-999), heavy: z(), ride: z(-1), ready: z(), burn: 0, burnF: -9,
+    wind: z(), miss: z(), keep: 0, lift: z(), haul: z(), saved: z(), vx: z(), tire: z(F.TIRE), numb: z(), yf: z(-999), heavy: z(), ride: z(-1), ready: z(), burn: 0, burnF: -9,
   };
   layRope(s, lv, r);
   return r;
@@ -476,6 +477,7 @@ function yank(i: 0 | 1, k: Ctx, r: Rope): void {
   const uh = unit(tie(h), nextOf(r, i));
   const uq = unit(tie(q), nextOf(r, o));
   const stood = q.on !== 0;
+  const air = h.on === 0; // 空中で引いても、自分は浮き直さない(棒立ちの相方を使った二段跳びになるため)
   const kick = (j: 0 | 1, u: P, v: number): void => {
     const b = s.h[j];
     if (b.grab || r.ride[j] >= 0) return;
@@ -483,8 +485,9 @@ function yank(i: 0 | 1, k: Ctx, r: Rope): void {
     const add = clamp(Math.max(now, 0) * 0.6 + v, 0, F.YANK_CAP) - now;
     if (add <= 0) return;
     push(b, u, add);
-    if (b.vy * b.g > -F.LIFT && Math.abs(u[0]) > 0.35) b.vy = -b.g * F.LIFT;
+    if (b.vy * b.g > -F.LIFT && Math.abs(u[0]) > 0.35 && !(j === i && air)) b.vy = -b.g * F.LIFT;
     r.lift[j] = F.LIFTED;
+    r.haul[j] = j !== i && h.grab ? F.LIFTED : 0;
     if (b.vy * b.g < -2) {
       b.on = 0;
       b.coy = 0;
@@ -606,6 +609,8 @@ registerRule('rope', {
         const h = s.h[i];
         const o = s.h[1 - i];
         h.clS = 0; // 縄で引かれたら、また壁につかまれる
+        // 凧に軽く吊られて、足が地面をかすめている間は、いつでも跳べる
+        if (!h.on && !h.grab && !h.jumped && r.ride[i] < 0 && r.lift[i] === 0 && Math.abs(h.vy) < 1.5 && Math.abs(sweepY(s, lv, h, h.g * 7, false)) < 7) h.coy = COYOTE;
         if (h.on && !h.grab && !(o.on && Math.abs(o.vx) < 0.3)) h.slip = 1;
       }
       if (was < 0.97 && jolt > 3) fx('rope_tight', (r.a[0] + r.b[0]) / 2, (r.a[1] + r.b[1]) / 2, clamp(jolt / 10, 0, 1));
@@ -695,14 +700,17 @@ function intoSwing(h: Hero, u: P): void {
 }
 /** 引き上げられて縁の近くまで来たら、その上に乗せる */
 function climbLedge(k: Ctx, r: Rope, i: 0 | 1): void {
-  const { s, lv } = k;
+  const { s, lv, pads } = k;
   const h = s.h[i];
   if (r.lift[i] > 0) r.lift[i]--;
+  if (r.haul[i] > 0) r.haul[i]--;
   if (h.on || fixed(s, r, i) || h.g !== 1 || h.vy < -2) return;
   if (!(r.lift[i] > 0) && !(r.tight > 0.98 && h.air > 8)) return; // 穴の中で張り合っているだけの人は乗せない
   const x0 = h.x;
   const y0 = h.y;
   for (const dir of [1, -1] as const) {
+    // ふんばった相方に引き上げてもらったときは、ひとりでに乗る。ぶら下がっているだけなら、自分で縁の方へ倒す(棒立ちの相方を、つるべで運べないように)
+    if (!(r.haul[i] > 0) && pads[i].x !== dir) continue;
     const m = Math.abs(sweepX(s, lv, h, dir * 6));
     if (m >= 6 || hit.kind !== 1) continue;
     for (let up = 2; up <= F.LEDGE; up += 2) {

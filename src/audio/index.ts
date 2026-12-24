@@ -187,6 +187,13 @@ export const audio = {
     begin(o?.fade ?? 0.8, o?.at ?? 0);
   },
 
+  /** 曲の前奏が終わる拍。music の at に渡すと、いきなり主題から始まる(題名の「見本」で、場面ごとに短く流すとき) */
+  intro(id: string | null): number {
+    const d = id ? defOf(id) : undefined;
+    const f = d?.form[0];
+    return d && f ? d.sec[typeof f === 'string' ? f : f.s].bars * d.beats : 0;
+  },
+
   /** 盛り上がり 0〜1 */
   tension(n: number): void {
     const v = unit(n);

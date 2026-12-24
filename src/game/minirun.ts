@@ -28,7 +28,8 @@ export function stepMini(w: World, pads: Pads, fx: Fx): void {
         }
         if (pads[i].pressed & BTN.B) {
           if (s.ready[i]) s.ready[i] = 0;
-          else {
+          else if (!w.fes) {
+            // 縁日めぐりの間は、押し間違いで丸ごと消えないように、ここからは抜けない(やめるのは一時停止から)
             fx('ui_back');
             go(w, fairReq(s.id));
             return;
@@ -84,6 +85,7 @@ function finish(w: World): void {
   if (r.winner >= 0) rec.wins[r.winner as 0 | 1]++;
   w.prog.minis[s.id] = rec;
   w.progN++;
+  if (w.fes && w.fes.list[w.fes.got.length] === s.id) w.fes.got.push({ medal: r.medal, winner: r.winner as -1 | 0 | 1 });
   const res: ResultScene = {
     t: 'result', kind: 'mini', id: s.id, k: 0, medal: r.medal, best: best ? 1 : 0, time: 0, deaths: 0, score: r.score, winner: r.winner,
     gu: gain, guMax: 0, blame: [0, 0], awards: def?.awards?.(r) ?? [], at: [0, 0], ready: [0, 0],

@@ -96,7 +96,7 @@ function* chu(b: Bot): BotGen {
     }
     yield* matta(b);
     if (!b.s.x.mag.bond.v) yield* zurasu(b);
-    yield* b.until(() => e.mode !== 'open' || e.t0 < 66 || (e.t0 >= 122 && e.t0 < 185), '', 200, '色が変わる');
+    yield* b.until(() => e.mode !== 'open' || e.t0 < 120 || (e.t0 >= 182 && e.t0 < 300), '', 200, '色が変わる');
     if (e.mode === 'open') {
       yield* osu(b, e.pol);
       yield* b.until(() => e.mode !== 'open' && b.ground, '', 300, '当たる');

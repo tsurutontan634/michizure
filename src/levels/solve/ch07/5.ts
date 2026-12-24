@@ -15,6 +15,8 @@ function* lift(b: Bot, c: number): BotGen {
 function* ride(b: Bot, n: number, up: number, o: March = {}): BotGen {
   yield* march(b, 0, { ...o, stop: () => true, end: () => { const e = b.s.e.filter((q) => q.t === 'ni_lift' && q.sec === b.sec)[n]; return e.by - e.y >= up; } });
 }
+/** 声の台: 2人とも乗っていて、まだ上がっていなければ叫ぶ */
+const yell = (b: Bot) => () => b.me.on === 2 && b.mate.on === 2 && b.s.e.some((e) => e.t === 'ni_lift' && e.id === b.me.onId && !e.fired);
 function* ignite(b: Bot): BotGen {
   yield* march(b, 72, { jump: [12, 18, 36], duck: [[28, 30]], shout: fuseLow(380)(b) });
 }
@@ -33,9 +35,9 @@ function* steps(b: Bot): BotGen {
   const f = front(b);
   const shout = fuseLow(400)(b);
   yield* march(b, f ? 39 : 35.2, { jump: [16, 22, 28], shout, stop: spark(b) });
-  yield* ride(b, 1, 191, { shout });
+  yield* ride(b, 1, 191, { shout: yell(b) });
   yield* march(b, f ? 5.6 : 1.8, { dir: -1, jump: [28, 22, 16], shout, stop: spark(b) });
-  yield* ride(b, 0, 159, { shout });
+  yield* ride(b, 0, 159, { shout: yell(b) });
   yield* march(b, 50, { jump: [12, 20], duck: [[28, 30]], shout, stop: spark(b) });
 }
 /** 台の右か左へ。先に着いた人が奥 */
@@ -59,6 +61,10 @@ function* launch(b: Bot): BotGen {
     const c = b.s.x.ni.call;
     yield word(...(lead < 35.4 ? 'R' : ''), ...(both && on > my && on < my + 3 && lead > 33 ? 'A' : ''), ...(thr > my && thr < my + 3 ? 'B' : ''), ...(c.who === 1 - b.i && k % 2 ? 'C' : ''));
   }
+  // 筒に入ったら、たまや〜と叫んで、すぐ打ち上げる
+  yield* b.until(() => b.s.e.some((e) => e.t === 'ni_tsutsu' && e.ph === 2 && e.tm > 10) && b.ground, '', 300, '筒に入らない');
+  yield* b.react();
+  if (b.s.x.ni.call.cd === 0) yield word('C');
   yield* b.until(() => b.ground && b.s.e.some((e) => e.t === 'ni_tsutsu' && e.ph === 3) && b.col > 48, '', 700, '発射しない');
   yield* b.run(b.i ? 54.8 : 54);
 }
@@ -78,7 +84,7 @@ export const SOLVE: SecSolve[] = [
   { // ③ ヅレが先に渡って受ける → 段の上へ → 口。後半は、ころがし → 穴越え → 口
     *m(b) {
       yield* b.waitMate(() => b.mateCol > b.col + 1);
-      yield* takeAt(b, 3.5);
+      yield* takeAt(b, 5.5);
       yield* b.go(7.8);
       yield* pass(b, 'R');
       yield* b.run(8.9);
@@ -91,9 +97,8 @@ export const SOLVE: SecSolve[] = [
       yield* b.go(23.4);
       yield* toss(b, 'R');
       yield* opened(b);
-      yield* b.go(33);
+      yield* b.go(36.4);
       yield* b.waitMate(() => b.mateCol > 42);
-      yield* b.go(34.5);
       yield* catchIt(b, 60);
       yield* b.go(38.5);
       yield* b.waitMate(() => b.mateCol > 50.2);

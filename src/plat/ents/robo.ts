@@ -271,7 +271,8 @@ registerEnt('roi', {
     } else if (e.st === 1) {
       // 離れすぎたら足を速めて、いつも画面の端に見えるように
       const far = cxOf(r) - e.x > (d.back ?? 14) * T;
-      const v = (d.spd ?? 1.6) * (far ? d.catchup ?? 2 : 1);
+      // やられるたびに、少しずつ遅くなる(5回まで)
+      const v = (d.spd ?? 1.6) * (far ? d.catchup ?? 2 : 1) * (1 - 0.07 * Math.min(5, k.s.fails));
       e.v += (v - e.v) * 0.06;
       e.x += e.v;
       if (Math.floor(e.tm / 26) !== Math.floor((e.tm - 1) / 26)) k.fx('robo_oiashi', e.x - 60, e.y, e.k === 'neko' ? 1 : 0);

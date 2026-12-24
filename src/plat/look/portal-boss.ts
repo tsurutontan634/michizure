@@ -2,7 +2,7 @@
 import { PAL, fade, pen } from '../../art/ink.ts';
 import { ON, TAU, circle, clamp, evilEye, flat, glowAt, inner, lookAt, outBack, poly, put, putAt, rr, sin, smooth, spr } from '../../art/props/kit.ts';
 import type { PropCtx } from '../../art/props/kit.ts';
-import { text } from '../../art/ui.ts';
+import { panel, text } from '../../art/ui.ts';
 import { T } from '../consts.ts';
 import { registerEntLook } from '../look.ts';
 import type { LookCtx } from '../look.ts';
@@ -20,6 +20,17 @@ const RIM = { edge: 3, edgeCol: ON.r, shadow: 0.2 };
 const px = (e: Ent, k: LookCtx, col: number): number => k.lv.secs[e.sec].x + col * T;
 const py = (e: Ent, k: LookCtx, row: number): number => k.lv.secs[e.sec].y + row * T;
 
+/** 8-5⑤: 次にすることが変わったときだけ出す一言 */
+function serifu(c: C2D, e: Ent, k: LookCtx): void {
+  const q = k.s.e.find((n) => n.t === 'po_nyan' && !n.gone);
+  let line = '';
+  if (e.st === 'end') {
+    if (e.tm > 90 && k.s.h.every((h) => h.x < px(e, k, 11))) line = '今度は2人で回って、左の壁から飛び出せ!';
+  } else if (q?.st === 1) line = '目を回した! 扉を開けて、左の壁へ撃て!';
+  if (!line || k.s.dead) return;
+  panel(c, 480 - 190, 480, 380, 38, { kind: 'paper', r: 12 });
+  text(c, line, 480, 499, { size: 18, align: 'center', base: 'middle', color: PAL.ink });
+}
 /** 猫の顔。原点が顔の中心、耳を入れて高さ約170 */
 const head = () => spr('pbhead', -92, -100, 92, 74, (q) => {
   for (const s of [-1, 1]) flat(poly(s * 76, -10, s * 74, -92, s * 24, -56), KE);
@@ -130,6 +141,7 @@ registerEntLook('po_biri', (c, e, d, k, layer) => {
       c.fill();
     }
     c.restore();
+    if (d.mode === 'liquid') serifu(c, e, k);
     return;
   }
   if (!live) return;

@@ -34,22 +34,15 @@ function* put(b: Bot): BotGen {
   yield* b.wait(4);
 }
 
-// ① 前半(青から3回)と後半(青から4回)
-function* half1(b: Bot): BotGen {
-  yield* leap(b, 6.7, 10.4);
-  yield* to(b, 11.4);
-  yield* hop(b, 15.8);
-  yield* to(b, 17.4);
-  yield* hop(b, 21.4);
-}
+// ① 青から4回
 function* half2(b: Bot): BotGen {
-  yield* leap(b, 24.7, 27.2);
-  yield* to(b, 28.5);
-  yield* hop(b, 32);
-  yield* to(b, 33.4);
-  yield* hop(b, 37.8);
-  yield* to(b, 39.4);
-  yield* hop(b, 43);
+  yield* leap(b, 9.7, 12.2);
+  yield* to(b, 13.5);
+  yield* hop(b, 17);
+  yield* to(b, 18.4);
+  yield* hop(b, 22.8);
+  yield* to(b, 24.4);
+  yield* hop(b, 28);
 }
 
 /** 朱を守る。入れ替わりそうなら打ち消し、入れ替わってしまったら打って戻す */
@@ -141,36 +134,21 @@ export const SOLVE: SecSolve[] = [
   {
     // ミチが抱く、ヅレが渡る
     *m(b) {
-      const f = frogs(b)[0];
-      yield* b.waitMate((x) => x.mateCol < 1.7 || x.mateCol < x.col - 1);
-      yield* b.until(() => b.s.flip === 1 && !warn(b) && f.tm > 14 && f.tm < 30, '', 800, '鳴いたすぐ後');
-      yield* half1(b);
-      yield* take(b, 0);
-      yield* b.waitMate((x) => x.mateCol > 21 && still(x));
-      yield* put(b);
-      yield* b.wait(70);
       yield* take(b, 0);
       yield* b.until(() => b.sig('futa') > 0, '', 900, 'ふた');
-      yield* to(b, 20.5);
+      yield* to(b, 3.5);
       yield* b.until(() => b.me.hold < 0, '', 100, '壺');
       yield* set(b, 1);
       yield* half2(b);
-      yield* to(b, 53);
+      yield* to(b, 38);
     },
     *z(b) {
-      yield* to(b, 1);
-      yield* b.waitMate((x) => x.mate.hold >= 0);
-      yield* set(b, 1);
-      yield* half1(b);
-      yield* b.go(23);
-      yield* b.waitMate((x) => x.mate.hold < 0);
-      yield* b.wait(30);
       yield* b.waitMate((x) => x.mate.hold >= 0);
       yield* set(b, 1);
       yield* half2(b);
-      yield* b.go(44.5);
-      yield* b.waitMate((x) => x.mateCol > 41 && still(x));
-      yield* to(b, 51.8);
+      yield* b.go(29.5);
+      yield* b.waitMate((x) => x.mateCol > 26 && still(x));
+      yield* to(b, 36.8);
     },
   },
   {

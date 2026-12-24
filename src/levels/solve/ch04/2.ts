@@ -100,18 +100,17 @@ const s3: SecSolve = {
 };
 /** ノコが、相方の通る高さから離れていく所か(d<0 なら昇っている) */
 const SAW = (y: number, d: number) => d > 0 && y > 4 && y < 5;
-/** ④ 尺取り虫。石に乗る → 相方が追い越す → 相方が でか になる */
-const RACK = [1, 11, 1, 11, 1, 11];
-const ido = (me: 0 | 1) => function* (b: Bot): BotGen {
-  const a = new Omo(b, 48);
+/** ④⑤ 尺取り虫。石に乗る → 相方が追い越す → 相方が でか になる。path=[昇る先の高さ, 降りる列] をたどり、着くたびに石(列 st)に乗る */
+const ido = (base: number, st0: number, path: [number, number, number][], gu: number) => function* (b: Bot): BotGen {
+  const a = new Omo(b, base);
   /** 昇るのは、いつも自分の棚の側の壁ぎわ。出る前に、ノコが反対側にいる時を選ぶ */
-  const clear = (x: number): boolean => {
+  const clear = (x: number, top: number): boolean => {
     let ok = true;
     for (const e of a.ents('saw')) {
       const dx = a.ex(e);
       const v = (e.dir * 1.11) / 32;
       const up = a.ey(e) + 0.7 - (a.h + 0.35);
-      if (up < 0 || up > 12.5) continue;
+      if (up < 0 || up > top - a.h + 1.5) continue;
       // 昇り始めてから、ノコの高さを通り過ぎるまでの間じゅう、離れているか
       for (let f = 4 + ((up - 1.4) * 32) / 3.6; f < 20 + ((up + 1.3) * 32) / 3.3; f += 3) {
         let q = dx + v * f;
@@ -122,41 +121,59 @@ const ido = (me: 0 | 1) => function* (b: Bot): BotGen {
     }
     return ok;
   };
-  let y = 0;
-  if (me === 0) yield* a.be(1);
-  else yield* a.until(() => a.tiny);
-  for (let n = me; ; n += 2) {
-    if (me === 0 || n > 1) {
+  if (st0 < 0) yield* a.until(() => a.tiny);
+  let st = st0;
+  for (const [to, land, next] of path) {
+    if (st >= 0) {
       // いまの棚で石に乗り、相方が追い越すのを待つ
-      yield* a.go(RACK[y / 6]);
+      yield* a.go(st);
       yield* a.be(1);
-      yield* a.idle(RACK[y / 6], () => a.me.size < 0 && a.mate.size > 0);
-      if (y === 30) break;
+      yield* a.idle(st, () => a.me.size < 0 && a.mate.size > 0);
     }
-    const to = Math.min(30, y === 0 && me === 1 ? 6 : y + 12);
     // 中央へ出るのは、その棚の風が吹いてから
-    const edge = RACK[y / 6] < 6 ? 3.4 : 8.6;
+    const left = a.x < 6;
+    const edge = left ? 3.4 : 8.6;
     yield* a.go(edge);
     yield* a.until(() => b.s.e.some((e) => e.t === 'sz_kaze' && e.sec === b.sec && e.pow > 0.9 && a.h > a.ey(e) - 0.1 && a.h < a.ey(e) + 9));
-    const by = edge < 6 ? 4.4 : 7.6;
-    yield* a.until(() => clear(by));
+    const by = left ? 4.4 : 7.6;
+    yield* a.until(() => clear(by, to));
     yield* b.react();
     yield* a.until(() => !a.me.on && Math.abs(a.x - edge) > 0.6, () => a.key(by) + (a.me.air < 6 ? 'A' : ''), 60);
     // 最後のひと昇りは、棚を通り越して具まで
-    if (to === 30 && me === 0) yield* a.until(() => (b.s.gu & 2) > 0 || a.h > 35.2, () => a.key(a.h > 29 ? 6.4 : by), 400);
-    yield* a.until(() => a.h > to - 0.05 && a.me.on > 0, () => a.key(a.h > to + 0.05 ? (RACK[to / 6] < 6 ? 2.4 : 9.6) : by));
-    y = to;
-    if (me === 0 && y === 30) break;
-    if (me === 1 && y === 30) {
-      yield* a.go(RACK[5]);
-      yield* a.be(1);
-      yield* a.idle(RACK[5], () => a.qh > 29.9 && a.mate.on > 0);
-      break;
-    }
+    if (gu && next < 0) yield* a.until(() => (b.s.gu & gu) > 0 || (a.me.vy > 0 && a.h > to + 1), () => a.key(a.h > to - 1 ? 6.4 : by), 400);
+    yield* a.until(() => a.h > to - 0.05 && a.me.on > 0, () => a.key(a.h > to + 0.05 ? land : by));
+    st = next;
   }
-  yield* a.meet(14.5);
+  if (st < 0) return;
+  // 着いた先で石に乗り、相方を上げる
+  yield* a.go(st);
+  yield* a.be(1);
+  yield* a.idle(st, () => a.qh > a.h - 0.1 && a.mate.on > 0);
 };
-const s4: SecSolve = { m: ido(0), z: ido(1) };
+const s4: SecSolve = {
+  *m(b) {
+    yield* ido(48, 1, [[12, 2.4, 1], [18, 9.6, -1]], 0)(b);
+    yield* new Omo(b, 48).meet(15.5);
+  },
+  *z(b) {
+    yield* ido(48, -1, [[6, 9.6, 11], [18, 9.6, 11]], 0)(b);
+    yield* new Omo(b, 48).meet(15.5);
+  },
+};
+const s4b: SecSolve = {
+  *m(b) {
+    const a = new Omo(b, 30);
+    yield* ido(30, 1, [[12, 2.4, 1]], 0)(b);
+    yield* a.until(() => a.me.size === 0);
+    yield* a.leap(4, 9.6);
+    yield* a.meet(14.5);
+  },
+  *z(b) {
+    yield* ido(30, -1, [[6, 9.6, 11], [12, 9.6, -1]], 2)(b);
+    yield* new Omo(b, 30).be(0);
+    yield* new Omo(b, 30).meet(14.5);
+  },
+};
 /** ⑤ でか が歩き、ちび が糸の角度で鈴と障害に合わせる */
 const th = (a: Omo, t: number): string => {
   const k = a.z.kite;
@@ -233,4 +250,4 @@ const s6: SecSolve = {
     yield* a.meet(28.5);
   },
 };
-export const SOLVE: SecSolve[] = [s1, s2, s3, s4, s5, s6];
+export const SOLVE: SecSolve[] = [s1, s2, s3, s4, s4b, s5, s6];

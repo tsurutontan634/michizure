@@ -22,7 +22,7 @@ const must = (ok, name, more = '') => {
   console.log(`${ok ? '○' : '×'} ${name}${more ? ` (${more})` : ''}`);
 };
 p.on('pageerror', (e) => must(false, 'エラーが出ない', e.message.slice(0, 200)));
-await p.goto(pathToFileURL(html).href + '?dev');
+await p.goto(pathToFileURL(html).href + '?dev&title');
 await p.waitForTimeout(700);
 /** 画面(960x540)の座標を、窓の座標へ */
 const pos = async (x, y) => p.evaluate(([X, Y]) => { const r = document.getElementById('c').getBoundingClientRect(); return [r.left + (X * r.width) / 960, r.top + (Y * r.height) / 540]; }, [x, y]);
@@ -34,10 +34,13 @@ const shot = (name) => dir && p.screenshot({ path: join(dir, `${String(n++).padS
 const stage = async (id, sec = 0) => { await p.evaluate(([i, q]) => { mz.stage(i, q, 0); }, [id, sec]); await p.waitForTimeout(900); };
 
 // 題名から、押すだけで始まる
-await click(480, 390); // 1台で2人
-await p.waitForTimeout(500);
+await p.waitForFunction(() => window.mz?.client.front?.items.length > 3, null, { timeout: 15000 });
+must(!(await get('(w) => !!w')), '題名が出ている');
+await click(400, 427); // 1台で2人
+await p.waitForTimeout(700);
 await click(385, 444); // はじめる
-await p.waitForTimeout(1800);
+await p.waitForFunction(() => window.mz.world(), null, { timeout: 8000 }).catch(() => 0);
+await p.waitForTimeout(1200);
 must(await get('(w) => !!w'), '題名と「1台で2人」を、マウスだけで始められる');
 
 // 指さし

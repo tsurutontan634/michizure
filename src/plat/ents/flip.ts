@@ -205,7 +205,7 @@ registerEnt('metro', {
     }
     if (e.n >= seq.length) return;
     e.tm++;
-    if (e.tm === seq[e.n] - 30) k.fx('frog_fuku', mid(e), e.y);
+    if (e.tm === seq[e.n] - 45) k.fx('frog_fuku', mid(e), e.y);
     if (e.tm >= seq[e.n]) {
       e.tm = 0;
       e.n++;

@@ -2224,6 +2224,9 @@ export function drawHero(ctx: C2, p: HeroPose): void {
   c.restore();
 }
 
+/** 直前に drawHero で描いた主役の、顔の中心(両目の間)と傾き、両手の先。体の座標(足もとが原点)。落書きや持ち物を重ねるのに使う */
+export const lastFace = (): { x: number; y: number; rot: number; hands: [number, number][] } => ({ x: X(0.3, FV), y: Y(FV), rot: headRot() * 0.8, hands: [[h0[0], h0[1]], [h1[0], h1[1]]] });
+
 // ---- 丸い顔 ----
 const HEAD: [string, string] = [
   'M0,-13 C7.6,-13 12.4,-8.4 13,-1 C13.6,7.4 8.6,13 0,13 C-8.6,13 -13.6,7.4 -13,-1 C-12.4,-8.4 -7.6,-13 0,-13Z',

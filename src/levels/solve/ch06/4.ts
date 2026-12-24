@@ -10,12 +10,12 @@ const same = (f: (b: Bot) => Gen): SecSolve => ({ m: f, z: f });
 function sawNear(b: Bot): boolean {
   const mid = b.lv.secs[b.sec].y / T + 9.5;
   for (const e of b.s.e) {
-    if (e.t !== 'saw' || e.sec !== b.sec) continue;
+    if (e.t !== 'sky_noko' || e.sec !== b.sec) continue;
     const y = (e.y + e.h / 2) / T - mid;
     if (y * b.me.g > -0.3) continue; // 裏側か、端を回っている所
     const d = b.entCol(e) - b.col;
     const toward = b.me.g === 1 ? d < 0 : d > 0; // 表は右回り、裏は左回り
-    const close = 2 - b.me.vx * b.me.g; // 縮まる速さ
+    const close = 1.8 - b.me.vx * b.me.g; // 縮まる速さ
     const n = (Math.abs(d) * T) / Math.max(0.1, close);
     if (toward && n < 23 && n > 5) return true;
   }
@@ -64,8 +64,10 @@ export const SOLVE: SecSolve[] = [
   same(function* (b) {
     yield* b.go(8.4);
     yield* b.waitMate((q) => q.mateCol > 7.5);
+    // 2人いちどに跳ぶと、すき間でぶつかって落ちる。1人ずつ
+    if (b.i === 1) yield* b.waitMate((q) => q.mateCol > 11 && q.mate.on !== 0);
     // 端を回るノコが通り過ぎてから、板へ
-    yield* b.until(() => b.s.e.every((e) => e.t !== 'saw' || e.sec !== b.sec || Math.abs(b.entCol(e) - 10.5) > 4.5 || (b.me.g === 1) === (b.entRow(e) > 9.8)), '', 900, 'ノコ待ち');
+    yield* b.until(() => b.s.e.every((e) => e.t !== 'sky_noko' || e.sec !== b.sec || Math.abs(b.entCol(e) - 10.5) > 4.5 || (b.me.g === 1) === (b.entRow(e) > 9.8)), '', 900, 'ノコ待ち');
     yield* b.jumpTo(11.4);
     yield* dodge(b, 20.5, () => b.sig('o') > 0);
     yield* dodge(b, 28.8, () => b.col > 28.4 && down(b));

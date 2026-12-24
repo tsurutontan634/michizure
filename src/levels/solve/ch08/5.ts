@@ -46,7 +46,8 @@ function* aruku(b: Bot, c: number, stop: () => boolean, tol = 0.3): BotGen {
   for (let t = 0; t < 400 && !stop(); t++) {
     const e = biri(b);
     const x = b.me.x + 13;
-    const q = e.tail;
+    // 通りすぎたしっぽは、もう気にしない
+    const q = e.tail && (x - e.tail.x) * e.tail.dir > -T * 4 ? e.tail : null;
     const d = c - b.col;
     const key = Math.abs(d) < tol ? '' : d > 0 ? 'R' : 'L';
     const s = d > 0 ? 1 : -1;
@@ -61,14 +62,22 @@ function* aruku(b: Bot, c: number, stop: () => boolean, tol = 0.3): BotGen {
 }
 /** 影が止まったら、足元に穴を開けて跳んで逃げる */
 function* otori(b: Bot, p: () => Paw | undefined, fire: boolean): BotGen {
-  yield* b.until(() => !p() || p()!.st >= 2, '', 300, '影が止まる');
+  for (let t = 0; t < 300 && p() && p()!.st < 2; t++) {
+    // 相方の影が止まった所に立っていたら、外へ出る
+    const o = (biri(b).paw as Paw[]).find((q) => q !== p() && q.st >= 2 && q.st < 4 && Math.abs(q.x / T - b.ox - b.col) < 1.7);
+    yield* b.hold(o ? (b.col > o.x / T - b.ox && b.col < 26 ? 'R' : 'L') : '', 1);
+  }
   if (!p() || p()!.st !== 2) return;
   yield* b.react();
   if (fire) yield* b.tap('C', 'D');
   const away = b.col > 15 ? (b.mateCol < b.col ? 'R' : 'L') : b.mateCol > b.col ? 'L' : 'R';
-  const dir = b.col > 26.5 ? 'L' : b.col < 5.5 ? 'R' : away;
+  // 影の端に立っているなら、近い方へ抜ける
+  const off = b.col - (p()!.x / T - b.ox);
+  const dir = b.col > 26.5 ? 'L' : b.col < 5.5 ? 'R' : Math.abs(off) > 0.4 ? (off > 0 ? 'R' : 'L') : away;
+  const n = passed(b);
   yield* b.hold(dir + 'A', 22);
-  yield* b.until(() => b.ground, dir, 100);
+  // 相方の穴へ落ちて天井から出てしまったら、袖を広げて横へ抜ける
+  for (let t = 0; t < 300 && !b.ground; t++) yield* b.hold(dir + (passed(b) > n && b.me.vy > 0 ? 'B' : ''), 1);
 }
 function* te(b: Bot): BotGen {
   const e = biri(b);

@@ -13,21 +13,22 @@ import { PlatView } from '../plat/view.ts';
 import { getLevel } from '../plat/level.ts';
 import { MINIS, fmtScore, miniOf } from '../mini/index.ts';
 import type { MiniDef } from '../mini/index.ts';
-import { CALL_BEAT, CALL_END, CALL_GO, FUDA_AT, PICK_MOVE, PICK_PAGE, RESULT_ITEMS, WIPE_END, WIPE_MID, pauseItems } from './director.ts';
+import { CALL_BEAT, CALL_END, CALL_GO, FUDA_AT, PICK_MOVE, PICK_PAGE, WIPE_END, WIPE_MID, pauseItems, resultItems } from './director.ts';
 import { Coach } from './coach.ts';
 import { CHAPTERS, chapterDone, chapterOf, chapterOpen, guTotal, sealedWhy, stageOpen, stagesOf, towerOpen, towerWhy } from './chapters.ts';
 import { EndView } from './endingview.ts';
-import { gateAt, hatNeed, hatOpen } from './hub.ts';
+import { gateAt, hatNeed, hatOpen, fairCols } from './hub.ts';
 import { Demo, roleCard } from './howto.ts';
 import { keyOf, keyText, labels } from './labels.ts';
 import { COUNT_BEAT } from './minirun.ts';
+import { FES_ID, FES_N } from './meguri.ts';
 import { split } from './pick.ts';
 import type { Pick2 } from './pick.ts';
 import { leaves } from './siori/all.ts';
 import { SioriView } from './siori/view.ts';
 import { towerHud, towerMenu, towerResult } from './towerview.ts';
 import { NO_TAP, heroName } from './world.ts';
-import type { EndingScene, HubScene, Menu, MiniScene, ResultScene, StageScene, TalkScene, TowerScene, World } from './world.ts';
+import type { EndingScene, Fes, HubScene, Menu, MiniScene, ResultScene, StageScene, TalkScene, TowerScene, World } from './world.ts';
 
 type C2D = CanvasRenderingContext2D;
 export const fmtTime = (f: number): string => {
@@ -355,42 +356,63 @@ function fairMenu(v: View, w: World, m: Menu): void {
   c.translate(0, (1 - k) * 40);
   c.globalAlpha = k;
   panel(c, 60, 34, 840, 472, { kind: 'paper', r: 22 });
-  text(c, '縁日', VIEW_W / 2, 72, { size: 38, font: 'head', align: 'center', base: 'middle', color: PAL.michiD });
+  text(c, '縁日', VIEW_W / 2, 68, { size: 34, font: 'head', align: 'center', base: 'middle', color: PAL.michiD });
+  if (w.solo) text(c, 'ためし中。相方は機械で、記録は残りません', 870, 70, { size: 14, align: 'right', base: 'middle', color: fade(PAL.ink, 0.7), max: 300 });
+  // 屋台が増えて3段になったら札を低く、13軒からは5列にする
+  const low = MINIS.length > 8;
+  const cols = fairCols();
+  const step = 792 / cols;
+  const W = step - 12;
+  const H = low ? 95 : 146;
+  /** 絵の丸と、右側の字の中心 */
+  const ix = low ? (cols > 4 ? 35 : 42) : 52;
+  const tx = low ? (W + ix + 26) / 2 : 136;
+  // ほかの屋台で遊んだのに、まだ入っていない屋台には「新」
+  const been = MINIS.filter((d) => w.prog.minis[d.id]).length;
   MINIS.forEach((d, i) => {
-    const x = 90 + (i % 4) * 198;
-    const y = 106 + Math.floor(i / 4) * 160;
+    const x = 90 + (i % cols) * step;
+    const y = (low ? 94 : 98) + Math.floor(i / cols) * (low ? 101 : 153);
     const on = onIt(v, m, i);
-    press(x, y, 186, 146, i);
+    press(x, y, W, H, i);
     const r = w.prog.minis[d.id];
     c.save();
     if (on) {
-      c.translate(x + 93, y + 73);
+      c.translate(x + W / 2, y + H / 2);
       c.scale(1.05, 1.05);
-      c.translate(-x - 93, -y - 73);
+      c.translate(-x - W / 2, -y - H / 2);
     }
-    panel(c, x, y, 186, 146, { kind: on ? 'wood' : 'paper', r: 12 });
+    panel(c, x, y, W, H, { kind: on ? 'wood' : 'paper', r: 12 });
     const col = on ? PAL.paperL : PAL.ink;
-    text(c, d.name, x + 93, y + 24, { size: 21, font: 'head', align: 'center', base: 'middle', color: col, max: 170 });
+    text(c, d.name, x + W / 2, y + (low ? 18 : 24), { size: low ? 18 : 21, font: 'head', align: 'center', base: 'middle', color: col, max: W - 18 });
     // 絵の丸
-    c.save();
-    c.translate(x + 52, y + 84);
-    c.fillStyle = d.kind === 'coop' ? PAL.zureD : PAL.michiD;
-    c.beginPath();
-    c.arc(0, 0, 38, 0, 7);
-    c.fill();
-    c.clip();
-    d.icon?.(c, 38, on ? v.time : 0);
-    c.restore();
-    text(c, d.kind === 'coop' ? '協力' : '対決', x + 136, y + 58, { size: 14, align: 'center', base: 'middle', color: d.kind === 'coop' ? (on ? PAL.zureL : PAL.zureD) : on ? PAL.michiL : PAL.michiD });
-    medal(c, x + 136, y + 84, 14, clamp(r?.medal ?? 0, 0, 3) as 0 | 1 | 2 | 3);
-    text(c, !r ? '' : d.kind === 'vs' ? `${r.wins[0]} - ${r.wins[1]}` : r.best < 0 ? '-' : fmtScore(d, r.best), x + 136, y + 116, { size: 15, align: 'center', base: 'middle', color: col, max: 84 });
-    marks(v, m, i, x + 176, y + 6);
+    stall(v, d.id, x + ix, y + (low ? 60 : 84), low ? (cols > 4 ? 26 : 29) : 38, on ? v.time : 0);
+    const kind = d.kind === 'coop' ? (on ? PAL.zureL : PAL.zureD) : on ? PAL.michiL : PAL.michiD;
+    text(c, d.kind === 'coop' ? '協力' : '対決', x + tx - (low ? 14 : 0), y + (low ? 44 : 58), { size: low ? 13 : 14, align: 'center', base: 'middle', color: kind });
+    if (r || !low) medal(c, x + tx + (low ? 18 : 0), y + (low ? 43 : 84), low ? 10 : 14, clamp(r?.medal ?? 0, 0, 3) as 0 | 1 | 2 | 3);
+    else if (been > 2) {
+      c.fillStyle = PAL.michi;
+      c.beginPath();
+      c.arc(x + tx + 18, y + 43, 10, 0, 7);
+      c.fill();
+      text(c, '新', x + tx + 18, y + 44, { size: 14, align: 'center', base: 'middle', color: PAL.paperL });
+    }
+    const best = !r ? '' : d.kind === 'vs' ? `${r.wins[0]} - ${r.wins[1]}` : r.best < 0 ? '-' : fmtScore(d, r.best);
+    text(c, best, x + tx, y + (low ? 72 : 116), { size: low ? 14 : 15, align: 'center', base: 'middle', color: col, max: low ? W - ix - 38 : 84 });
+    marks(v, m, i, x + W - 10, y + 6);
     c.restore();
   });
-  splitNote(v, m, VIEW_W / 2, 438);
   if (!MINIS.length) text(c, '準備中', VIEW_W / 2, 280, { size: 28, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
-  hint(c, [[labels.A, '遊ぶ'], [labels.B, '戻る']], 100, 470, { size: 20, color: PAL.ink });
-  ready(v, m, VIEW_W / 2 + 190, 470);
+  // 縁日めぐり
+  const on = onIt(v, m, MINIS.length);
+  const f = w.prog.minis[FES_ID];
+  plate(c, `縁日めぐり  屋台を${FES_N}つ続けて遊ぶ(おまかせ。最後は対決)`, 90, 404, 780, 40, { sel: on ? 1 : 0, t: v.time, size: 19 });
+  press(90, 404, 780, 40, MINIS.length);
+  if (f) medal(c, 838, 424, 12, clamp(f.medal, 0, 3) as 0 | 1 | 2 | 3);
+  marks(v, m, MINIS.length, 866, 402);
+  hint(c, [[labels.A, '遊ぶ'], [labels.B, '戻る']], 100, 474, { size: 20, color: PAL.ink });
+  // 割れている間は、理由を言う案内だけを出す(顔の列と重ねない)
+  if (split(m)) splitNote(v, m, 610, 474);
+  else ready(v, m, VIEW_W / 2 + 190, 474);
   c.restore();
 }
 
@@ -512,6 +534,9 @@ function mini(v: View, w: World, s: MiniScene, p: MiniScene, demo: Demo): void {
     }
     hint(c, [[labels.A, '始める']], 470, 482, { size: 24, color: PAL.ink });
     ready(v, s, 760, 482);
+    if (w.fes) {
+      plate(c, `縁日めぐり  ${w.fes.list.length}軒のうち ${w.fes.got.length + 1}軒目`, 350, 6, 260, 30, { size: 16 });
+    }
     return;
   }
   d.mode.draw(v, s.m, p.m && p.phase !== 'how' ? p.m : s.m);
@@ -527,14 +552,75 @@ function mini(v: View, w: World, s: MiniScene, p: MiniScene, demo: Demo): void {
   } else if (s.phase === 'play' && s.k < 40) text(c, 'はじめ!', VIEW_W / 2, VIEW_H / 2, { size: 84, font: 'head', align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.michiD, strokeW: 9, alpha: clamp((40 - s.k) / 16, 0, 1) });
 }
 
+/** 屋台の丸い絵 */
+function stall(v: View, id: string, x: number, y: number, r: number, t: number): void {
+  const c = v.c;
+  const d = miniOf(id);
+  if (!d) return;
+  c.save();
+  c.translate(x, y);
+  c.fillStyle = d.kind === 'coop' ? PAL.zureD : PAL.michiD;
+  c.beginPath();
+  c.arc(0, 0, r, 0, 7);
+  c.fill();
+  c.save();
+  c.clip();
+  d.icon?.(c, r, t);
+  c.restore();
+  c.restore();
+}
+/** 縁日めぐりの進み具合。終わった屋台にはメダル、次の屋台は大きく */
+function fesBar(v: View, f: Fes, y: number): void {
+  const c = v.c;
+  text(c, '縁日めぐり', VIEW_W / 2, y - 48, { size: 17, font: 'head', align: 'center', base: 'middle', color: PAL.michiD });
+  f.list.forEach((id, i) => {
+    const x = VIEW_W / 2 + (i - (f.list.length - 1) / 2) * 74;
+    const g = f.got[i];
+    const now = i === f.got.length;
+    if (i) {
+      c.fillStyle = PAL.ink;
+      c.fillRect(x - 74 + 27, y - 1.5, 74 - 54, 3);
+    }
+    c.save();
+    c.globalAlpha = g || now ? 1 : 0.45;
+    stall(v, id, x, y, now ? 29 + Math.sin(v.time * 5) * 1.5 : 25, now ? v.time : 0);
+    c.restore();
+    if (g) medal(c, x + 18, y + 19, 11, clamp(g.medal, 0, 3) as 0 | 1 | 2 | 3);
+  });
+}
+/** 縁日めぐりの締めくくり: 屋台ごとの成績と、合わせた出来 */
+function fesSheet(v: View, w: World, s: ResultScene, k: number): void {
+  const c = v.c;
+  const f = s.fes;
+  if (!f) return;
+  f.list.forEach((id, i) => {
+    if (k < 16 + i * 14) return;
+    const y = 100 + i * 43;
+    const g = f.got[i];
+    stall(v, id, 342, y, 18, 0);
+    text(c, miniOf(id)?.name ?? '', 370, y, { size: 18, base: 'middle', color: PAL.ink, max: 122 });
+    if (g && g.winner >= 0) text(c, `${v.names[g.winner as 0 | 1]}の勝ち`, 600, y, { size: 15, align: 'right', base: 'middle', color: g.winner ? PAL.zureD : PAL.michiD, max: 104 });
+    if (g) medal(c, 622, y, 13, clamp(g.medal, 0, 3) as 0 | 1 | 2 | 3);
+  });
+  if (k < 76) return;
+  const z = 1 + Math.max(0, 0.6 - (k - 76) / 14);
+  c.save();
+  c.translate(VIEW_W / 2, 296);
+  c.scale(z, z);
+  text(c, ['また来年!', 'まずまず!', '上出来!', '大繁盛!'][clamp(s.medal, 0, 3)], 0, 0, { size: 40, font: 'head', align: 'center', base: 'middle', color: PAL.michi, stroke: PAL.paperL, strokeW: 7 });
+  c.restore();
+  text(c, `メダルの点 ${s.score} / ${s.guMax}(金3・銀2・銅1)${s.gu ? `  具 +${s.gu}` : ''}`, VIEW_W / 2, 330, { size: 15, align: 'center', base: 'middle', color: fade(PAL.ink, 0.75), max: 300 });
+  if (s.best && k > 96) text(c, '新記録!', 606, 290, { size: 16, font: 'head', align: 'center', base: 'middle', color: PAL.michi });
+}
+
 /** 結果発表。左右に2人、まん中に記録。賞は本人の上に1枚ずつ貼られていく */
 function result(v: View, w: World, s: ResultScene): void {
   const c = v.c;
   backdrop(c, v.time);
   const k = s.k + v.a;
   const d = s.kind === 'stage' ? getLevel(s.id).def : null;
-  const title = d ? d.name : s.kind === 'mini' ? miniOf(s.id)?.name ?? '' : '無限塔';
-  const lose = s.kind === 'mini' && s.winner >= 0 ? 1 - s.winner : -1;
+  const title = d ? d.name : s.kind === 'mini' ? miniOf(s.id)?.name ?? '' : s.kind === 'fes' ? '縁日めぐり' : '無限塔';
+  const lose = (s.kind === 'mini' || s.kind === 'fes') && s.winner >= 0 ? 1 - s.winner : -1;
   // 2人
   for (const i of [0, 1] as const) {
     const x = i ? 806 : 154;
@@ -575,6 +661,7 @@ function result(v: View, w: World, s: ResultScene): void {
     if (s.blame[0]) text(c, String(s.blame[0]), 348, y + 1, { size: 17, base: 'middle', color: PAL.paperL });
     if (s.blame[1]) text(c, String(s.blame[1]), 612, y + 1, { size: 17, align: 'right', base: 'middle', color: PAL.paperL });
   } else if (s.kind === 'tower') towerResult(v, s);
+  else if (s.kind === 'fes') fesSheet(v, w, s, k);
   else {
     const md = s.kind === 'mini' ? miniOf(s.id) : undefined;
     const vs = s.winner >= 0;
@@ -592,6 +679,7 @@ function result(v: View, w: World, s: ResultScene): void {
     }
     if (s.best && k > 90) text(c, '新記録!', VIEW_W / 2 + 122, 88, { size: 19, font: 'head', align: 'center', base: 'middle', color: PAL.michi });
   }
+  if (s.kind === 'mini' && w.fes) fesBar(v, w.fes, 344);
   // 賞
   s.awards.forEach((a, i) => {
     const t = k - (100 + i * 46);
@@ -612,8 +700,8 @@ function result(v: View, w: World, s: ResultScene): void {
   });
   const open = k > 100 + s.awards.length * 46 + 10;
   if (open) {
-    const items = RESULT_ITEMS[s.kind];
-    const n = s.kind === 'tower' ? 2 : items.length;
+    const items = resultItems(w, s);
+    const n = items.length;
     for (let i = 0; i < n; i++) {
       const x = VIEW_W / 2 + (i - (n - 1) / 2) * 184 - 84;
       plate(c, items[i], x, 444, 168, 42, { sel: onIt(v, s, i) ? 1 : 0, t: v.time });

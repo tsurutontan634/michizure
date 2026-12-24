@@ -3,7 +3,7 @@ import { registerStage } from '../../plat/level.ts';
 
 const U = 'U';
 /** 迫る町。塔も町も、同じ速さで動く */
-const UP = { t: 'machi', spd: 0.1, to: 7, delay: 90 };
+const UP = { t: 'machi', spd: 0.085, to: 7, delay: 180 };
 const DN = { ...UP, side: U };
 registerStage({
   id: '6-5', ch: 6, name: '天地無用', theme: 'tenchi', music: 'ch6', rules: { sky: { c: 1, sock: 1 } },
@@ -38,12 +38,12 @@ w...........#.........#........#.......#.......#.......#..............
 ######################################################################`,
       ents: {
         m: { t: 'irogate', who: 0 }, z: { t: 'irogate', who: 1 },
-        w: { t: 'oikake', kind: 'kumo', dx: -5, spd: 2.5, delay: 100, to: 68, back: 11, catchup: 1.4 },
+        w: { t: 'oikake', kind: 'kumo', dx: -5, spd: 2.1, delay: 130, to: 68, back: 16, catchup: 1.4 },
       },
     },
     {
       // 区画2 永遠にすれ違う穴。上と下がつながっていて、落ちても落ちても戻ってくる。くっついて鐘を3つ
-      hint: 'また会ったね。くっついて鐘を3つ',
+      hint: '落ちて、まん中でくっつけ。鐘を3つ',
       rules: { sky: { c: 1, sock: 1, cap: 5, wrap: [0, 17] } },
       zoom: 0.95,
       map: `
@@ -68,7 +68,7 @@ w...........#.........#........#.......#.......#.......#..............
     },
     {
       // 区画3 天地が迫る。足の裏を合わせて、塔を上、下、上、下とよける
-      hint: '町が、落ちてくる',
+      hint: '町が落ちてくる! くっついて飛べ',
       rules: { sky: { c: 1, sock: 1 } },
       shift: -3,
       opt: { view: 15 },

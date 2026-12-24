@@ -8,7 +8,7 @@ export const KUSHAMI = { TELL: 96, RISE: 15, SHOT: 14.5 } as const;
 // w=縦穴の幅 ledge=踊り場の高さ room=踊り場から上の幅(左端は縦穴と同じ) up=井戸の口の高さ delay spd=水の上がり方 gap=離れてよい高さ
 // ph: 0=水が追ってくる 1=2人が踊り場にそろった(むずむず) 2=打ち上げ
 registerEnt('kushami', {
-  make: (d) => ({ w: T * (d.w ?? 3), h: T, solid: 0, ph: 0, tm: 0, top: d.y + T * 1.6, floor: d.y + T, wide: 1, out: [0, 0] }),
+  make: (d) => ({ w: T * (d.w ?? 3), h: T, solid: 0, ph: 0, tm: 0, top: d.y + T - 8, floor: d.y + T, wide: 1, out: [0, 0] }),
   step(e, k) {
     const d = k.def(e);
     const { s, fx } = k;
@@ -26,7 +26,7 @@ registerEnt('kushami', {
       if (e.tm % 50 === 0) fx('kushami_koro', e.x + 48, e.top);
       for (const i of [0, 1] as const) {
         const h = s.h[i];
-        if (!h.gone && h.x + h.w > e.x - T * 5 && h.y + h.h > e.top + 9) k.kill(i, 'mizu');
+        if (!h.gone && h.x + h.w > e.x - T * 5 && h.y + h.h > e.top + 34) k.kill(i, 'mizu');
       }
       const there = (h: (typeof s.h)[0]): boolean => !h.gone && h.on > 0 && h.x > e.x + e.w - 8 && h.x < e.x + T * (d.room ?? 8) && Math.abs(h.y + h.h - ledge) < T * 1.6;
       if (s.dead || !there(s.h[0]) || !there(s.h[1])) return;

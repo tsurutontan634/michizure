@@ -2,10 +2,14 @@
 import { drawFace } from '../../art/hero.ts';
 import { PAL, fade } from '../../art/ink.ts';
 import { ON, ON_EDGE, circle, evilEye, face, flat, glowAt, inner, lump, plank, poly, put, putAt, rr, slab, spr, tassel, twinkle, wire } from '../../art/props/kit.ts';
-import { keycap, text, textWidth } from '../../art/ui.ts';
+import { keyLine, keycap, text, textWidth } from '../../art/ui.ts';
 import { clamp } from '../../core/dmath.ts';
-import { keyOf } from '../../game/labels.ts';
+import { keyOf, withKeys } from '../../game/labels.ts';
 import { T } from '../consts.ts';
+import { PROPS } from '../../art/props.ts';
+import { sigOn } from '../../art/props/signal.ts';
+import type { PropCtx } from '../../art/props/kit.ts';
+import type { EntDef } from '../level.ts';
 import { registerEntLook } from '../look.ts';
 import type { LookCtx } from '../look.ts';
 import type { Ent } from '../state.ts';
@@ -38,6 +42,8 @@ function tag(c: C2D, s: string, x: number, y: number, o: { size?: number; bg?: s
 // ── 赤いボタン ──
 registerEntLook('akabtn', (c, e, d, k, layer) => {
   const g = d.side === 'U' ? -1 : 1;
+  // 隠れボタン(ura)は、その面を歩いている人の画面に出ない。踏んだら、ばれる
+  if (d.ura && k.eye >= 0 && k.s.h[k.eye as 0 | 1].g === g && !e.dn) return;
   const x = e.x + e.w / 2;
   const y = g === 1 ? e.y + e.h : e.y;
   if (layer === 'mid') {
@@ -57,13 +63,13 @@ registerEntLook('akabtn', (c, e, d, k, layer) => {
     return;
   }
   if (layer !== 'front') return;
-  const s: string = d.label ?? '押すな';
+  const s: string = d.label ?? (d.ura && k.eye >= 0 ? '教えて!' : '押すな');
   if (!s) return;
   const near = Math.min(...k.s.h.map((h, i) => Math.abs(k.at[i as 0 | 1].x + 13 - x) + (h.g === g ? 0 : 400)));
   const by = y - g * 40;
   c.save();
   if (near < 44) c.globalAlpha = 0.3; // 人が来たら、札は引っこむ
-  tag(c, s, x, by, { size: 14, bg: d.both ? PAL.goldL : PAL.paperL, col: d.both ? PAL.ink : PAL.redD });
+  tag(c, s, x, by, { size: 14, bg: d.both || d.ura ? PAL.goldL : PAL.paperL, col: d.both ? PAL.ink : PAL.redD });
   c.restore();
   if (d.both)
     for (const i of [0, 1] as const) {
@@ -159,18 +165,34 @@ registerEntLook('za', (c, e, d, k, layer) => {
   c.save();
   c.translate(x, y);
   c.scale(1, g);
-  put(c, spr(`sky-za${w}${e.n ? 1 : 0}`, -w / 2 - 12, -18, w / 2 + 12, 10, () => {
+  put(c, spr(`sky-za${w}${e.n ? 1 : 0}`, -w / 2 - 12, -21, w / 2 + 12, 10, () => {
     const q = e.n ? 3 : 0;
     const p = new Path2D();
-    p.moveTo(-w / 2 - 2, -8 + q);
-    p.quadraticCurveTo(0, -12 + q * 1.6, w / 2 + 2, -8 + q);
-    p.quadraticCurveTo(w / 2 + 6, -2, w / 2 + 1, 1);
+    p.moveTo(-w / 2 - 2, -11 + q);
+    p.quadraticCurveTo(0, -15 + q * 1.6, w / 2 + 2, -11 + q);
+    p.quadraticCurveTo(w / 2 + 7, -3, w / 2 + 1, 1);
     p.quadraticCurveTo(0, 3, -w / 2 - 1, 1);
-    p.quadraticCurveTo(-w / 2 - 6, -2, -w / 2 - 2, -8 + q);
+    p.quadraticCurveTo(-w / 2 - 7, -3, -w / 2 - 2, -11 + q);
     face(p, e.n ? '#f7a23b' : '#d8566d', e.n ? '#c4641f' : '#98305a', e.n ? '#ffd98a' : '#f58ca0', 2.4, 1.4);
-    inner(rr(-w / 2 + 6, -5 + q * 0.6, w - 12, 1.8, 0.9), fade(PAL.goldL, 0.9));
+    inner(rr(-w / 2 + 6, -6.5 + q * 0.6, w - 12, 1.8, 0.9), fade(PAL.goldL, 0.9));
     for (const s of [-1, 1]) tassel(s * (w / 2 + 2), -6 + q, 5, 9, s + 2);
   }, RIM), 0, 0);
+  if (!e.n) {
+    // まだだれも乗っていない。ここへ、の矢印
+    const b = Math.sin(k.time * 4 + e.id) * 3;
+    c.lineCap = c.lineJoin = 'round';
+    for (const [col, lw] of [[fade(PAL.ink, 0.75), 7], [PAL.goldL, 3.6]] as const) {
+      c.strokeStyle = col;
+      c.lineWidth = lw;
+      c.beginPath();
+      for (const o of [0, 9]) {
+        c.moveTo(-8, -38 + b + o);
+        c.lineTo(0, -31 + b + o);
+        c.lineTo(8, -38 + b + o);
+      }
+      c.stroke();
+    }
+  }
   c.restore();
 });
 
@@ -296,7 +318,7 @@ function kaniShell(): void {
   for (const q of [-31, -16, 0, 16, 31]) inner(circle(q, -28 + Math.abs(q) * 0.05, 2.4), PAL.gold);
 }
 registerEntLook('yoroi', (c, e, _d, k, layer) => {
-  if (layer !== 'mid' || e.st === 0 || e.st === 4) return;
+  if (layer !== 'mid' || e.st === 4) return;
   const g = e.gs as number;
   const x = mid(e, k, 'x') + e.w / 2;
   const foot = g === 1 ? e.y + e.h : e.y;
@@ -307,7 +329,13 @@ registerEntLook('yoroi', (c, e, _d, k, layer) => {
     c.beginPath();
     c.rect(-70, -90, 140, 90);
     c.clip();
-    c.translate(0, clamp(e.tm / 40, 0, 0.95) * 62);
+    c.translate(0, clamp(e.tm / 40, 0, 0.62) * 62);
+  } else if (e.st === 0) {
+    // 出番の前。甲羅のてっぺんと目だけ出して、待っている
+    c.beginPath();
+    c.rect(-70, -90, 140, 90);
+    c.clip();
+    c.translate(0, 38 + Math.sin(k.time * 2 + e.id) * 1.5);
   }
   const f = e.st === 2 ? Math.sin(e.wk * 0.35) : 0;
   c.strokeStyle = ON.l;
@@ -397,21 +425,66 @@ registerEntLook('tame', (c, e, d, k, layer) => {
   const x = e.x + T / 2;
   const y = e.y + T / 2;
   const u = clamp(e.n / (d.time ?? 120), 0, 1);
-  if (e.act || u >= 1) glowAt(c, PAL.goldL, x, y, 44, 0.8);
+  const on = (d.in as (string | number)[]).map((ch) => sigOn(k as PropCtx, { t: '', ch } as EntDef));
+  if (e.act || u >= 1) glowAt(c, PAL.goldL, x, y, 60, 0.8);
+  put(c, spr('sky-tame', -34, -34, 34, 34, () => {
+    face(circle(0, 0, 30), PAL.wood, PAL.woodD, PAL.woodL, 2.6, 1.4);
+    inner(circle(0, 0, 25), '#40335e');
+  }, RIM), x, y);
+  // まわりの輪が、たまった分
+  c.lineWidth = 6;
+  c.strokeStyle = u >= 1 ? PAL.goldL : e.act ? PAL.gold : PAL.goldD;
+  c.beginPath();
+  c.arc(x, y, 21.5, -Math.PI / 2, -Math.PI / 2 + u * TAU);
+  c.stroke();
+  // 表と裏の、2つのボタン。踏まれているほうが光る
+  for (const [n, g] of [[0, -1], [1, 1]] as const) {
+    const q = on[n] || u >= 1;
+    c.fillStyle = q ? PAL.goldL : fade(PAL.paperL, 0.35);
+    c.beginPath();
+    c.roundRect(x - 10, y + g * 7 - 4 + (q ? -g * 2 : 0), 20, 8, 3);
+    c.fill();
+  }
   c.fillStyle = PAL.paperL;
-  c.beginPath();
-  c.arc(x, y, 21, 0, TAU);
-  c.fill();
-  c.fillStyle = PAL.nightL;
-  c.beginPath();
-  c.arc(x, y, 18, 0, TAU);
-  c.fill();
-  c.fillStyle = u >= 1 ? PAL.gold : e.act ? PAL.orange : PAL.goldD;
-  c.beginPath();
-  c.moveTo(x, y);
-  c.arc(x, y, 18, -Math.PI / 2, -Math.PI / 2 + u * TAU);
-  c.fill();
+  c.fillRect(x - 14, y - 1, 28, 2);
   if (u >= 1) twinkle(c, x, y, 13 + Math.sin(k.time * 5) * 2, PAL.paperL);
+  else tag(c, '2人で踏む', x, y + 44, { size: 14 });
+});
+
+// ── 裏の人にしか見えないノコ ──
+registerEntLook('sky_noko', (c, e, d, k, layer) => {
+  const x = mid(e, k, 'x') + e.r;
+  const y = mid(e, k, 'y') + e.r;
+  if (layer === 'back') { PROPS.saw(c, e, d, k as PropCtx, 'back'); return; }
+  if (layer !== 'mid') return;
+  let a = 1;
+  let tell = false;
+  if (k.eye >= 0) {
+    const h = k.s.h[k.eye as 0 | 1];
+    const m = k.s.h[1 - k.eye];
+    const side = y < e.by + T / 2 ? 1 : -1; // ノコがいる面を歩く人の、重力の向き
+    // 板の端では2人に見える。そこから消えていく
+    const x0 = e.bx + T;
+    const x1 = e.bx + (d.path?.[0]?.[0] ?? 20) * T - T;
+    const edge = clamp(Math.max(x0 - x, x - x1) / T + 1, 0, 1);
+    if (side === h.g) a = edge;
+    else if (side === m.g && !m.gone) {
+      // 近づく速さから、あと何フレームで当たるかを見る。後ろから追いついていくときも出す
+      const gap = m.x + 13 - x;
+      const near = (gap > 0 ? 1 : -1) * (e.dir * side * (d.spd ?? 1.8) - m.vx);
+      tell = Math.abs(gap) < T * 2.6 || (near > 0.2 && Math.abs(gap) < T * 12 && Math.abs(gap) / near < 110);
+    }
+  }
+  if (a <= 0.02) return;
+  c.save();
+  c.globalAlpha *= a;
+  PROPS.saw(c, e, d, k as PropCtx, 'mid');
+  c.restore();
+  if (tell) {
+    // 相方には見えていない。教えて
+    const b = Math.sin(k.time * 12) * 2;
+    tag(c, '教えて!', x, y + (y < e.by + T / 2 ? -34 : 34) + b, { size: 15, bg: PAL.goldL });
+  }
 });
 
 // ── 天井からの札 ──
@@ -420,7 +493,8 @@ registerEntLook('skysign', (c, e, d, _k, layer) => {
   const x = e.x + e.w / 2;
   const up = d.side !== 'D';
   const y = up ? e.y + 26 : e.y + 6;
-  const w = Math.round(textWidth(c, d.text ?? '', { size: 16 }) + 26);
+  const parts = withKeys(d.text ?? '');
+  const w = Math.round(keyLine(c, parts, 0, 0, { size: 16, draw: false }) + 26);
   c.strokeStyle = PAL.woodD;
   c.lineWidth = 2;
   c.beginPath();
@@ -430,7 +504,8 @@ registerEntLook('skysign', (c, e, d, _k, layer) => {
   }
   c.stroke();
   put(c, spr('sky-ssign' + w, -w / 2 - 4, -20, w / 2 + 4, 20, () => plank(-w / 2, -14, w, 28, { r: 5, top: 1 }), RIM), x, y);
-  text(c, d.text ?? '', x, y, { size: 16, align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.woodX });
+  if (parts.length === 1 && typeof parts[0] === 'string') text(c, parts[0], x, y, { size: 16, align: 'center', base: 'middle', color: PAL.paperL, stroke: PAL.woodX });
+  else keyLine(c, parts, x, y, { size: 16, align: 'center', color: PAL.paperL });
 });
 
 // ── 回る畳 ──
@@ -534,6 +609,14 @@ registerEntLook('hanabi', (c, e, _d, k, layer) => {
     } else {
       const R = (e.r - 6) * clamp(0.45 + u * 1.4, 0, 1);
       glowAt(c, col, cx, cy, R * 1.1, a * 0.9);
+      // 当たる範囲。きれいでも、赤紫の中はだめ
+      c.fillStyle = fade(ON.r, 0.42 * a);
+      c.strokeStyle = fade(ON_EDGE, a);
+      c.lineWidth = 6;
+      c.beginPath();
+      c.arc(cx, cy, e.r - 8, 0, TAU);
+      c.fill();
+      c.stroke();
       c.lineCap = 'round';
       for (const [n, f, w] of [[22, 1, 5], [16, 0.66, 4], [9, 0.34, 4]] as const) {
         c.strokeStyle = fade(n === 16 ? PAL.paperL : col, a);
@@ -631,6 +714,30 @@ registerEntLook('tsunagi', (c, e, _d, k, layer) => {
       c.fill();
       c.fillRect(e.x, s < 0 ? y - 40 : y, e.w, 40);
     } else {
+      const st = k.s.x.sky as { link?: number } | undefined;
+      if (s < 0 && !st?.link) {
+        // ここですれ違え、の光の帯と、向かい合う足の裏
+        const mx = e.x + e.w / 2;
+        const my = q.y + q.h / 2;
+        const a = 0.65 + Math.sin(t * 4) * 0.25;
+        const g = c.createLinearGradient(mx - 34, 0, mx + 34, 0);
+        g.addColorStop(0, fade(PAL.goldL, 0));
+        g.addColorStop(0.5, fade(PAL.goldL, 0.8 * a));
+        g.addColorStop(1, fade(PAL.goldL, 0));
+        c.fillStyle = g;
+        c.fillRect(mx - 34, q.y, 68, q.h);
+        const near = 13 + Math.sin(t * 4) * 5;
+        for (const [i, dn] of [[k.s.h[0].g === 1 ? 0 : 1, -1], [k.s.h[0].g === 1 ? 1 : 0, 1]] as const)
+          for (const w of [-9, 9]) {
+            c.fillStyle = WHO[i].c;
+            c.strokeStyle = PAL.paperL;
+            c.lineWidth = 2.5;
+            c.beginPath();
+            c.ellipse(mx + w, my + dn * near, 6.5, 8.5, 0, 0, TAU);
+            c.fill();
+            c.stroke();
+          }
+      }
       // 上へ抜けた人は下から、下へ抜けた人は上から
       c.lineCap = c.lineJoin = 'round';
       c.lineWidth = 5;
@@ -640,7 +747,8 @@ registerEntLook('tsunagi', (c, e, _d, k, layer) => {
           const up = w === 1 ? -1 : 1;
           const x = e.x + e.w * (w ? 0.72 : 0.28);
           const yy = up > 0 ? q.y + u * q.h : q.y + q.h - u * q.h;
-          c.strokeStyle = fade(PAL.gold, 0.34 * Math.sin(u * Math.PI));
+          // 下へ落ち続ける人と、上へ落ち続ける人の色
+          c.strokeStyle = fade(WHO[k.s.h[0].g === up ? 0 : 1].c, 0.5 * Math.sin(u * Math.PI));
           c.beginPath();
           c.moveTo(x - 14, yy - up * 8);
           c.lineTo(x, yy + up * 7);

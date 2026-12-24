@@ -22,7 +22,7 @@ import type { Action } from './input.ts';
 type C2D = CanvasRenderingContext2D;
 
 /** 題名まわりの共通の背景。境内の景色と、縁でつながった2人 */
-function stage(v: View, o: { left?: number; right?: number; ghost?: boolean; rope?: boolean; cheer?: boolean; dim?: number } = {}): void {
+export function stage(v: View, o: { left?: number; right?: number; ghost?: boolean; rope?: boolean; cheer?: boolean; dim?: number } = {}): void {
   const c = v.c;
   const th = THEMES.keidai;
   const cam = { x: 400 + v.time * 6, y: 260, w: VIEW_W, h: VIEW_H, W: 12000, H: 800 };
@@ -97,8 +97,19 @@ function pass(v: View, code: readonly number[], x: number, y: number, r: number,
   }
 }
 
+/** 題名の絵(部屋をつくるなどの札は別) */
+export function cover(v: View): void {
+  stage(v);
+  logo(v.c, VIEW_W / 2, 118, 560, { t: v.time, tag: '2人専用 道連れアクション' });
+}
+
+/** 題名で何もしないでいると、ひとりでに見本が始まるまでの秒 */
+const IDLE = 45;
+
 export class TitlePage extends Page {
   private cl: Client;
+  /** 何もしていない秒 */
+  private idle = 0;
   /** 招待リンクで開いたときの合言葉 */
   invite: number[] | null;
   constructor(cl: Client, invite: number[] | null) {
@@ -107,23 +118,40 @@ export class TitlePage extends Page {
     this.invite = invite;
   }
   back(): void {}
+  step(w: number): void {
+    if (w) this.idle = 0;
+    super.step(w);
+  }
+  pointer(kind: 'move' | 'down' | 'up', x: number, y: number): boolean {
+    this.idle = 0;
+    return super.pointer(kind, x, y);
+  }
+  swallow(w?: number): void {
+    this.idle = 0;
+    super.swallow(w);
+  }
   paint(v: View): void {
-    const c = v.c;
     const cl = this.cl;
-    stage(v);
-    logo(c, VIEW_W / 2, 118, 560, { t: v.time, tag: '2人専用 道連れアクション' });
-    const list: [string, string, () => void][] = [];
-    if (this.invite) list.push(['join', '相方の部屋に入る', () => void cl.enter(this.invite!)]);
-    list.push(
-      ['make', '部屋をつくる', () => void cl.enter(randomCode())],
-      ['code', '合言葉で入る', () => cl.open(new CodePage(cl))],
-      ['local', '1台で2人', () => cl.open(new LocalPage(cl))],
-      ['set', '設定', () => cl.open(new SettingsPage(cl, this))],
+    cover(v);
+    this.idle += v.dt;
+    if (document.querySelector('.shade')) this.idle = 0; // 名前を入れている間
+    if (this.idle > IDLE) {
+      this.idle = 0;
+      cl.reel(this, true);
+    }
+    type Row = [string, string, () => void][];
+    const make: Row = [['make', '部屋をつくる', () => void cl.enter(randomCode())]];
+    const code: Row = [['code', '合言葉で入る', () => cl.open(new CodePage(cl))]];
+    // 招待リンクで開いた人には、入るボタンをいちばん上に大きく
+    const rows: Row[] = this.invite ? [[['join', '相方の部屋に入る', () => void cl.enter(this.invite!)]], [...make, ...code]] : [make, code];
+    rows.push(
+      [['local', '1台で2人', () => cl.open(new LocalPage(cl))], ['solo', '1人でためす', () => cl.open(new SoloPage(cl))]],
+      [['reel', '見本を見る', () => cl.reel(this)], ['set', '設定', () => cl.open(new SettingsPage(cl, this))]],
     );
-    const h = 41;
-    const y0 = 296 + (this.invite ? 0 : 10);
-    const gap = this.invite ? 47 : 52;
-    list.forEach(([id, label, go], i) => this.button(v, id, label, VIEW_W / 2 - 140, y0 + i * gap, 280, h, go));
+    rows.forEach((row, j) => {
+      const w = (300 - (row.length - 1) * 10) / row.length;
+      row.forEach(([id, label, go], i) => this.button(v, id, label, VIEW_W / 2 - 150 + i * (w + 10), 304 + j * 51, w, 42, go, { size: row.length > 1 ? 18 : undefined }));
+    });
     const nm = cl.saved.me.name;
     this.button(v, 'name', nm ? `名前: ${nm}` : '名前を決める', 24, VIEW_H - 46, 190, 32, () => void cl.askName(), { size: 15 });
   }
@@ -294,6 +322,34 @@ export class LocalPage extends Page {
     text(c, 'マウスはミチが使えます。ゲームパッドは、1つ目がヅレ、2つならそれぞれ', VIEW_W / 2, 400, { size: 15, align: 'center', base: 'middle', color: fade(PAL.ink, 0.65) });
     this.button(v, 'go', 'はじめる', VIEW_W / 2 - 200, 422, 190, 44, () => this.cl.startLocal());
     this.button(v, 'back', '戻る', VIEW_W / 2 + 10, 422, 190, 44, () => this.back());
+  }
+}
+
+/** 1人でためす: 何ができて、何ができないかを先に言う */
+export class SoloPage extends Page {
+  private cl: Client;
+  constructor(cl: Client) {
+    super();
+    this.cl = cl;
+    this.sel = 'go';
+  }
+  back(): void {
+    this.cl.home();
+  }
+  paint(v: View): void {
+    const c = v.c;
+    stage(v, { dim: 0.2, rope: false, left: -300, right: 1300 });
+    panel(c, 170, 74, 620, 392, { kind: 'paper', r: 22 });
+    text(c, '1人でためす', VIEW_W / 2, 118, { size: 32, font: 'head', align: 'center', base: 'middle', color: PAL.ink });
+    drawHero(c, { who: 0, x: 260, y: 262, face: 1, scale: 2.6, act: 'idle', t: v.time, vx: 0, vy: 0, outfit: v.looks[0] });
+    drawHero(c, { who: 1, x: 700, y: 262, face: -1, scale: 2.6, act: 'idle', t: v.time + 0.4, vx: 0, vy: 0, outfit: v.looks[1] });
+    text(c, 'あなた', 260, 288, { size: 16, align: 'center', base: 'middle', color: PAL.michiD });
+    text(c, '機械の相方', 700, 288, { size: 16, align: 'center', base: 'middle', color: PAL.zureD });
+    ['縁日の屋台を、機械の相方と', '1人で遊べます。'].forEach((s, i) => text(c, s, VIEW_W / 2, 186 + i * 32, { size: 21, align: 'center', base: 'middle', color: PAL.ink, max: 330 }));
+    ['冒険のステージは、2人そろわないと進めません。', '本番は、だれかと通話をつないでどうぞ。ためしの記録は残りません。'].forEach((s, i) =>
+      text(c, s, VIEW_W / 2, 326 + i * 25, { size: 16, align: 'center', base: 'middle', color: fade(PAL.ink, 0.8), max: 580 }));
+    this.button(v, 'go', '屋台へ', VIEW_W / 2 - 200, 396, 190, 44, () => this.cl.startSolo());
+    this.button(v, 'back', '戻る', VIEW_W / 2 + 10, 396, 190, 44, () => this.back());
   }
 }
 

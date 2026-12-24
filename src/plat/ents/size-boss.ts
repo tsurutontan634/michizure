@@ -12,7 +12,7 @@
 //   一番で飲まれた人は s.x.szAte に残り、二番では同じ人を「もう飽きた」と吐き出す(必ず相方の番になる)
 // sz_ibuk 胃の中。文字の位置は左下のすみ
 //   2人とも中に入ると動き出す。w h   部屋の大きさ(省略 16×9)   spd 壁の速さ(0.3。1回決まるごとに +0.12)   need 決める回数(3)   ch 破裂の信号
-//   壁ぎわのツボを、なみ・なみ で 30f 以内に、左右同時に B。決まると3タイル戻り、体格が崩れる
+//   壁ぎわのツボを、なみ・なみ で 30f 以内に、左右同時に B。決まると3タイル戻り、体格が崩れて まん中へ放り出される
 // sz_kuchi 三番の入口(大口)。2人とも吸い込んで、胃の中へ落とす。to=[列,行のずれ]
 import { approach, clamp } from '../../core/dmath.ts';
 import { BTN } from '../../core/types.ts';
@@ -27,6 +27,7 @@ export const OZ = {
   WAIT: 50, SHIKO: 45, HARI: 40, SUI: 60, SUI_T: 240, // 予告と、吸う長さ
   NAMI: 5, TE: 5, // 波と手形の速さ
   PULL: [3.5, 1.2], // 吸い込みの強さ [ちび, なみ]
+  KOSU: 7.6, // 吸い込みで、でか の頭を越える速さ
   HAKU: 6, // なみ を吐き飛ばす距離(タイル)
   HOLD: [60, 120], DIG: 300, // 破裂までの長さ・消化まで
   NOS1: 40, NOS2: 45, // のしかかり: 影が追う・止まる
@@ -42,7 +43,7 @@ registerEnt('sz_ozeki', {
   make: (d) => {
     const R = (d.ban ?? 1) > 1 ? 6 : 4;
     const cx = d.x + T / 2;
-    return { x: cx - (R * T) / 2, y: d.y + T - R * T, w: R * T, h: R * T, solid: 0, hud: 1, cx, hx: cx, fy: d.y + T, R, act: 'wait', tm: 90, n: 0, up: 0, belly: -1, big: 0, dig: 0, sx: 0, dir: 1, st: 0, hurt: 0 };
+    return { x: cx - (R * T) / 2, y: d.y + T - R * T, w: R * T, h: R * T, solid: 0, hud: 1, cx, hx: cx, fy: d.y + T, R, act: 'wait', tm: 90, n: 0, up: 0, belly: -1, big: 0, dig: 0, sx: 0, dir: 1, st: 0, hurt: 0, kos: 0 };
   },
   step(e, k) {
     const d = k.def(e);
@@ -95,6 +96,15 @@ registerEnt('sz_ozeki', {
           if (h.gone || isBig(h)) continue;
           const to = mid(h) < e.cx ? 1 : -1;
           windOn(s, i, to * OZ.PULL[isTiny(h) ? 0 : 1], 0.4);
+          // でか の陰でつかえた ちび は、頭の上を吸い越される(1周待たされないように)
+          const o = s.h[1 - i];
+          const gap = to > 0 ? o.x - h.x - h.w : h.x - o.x - o.w;
+          if (isTiny(h) && tasty(s, ban, i) && h.on && !o.gone && isBig(o) && gap > -6 && gap < 12 && Math.abs(h.y + h.h - o.y - o.h) < 10 && ++e.kos > 24) {
+            e.kos = 0;
+            h.vy = -OZ.KOSU;
+            h.on = 0;
+            k.fx('sz_oz_kosu', mid(h), h.y + h.h, i);
+          }
           if (Math.abs(mid(h) - e.cx) > e.w / 2 - 6 || h.y + h.h < e.fy - e.h) continue;
           if (isTiny(h) && tasty(s, ban, i)) {
             // ごくん
@@ -283,7 +293,8 @@ registerEnt('sz_ibuk', {
       e.go = 1;
       k.fx('sz_oz_goro', e.x + e.w / 2, e.y + e.h / 2);
     }
-    e.in = e.sh > 0 ? Math.max(0, e.in - 4) : e.in + (d.spd ?? 0.3) + e.n * 0.12;
+    // 回を追うごとに少し速く。やり直すたびに少しゆっくり
+    e.in = e.sh > 0 ? Math.max(0, e.in - 4) : e.in + ((d.spd ?? 0.3) + e.n * 0.06) * Math.max(0.6, 1 - s.fails * 0.08);
     const L = s.e.find((q) => q.id === e.L)!;
     const R = s.e.find((q) => q.id === e.R)!;
     L.x = e.x - 200 + e.in;
@@ -295,7 +306,9 @@ registerEnt('sz_ibuk', {
       if (h.x + h.w > R.x) heroX(s, k.lv, i, R.x - h.x - h.w, 1);
     }
     if (R.x - L.x - 200 < 66) {
-      k.kill(0, 'ibukuro');
+      // つぶされるときは2人いっしょ。どちらのせいでもない
+      k.kill(0, 'ibukuro', 2);
+      k.kill(1, 'ibukuro', 2);
       return;
     }
     // ツボ: 壁から1.6タイルの中で B。30f 覚えている
@@ -325,7 +338,11 @@ registerEnt('sz_ibuk', {
         e.st = 1;
         k.fx('sz_oz_pan', e.x + e.w / 2, e.y + e.h / 2, 2);
         for (const q of [L, R]) q.solid = 0;
-      } else setSizes(k, e.n % 2 ? 1 : -1, e.n % 2 ? -1 : 1);
+      } else {
+        // 胃がのたうって、体格が崩れ、2人とも まん中へ放り出される。ちび は遠くまで飛ぶので、左右が入れ替わることもある
+        setSizes(k, e.n % 2 ? 1 : -1, e.n % 2 ? -1 : 1);
+        for (const q of [0, 1] as const) flyStart(k, q, mid(s.h[q]) < e.x + e.w / 2 ? 5 : -5, -6);
+      }
       return;
     }
   },

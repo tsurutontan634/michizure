@@ -123,6 +123,10 @@ at('front', 'tatami', (c, e, d, k) => {
     for (let i = 0; i < 18; i++) inner(circle(cos((i / 18) * 6.283) * 51, sin((i / 18) * 6.283) * 51, 2.4), '#5a2028');
     for (const s of [-1, 1]) stud(s * 74, 0, 7);
   }, { shadow: 0.35 }), x, y);
+  if (e.st === 0) {
+    say(c, k, '2人で', x, y - 11, { size: 19, align: 'center', base: 'middle', color: PAL.ink, font: 'head' });
+    say(c, k, '畳に乗れ', x, y + 12, { size: 19, align: 'center', base: 'middle', color: PAL.ink, font: 'head' });
+  }
   if (e.st !== 1) return;
   const times = d.times ?? [270, 240, 270, 240, 270, 240];
   clock(c, x, y, 62, e.tm / times[e.r]);
@@ -174,13 +178,34 @@ at('mid', 'zure', (c, e, d, k) => {
     return;
   }
   const sh = next < 30 ? sin(k.time * 60) * 1.5 : 0;
+  // 遅れて見えている人には、残像を引いた、うすい姿(当てにならない印)
+  const old = late && d.lagTo !== undefined;
+  if (old) {
+    c.save();
+    c.strokeStyle = '#bff0e8';
+    c.lineWidth = 1.6;
+    for (const j of [3, 2, 1]) {
+      const [u] = zureAt(d, e.t0 - zureLag(d, k.s.pat[e.sec] ?? 0) - j * 7);
+      c.globalAlpha = 0.42 - j * 0.09;
+      c.stroke(rr((d.blink ? x + sin(k.time * 3 + j) * j * 3 : e.bx + u) + j, y - j * 3, e.w, 14, 4));
+    }
+    c.restore();
+    c.save();
+    c.globalAlpha *= 0.62 + 0.12 * sin(k.time * 7);
+  }
   put(c, spr(`zure${e.w}`, -8, -8, e.w + 8, 26, () => {
     slab(0, 0, e.w, 15, 5, '#7fc4c0', '#3c7f8c', '#d6f4ea', 2.4, 1.3);
     if (pen.edge) return;
     for (let q = 14; q < e.w - 6; q += 20) inner(new Path2D(`M${q - 8},10 q8,-9 16,0Z`), fade('#eafff6', 0.5));
     inner(rr(3, 1, e.w - 6, 2.4, 1), '#f2fff8');
   }, { shadow: 0.25 }), x + sh, y);
+  if (old) c.restore();
   if (who >= 0) outline(c, rr(x - 2, y - 2, e.w + 4, 19, 6), who, k.time, 2);
+  // 本当の姿が見えている人には、ほかの「自分だけに見える物」と同じ、自分の色の縁と目の印をつける
+  else if (d.lagTo !== undefined && k.eye >= 0 && !late) {
+    outline(c, rr(x - 2, y - 2, e.w + 4, 19, 6), k.eye, k.time, 2);
+    eyeMark(c, x + e.w / 2, y - 20, 10, k.eye, blink(k.time, e.id));
+  }
 });
 const INK_W = '#f7f3e8';
 
@@ -274,6 +299,15 @@ at('front', 'dame', (c, e, d, k) => {
       eyeMark(c, X, Y - 38, 11, w, blink(k.time, q));
     }
   }
+  if (e.st === 0 && e.r === 0) {
+    // 始まる前: 3つに分かれた床の、どこが当たりか分からないことだけ見せておく
+    for (let q = 0; q < 3; q++) {
+      const X = e.x + (q + 0.5) * cw;
+      const Y = e.y - 78 + sin(k.time * 2.4 + q * 1.3) * 4;
+      put(c, spr('dameQ', -24, -24, 24, 24, () => slab(-20, -20, 40, 40, 6, '#f6eeda', '#cdbf9f', '#fffdf4', 2, 1.2), { edge: 3, shadow: 0.3 }), X, Y);
+      say(c, k, '?', X, Y + 1, { size: 27, align: 'center', base: 'middle', color: PAL.red, font: 'head' });
+    }
+  }
   if (e.st === 1) {
     const y = e.y + e.r * gap - gap + T + 74;
     clock(c, e.x + e.w / 2, y, 20, e.tm / (d.times ?? [300, 270, 240, 220, 210])[e.r]);
@@ -353,6 +387,31 @@ at('front', 'ya', (c, e, d, k) => {
     if (!pen.edge) for (const v of [-1, 1]) inner(poly(-18, v * 5, -10, v * 5, -7, 0, -15, 0), PAL.red);
   }, { edge: 2 }), x + e.w / 2, y + e.h * q, 0, s, 1);
   if (w >= 0) outline(c, rr(x - 6, y, e.w + 12, e.h, 8), w, k.time, 1.8);
+});
+
+// ======== 立つ所の印 ========
+at('front', 'koko', (c, e, _d, k) => {
+  if (e.done) return;
+  const x = e.x + T / 2;
+  const y = e.y + T - 17 + (e.who ? 0 : sin(k.time * 3) * 2);
+  const w = e.who === 1 ? 0 : e.who === 2 ? 1 : -1;
+  c.save();
+  c.globalAlpha *= e.who ? 0.55 : 0.9;
+  // 人の形の点線
+  const p = new Path2D(`M${x - 16},${y + 17} v-24 a16,17 0 0 1 32,0 v24Z`);
+  c.fillStyle = fade(w < 0 ? PAL.gold : colOf(w), 0.3 + (w < 0 ? 0.12 * sin(k.time * 3) : 0));
+  c.fill(p);
+  c.setLineDash([5, 4]);
+  c.lineDashOffset = -k.time * 9;
+  c.lineWidth = 3;
+  c.strokeStyle = w < 0 ? PAL.gold : colL(w);
+  c.stroke(p);
+  c.restore();
+  if (e.who) return;
+  put(c, spr('kokoF', -44, -15, 44, 15, () => {
+    slab(-40, -12, 80, 24, 5, '#f6eeda', '#cdbf9f', '#fffdf4', 1.8, 1);
+  }, { edge: 2 }), x, y - 42);
+  say(c, k, 'ここに1人', x, y - 41, { size: 14, align: 'center', base: 'middle', color: PAL.ink, font: 'head' });
 });
 
 // ======== 鉄下駄・まきびし・スイカ ========
@@ -731,8 +790,9 @@ at('mid', 'mado', (c, e, d, k) => {
     if (!pen.edge) for (let y = 20; y < e.h - 4; y += 18) inner(rr(-3, y, 14, 2, 0), '#87604a');
   }), e.x, e.y);
   const t = ROOM[d.me ?? ''];
-  panel(c, e.x + 18, e.y - 2, 22, 14 + t.length * 13, { kind: 'paper', r: 4, alpha: 0.95 });
-  [...t].forEach((q, i) => say(c, k, q, e.x + 29, e.y + 11 + i * 13, { size: 11.5, align: 'center', base: 'middle', color: PAL.ink, font: 'head' }));
+  // 走りながら読めるように、大きく
+  panel(c, e.x + 16, e.y - 8, 32, 16 + t.length * 19, { kind: 'paper', r: 5, alpha: 0.96 });
+  [...t].forEach((q, i) => say(c, k, q, e.x + 32, e.y + 10 + i * 19, { size: 18, align: 'center', base: 'middle', color: PAL.ink, font: 'head' }));
 });
 
 // ======== 夜明け ========

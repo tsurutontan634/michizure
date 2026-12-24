@@ -82,8 +82,8 @@ registerStage({
       ents: { a: { t: 'raiun', w: 3, h: 6 }, b: { t: 'raiun', w: 3, h: 6 } },
     },
     {
-      // ⑥ 月わたり: ごほうびの景色
-      hint: '2人で → を、押しつづける', cam: 'both', zoom: 0.8, rules: { moji: '結' },
+      // ⑥ 月わたり: ごほうびの景色。向かい風なので、片方が → を離すと押し戻される
+      hint: '2人で → を、押しつづける', cam: 'both', zoom: 0.8, rules: { tako: { kaze: 1 }, moji: '結' },
       map: (() => {
         const z = new Zu(66);
         const c = sora(z, 0, 0, 34, -2, 8, 0);

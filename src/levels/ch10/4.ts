@@ -58,7 +58,7 @@ registerStage({
       ents: { K: { t: 'kami2' } },
     },
     {
-      hint: '反対側から、同時に にぎる',
+      hint: '反対側から、同時に A でにぎる',
       cam: 'fix',
       rules: { sky: false, fin: { mode: 'te' } },
       map: `

@@ -20,7 +20,7 @@ put(13, { t: 'taiko' });
 put(17, { t: 'gate', to: 'tower' });
 put(22, { t: 'gate', to: 'board' });
 put(27, { t: 'saisen' });
-put(25, { t: 'sign', text: '箱の上で、2人そろって跳ぶと、おみくじ' });
+put(25, { t: 'sign', text: '箱の上で同時に跳ぶと、おみくじ' });
 rows[GROUND - 2][31] = '1';
 rows[GROUND - 2][33] = '2';
 put(36, { t: 'seesaw', w: 4 });

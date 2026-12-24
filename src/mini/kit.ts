@@ -1,4 +1,4 @@
-// ミニゲームの絵と音の共通の道具。8つのゲームで、表示の位置と見た目をそろえる。
+// ミニゲームの絵と音の共通の道具。どのゲームでも、表示の位置と見た目をそろえる。
 // 盤面(step)からは使わない。draw と onFx の中だけで使う。
 import { audio } from '../audio/index.ts';
 import { drawBackground } from '../art/bg.ts';
@@ -89,9 +89,12 @@ export function banner(v: View, s: string, k: number, len: number, o: { sub?: st
   c.restore();
 }
 
+/** いま、この画面の前で操作している人。2人で並んでいるなら -1 */
+export const player = (v: View): -1 | 0 | 1 => (v.me < 0 && v.cpu !== undefined ? ((1 - v.cpu) as 0 | 1) : v.me);
 /** 自分が今やること(「つけ!」「返せ!」など)。自分の画面では大きく、相方の画面では小さく出す。key は A B C ← など */
 export function cue(v: View, who: 0 | 1, s: string, x: number, y: number, key = '', hot = true): void {
-  const mine = v.me < 0 || v.me === who;
+  const me = player(v);
+  const mine = me < 0 || me === who;
   const c = v.c;
   const size = mine ? 25 : 16;
   const bob = mine && hot ? Math.sin(v.time * 9) * 2 : 0;

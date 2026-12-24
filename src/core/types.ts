@@ -106,6 +106,8 @@ export interface View {
   mouse?: { x: number; y: number; who: Who } | null;
   /** この画面の人。-1 は「1台で2人」 */
   me: -1 | 0 | 1;
+  /** 「1人でためす」で、機械が動かしている人。me が -1(両方の画面を見せる)でも、キーの案内はこの人の分を出さない */
+  cpu?: Who;
   /** 秒。見た目のゆらぎにだけ使う */
   time: number;
   /** 前回の描画からの秒 */

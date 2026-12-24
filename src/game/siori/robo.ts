@@ -72,7 +72,7 @@ addPage({
           now(s);
           Object.assign(ent(s, 'kami'), { st: 1, tm: 5 });
         },
-        play: ['.45 ↓50 .150', '.104 B5 .24 B5 .100'], sec: 3.2, ok: (s) => R(s).hp === 3 && ent(s, 'kami').hp < 12,
+        play: ['.45 ↓50 .150', '.104 B5 .24 B5 .100'], sec: 3.2, ok: (s) => R(s).hp === 3 && ent(s, 'kami').hp < 18,
       },
     },
     {

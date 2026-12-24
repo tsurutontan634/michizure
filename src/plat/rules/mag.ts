@@ -7,7 +7,8 @@
 //   magBan: [1]       この番号の人の C が効かない(封じ札)。貼り紙は ents の magfuda で出す
 //   magPair: true     連名の札。24フレーム以内に2人とも C を押したときだけ効く
 //   camHook: 1        運転する金具(drive / cross)と2人が、いつも一緒に入るようにカメラを引く。5-3②③⑤ で使う
-//   teach: 1          頭の上に「いま押すキー」を出す(5-1 だけ)
+//   teach: 1 か 'tani' 'tenjo' 'kotai' 'ura' 'nidan' 'yama' 'mune'  頭の上に「いま押すキー」を出す(look/mag.ts)。
+//                     名前の後ろに ! を付けると、その部屋で2回やられてから出す
 // タイル: N(朱) S(青緑) M(鉄=どちらの色でも張りつく)。どれも固い。面の範囲は「体の中心」で決まる。
 //   途中で色が変わる面は、ents の magswap で範囲を囲む(サイレン・レバー)。動く磁石は maghook(吊り金具)。
 // s.x.mag の中身: bond(塊) st[i](張りついている面) fired[i](撃たれて飛んでいる) ft[i](撃たれた印の残り)
@@ -497,7 +498,8 @@ function lumpBounce(k: Ctx, m: MagState, f: Face): void {
   else if (f === 'b') b.vy = MAG.CEIL;
   else {
     b.vx = OUT[f][0] * MAG.WALLX * MAG.LUMP;
-    b.vy = -MAG.WALLY * MAG.LUMP;
+    // 連名の札の煙突では、弾かれる勢いだけで1人が登っていけないように、上向きは弱い
+    b.vy = opt(k).magPair ? -2.5 : -MAG.WALLY * MAG.LUMP;
   }
   b.gr = 0;
   const low = b.v ? k.s.h[1 - b.up] : a;

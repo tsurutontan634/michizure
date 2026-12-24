@@ -15,7 +15,8 @@ const { towerSolve } = await import('../src/levels/solve/ch11.ts');
 const { BOTS } = await import('../src/mini/bots/all.ts');
 const { MINIS } = await import('../src/mini/index.ts');
 const { CHAPTERS, chapterOpen, stagesOf } = await import('../src/game/chapters.ts');
-const { CALL_GO, RESULT_ITEMS, WIPE_MID, director, freshWorld } = await import('../src/game/director.ts');
+const { CALL_GO, WIPE_MID, director, freshWorld, resultItems } = await import('../src/game/director.ts');
+const { fairCols } = await import('../src/game/hub.ts');
 const { PH } = await import('../src/game/ending.ts');
 const { BTN } = await import('../src/core/types.ts');
 const { newProgress } = await import('../src/game/world.ts');
@@ -97,10 +98,11 @@ export class Player {
   /** 開いている一覧で n 番目を選んで決定 */
   choose(n: number): void {
     const menu = () => (this.w.scene.t === 'hub' ? this.w.scene.menu : null);
-    const cols = menu()?.kind === 'fair' ? 4 : 1;
+    const cols = menu()?.kind === 'fair' ? fairCols() : 1;
     for (let k = 0; k < 40 && menu() && menu()!.at[0] !== n; k++) {
       const d = n - menu()!.at[0];
-      if (cols === 1) this.tap(d > 0 ? 'D' : 'U', '');
+      // 縁日めぐりの札は、いちばん下
+      if (cols === 1 || n >= MINIS.length) this.tap(d > 0 ? 'D' : 'U', '');
       else if (Math.floor(n / cols) !== Math.floor(menu()!.at[0] / cols)) this.tap(d > 0 ? 'D' : 'U', '');
       else this.tap(d > 0 ? 'R' : 'L', '');
     }
@@ -265,7 +267,7 @@ export class Player {
   result(name: string): void {
     const s = this.w.scene;
     if (s.t !== 'result') throw new Error('結果画面ではない');
-    const n = (RESULT_ITEMS[s.kind] as readonly string[]).indexOf(name);
+    const n = resultItems(this.w, s).indexOf(name);
     this.idle(100 + s.awards.length * 46 + 30);
     for (let k = 0; k < 6 && s.at[0] !== n; k++) this.tap('R', '');
     this.tap('A', '');

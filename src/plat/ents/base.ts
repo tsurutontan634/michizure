@@ -771,7 +771,8 @@ registerEnt('chase', {
     const back = dir > 0 ? Math.min(k.s.h[0].x, k.s.h[1].x) : Math.max(k.s.h[0].x + k.s.h[0].w, k.s.h[1].x + k.s.h[1].w);
     const far = Math.abs(back - e.x) > (d.back ?? 14) * T;
     const lim = e.bx + dir * (d.to ?? 100) * T;
-    e.x = approach(e.x, lim, (d.spd ?? 2) * (far ? d.catchup ?? 1.8 : 1));
+    // 同じ区画で何度もやられた2人には、少しずつ遅くする
+    e.x = approach(e.x, lim, (d.spd ?? 2) * (far ? d.catchup ?? 1.8 : 1) * (1 - Math.min(0.35, k.s.fails * 0.07)));
     for (let i = 0; i < 2; i++) {
       const h = k.s.h[i];
       if (dir > 0 ? h.x < e.x - 6 : h.x + h.w > e.x + 6) k.kill(i as 0 | 1, 'chase');

@@ -116,6 +116,34 @@ function koshiSpr(w: number, h: number) {
     for (let y = 0; y <= h - 5; y += (h - 5) / Math.max(1, Math.round(h / 32))) bar(0, y, w, 5);
   }, { edge: 1.4, edgeCol: PAL.paperL });
 }
+/** 信号がいくつかそろうと架かる橋の下書き。そろった分だけ、左から半分透けた橋が見える */
+function hashigake(c: C2D, x: number, y: number, e: { w: number; h: number }, need: number, n: number, time: number): void {
+  const w = e.w / need;
+  c.save();
+  c.globalAlpha *= 0.4;
+  c.beginPath();
+  c.rect(x - 3, y - 3, w * Math.min(n, need) + 3, e.h + 6);
+  c.clip();
+  put(c, koshiSpr(e.w, e.h), x, y);
+  c.restore();
+  for (let j = 0; j < need; j++) {
+    const on = j < n;
+    const cx = x + w * (j + 0.5);
+    const cy = y + e.h / 2;
+    c.fillStyle = fade(PAL.paperL, on ? 0.95 : 0.8);
+    c.beginPath();
+    c.arc(cx, cy, 9 + (on ? 0 : sin(time * 3 + j) * 0.8), 0, TAU);
+    c.fill();
+    c.strokeStyle = on ? KANA : fade(WAKU, 0.55);
+    c.lineWidth = 2.4;
+    c.stroke();
+    if (!on) continue;
+    c.fillStyle = KANA;
+    c.beginPath();
+    c.arc(cx, cy, 5, 0, TAU);
+    c.fill();
+  }
+}
 registerEntLook('po_koshi', (c, e, d, k, layer) => {
   if (layer !== 'mid') return;
   const [x, y] = posOf(e, k);
@@ -127,6 +155,7 @@ registerEntLook('po_koshi', (c, e, d, k, layer) => {
     c.lineWidth = 2;
     c.strokeRect(x + 2, y + 2, e.w - 4, e.h - 4);
     c.restore();
+    if (d.inv && (d.need ?? 1) > 1) hashigake(c, x, y, e, d.need, k.s.sig[d.ch] ?? 0, k.time);
     return;
   }
   c.save();

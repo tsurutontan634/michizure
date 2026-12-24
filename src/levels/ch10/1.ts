@@ -70,7 +70,7 @@ registerStage({
         put(3, 70, 'K');
         return rows.join('\n');
       })(),
-      ents: { n: { t: 'tani', text: 'たに', who: 1 }, K: { t: 'goal', sky: 1, dy: 2 }, w: { t: 'chase', kind: 'torii', dx: -2, to: 66, spd: 1.8, delay: 90, back: 14, catchup: 1 } },
+      ents: { n: { t: 'tani', text: 'たに', who: 1 }, K: { t: 'goal', sky: 1, dy: 2 }, w: { t: 'chase', kind: 'torii', dx: -7, to: 71, spd: 1.2, delay: 110, back: 19, catchup: 1 } },
     },
   ],
 });

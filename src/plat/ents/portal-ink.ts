@@ -161,6 +161,8 @@ registerEnt('po_taiho', {
     const v = mode === 'rally' ? (d.spds ?? [5, 5.8, 6.6, 7.4, 8.2, 9])[e.lv] : d.spd ?? 5;
     if (mode === 'rally') e.y = approach(e.y, e.by + rows[Math.max(0, e.row)] * T, 6);
     if (e.st === 0) {
+      // 3回やられたら、ラリーは途中の速さから(やり直しを長くしない)
+      if (e.tm === 1 && mode === 'rally' && s.fails >= 3 && e.n === 0 && e.fail === 0) e.lv = 2;
       if (e.tm === 1) pick();
       if (e.tm > 0) e.st = 1;
     } else if (e.st === 1) {

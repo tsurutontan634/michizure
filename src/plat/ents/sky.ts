@@ -6,12 +6,12 @@
 //   ch:   この部品が出す信号。長さはすべてタイル、時間はフレーム、速さは px/フレーム。
 //
 // ■ 一覧(名前  項目=既定値)
-//   akabtn    赤いボタン。踏むと予告なしに反転。side  label='押すな'  both=0(1なら、2人が1回ずつ踏むと ch が出っぱなし)
+//   akabtn    赤いボタン。踏むと予告なしに反転。side  label='押すな'  both=0(1なら、2人が1回ずつ踏むと ch が出っぱなし)  ura=1なら、その面を歩いている人の画面には出ない(向かいの相方に見える)
 //   sky_taiko 反転太鼓。着地した瞬間に反転。文字が左端。w=3 side  who=0/1(その人が叩くと灯がともり ch が出っぱなし。省くと誰でも)
 //   irogate   色の門。who の人だけが通れる(もう一人には固い)。文字が左上。w=1 h=3
 //   za        目印の座布団。人が乗っている間 ch。文字の列が中央。side w=2
 //   gyoretsu  大名行列。触れると「無礼者!」。幕から出てきて、反対の幕へ消える。文字が出てくる幕の列。len=6 spd=2.2 side dir=-1(1で右へ) when need
-//             delay=40(動き出すまで) go=41(幕から幕までの距離)  ch=通り過ぎたら出っぱなし  gu=[先頭からの距離, 列からの離れ] で、区画の具 * をぶら下げて運ぶ
+//             delay=40(動き出すまで) go=41(幕から幕までの距離)  ch=通り過ぎたら出っぱなし(ok=先頭がここまで進んだら通り過ぎた扱い)  gu=[先頭からの距離, 列からの離れ] で、区画の具 * をぶら下げて運ぶ
 //   yoroi     よろい蟹(3x2)。同じ面にいる人を追う。fall=3.6 タイル以上落ちて踏むと割れる(内寸7以上の部屋で)。それより低いと弾かれる。横から触れるとやられる
 //             出てくる場所の近くに人がいる間は出てこない。文字が左端。side spd=1.2 dir=-1 l=20 r=20(文字から左右に動ける範囲) when need  ch=割れたら出っぱなし
 //   kaeshi    回る畳(4x1)。文字が左端で、その行が板の行。every=180 warn=60 rot=16 phase=0。回り始めに表と裏にいる人は、回り終わって
@@ -29,8 +29,10 @@
 //             2人が光った列で B(この列なら早くつかまっても疲れない)→ 天地が止まる → 30フレーム以内に2人とも A で押し戻す。3回で ch が出っぱなし。床と天井の塊は自分で作るので、
 //             地図では部屋の上と下を空けておく(上下に6行以上)
 //   sky_kane  鐘(1x2)。触れると鳴って ch が出っぱなし。off=1 なら、くっついた2人の足が離れる。pair=1 なら、くっついた2人でないと鳴らない。文字が上の行
+//   sky_noko  板の表と裏を回るノコ。項目は saw と同じ。自分が歩いている面を走っている間は、自分の画面に出ない(相方に見える)。板の両端では2人に見える
 //   tame      ため込み。in:[信号…] が全部出ている間だけ time=120 までたまる。いっぱいになると ch が出っぱなし。文字の所に目盛りを描く
 //   (名前に sky_ が付くのは、序章の taiko・2章の kane と同じ名前にしないため。部品の名前は全章で共通の1つの表に入る)
+//   skymihon  見本の額(絵だけ)。2人の小さな劇をくり返す。act=fumu yokeru tsukamu tataku ashi mawaru(look/sky_mihon.ts)。文字が額の中心、stand=1 なら床に立つ。幅5.5・高さ3.5
 //   ひとこと(絵だけ)は基本の sign。天井側に逆さに書くなら skysign(text side)。
 // ■ 基本の部品をそのまま使う物
 //   天井のボタン btn(side:'U')、天井から下りる扉 door(dir:'up' は上へ、'down' は下へ開く)、天井の鳥居 { t:'goal', sky:1, dy:2 }(天井のすぐ下の行)、
@@ -49,7 +51,7 @@ import { BTN } from '../../core/types.ts';
 import { T } from '../consts.ts';
 import type { EntDef } from '../level.ts';
 import { moveSolid, overlap } from '../phys.ts';
-import { registerEnt } from '../reg.ts';
+import { ENTS, registerEnt } from '../reg.ts';
 import type { Ctx } from '../reg.ts';
 import type { Ent, Hero } from '../state.ts';
 import { fallOf, feet, flipNow, skyOf, unlink } from '../rules/sky.ts';
@@ -121,6 +123,7 @@ registerEnt('za', {
   on: (e) => e.n > 0,
 });
 registerEnt('skysign', { make: () => ({ w: T, h: T, solid: 0 }) });
+registerEnt('skymihon', { make: () => ({ w: T, h: T, solid: 0, wide: 1 }) });
 registerEnt('sky_kane', {
   make: () => ({ w: T, h: T * 2, solid: 0, lit: 0, hit: 0 }),
   step(e) {
@@ -157,6 +160,9 @@ registerEnt('tame', {
   },
   on: (e, k) => e.n >= (k.def(e).time ?? 120),
 });
+
+// 板のまわりを回るノコ。動きと当たりは saw と同じで、絵だけが違う(その面を歩いている人には見えず、裏側の人にだけ見える)
+registerEnt('sky_noko', { make: (d, lv) => ENTS.saw.make!(d, lv), step: (e, k) => ENTS.saw.step!(e, k) });
 
 // ── 大名行列 ──
 registerEnt('gyoretsu', {
@@ -203,7 +209,8 @@ registerEnt('gyoretsu', {
     k.fx('sky_burei', midX(h), h.y, i);
     k.kill(i, 'burei');
   },
-  on: (e) => e.st === 2,
+  // ok を書くと、先頭がそこまで進んだ時点で「通り過ぎた」とみなす(幕に入り切るのを待たせない)
+  on: (e, k) => e.st === 2 || (e.st === 1 && Math.abs(e.hd - e.bx) > (k.def(e).ok ?? 999) * T),
 });
 // ── よろい蟹 ──
 registerEnt('yoroi', {

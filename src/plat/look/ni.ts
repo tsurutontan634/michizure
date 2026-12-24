@@ -8,6 +8,7 @@ import { T } from '../consts.ts';
 import { registerRuleLook } from '../look.ts';
 import type { LookCtx } from '../look.ts';
 import { BOMB, aim, bombs, heldBomb, throwOf } from '../rules/ni-bomb.ts';
+import { MIKO } from '../rules/ni-miko.ts';
 import { CALL, niOf } from '../rules/ni.ts';
 import type { Ni } from '../rules/ni.ts';
 import { drawMiko } from './ni-miko.ts';
@@ -201,6 +202,18 @@ function teach(c: C2D, k: LookCtx, n: Ni): void {
   const { s } = k;
   if (s.dead || n.call.who >= 0) return;
   const lv = k.lv.secs[s.sec]?.opt?.teach;
+  // かけ声の部屋(opt.call): 火が減ってきたら、いまが叫びどころだと C を出す
+  if (k.lv.secs[s.sec]?.opt?.call && n.call.cd === 0 && n.call.rest === 0) {
+    const m = n.m?.on && n.m.tama ? n.m : null;
+    const b = n.mode === 'bomb' ? bombs(s).find((q) => q.lit && q.held) : null;
+    const u = m ? m.fuse / MIKO.TAMA : b ? b.fuse / BOMB.FUSE : 1;
+    if (u < 0.62) {
+      const x = m ? (k.at[0].x + k.at[1].x) / 2 + 13 : k.at[b!.held - 1].x + 13;
+      const y = m ? Math.min(k.at[0].y, k.at[1].y) - 84 : k.at[b!.held - 1].y - 76;
+      keycap(c, keyOf('C'), x, y - abs(sin(k.time * 5)) * 4, { size: 24, align: 'center', hot: true, press: sin(k.time * 9) > 0.6 ? 1 : 0 });
+      text(c, 'わっ!', x + 30, y - 2, { size: 19, base: 'middle', color: PAL.goldL, stroke: PAL.redD, strokeW: 4.5, font: 'head' });
+    }
+  }
   if (n.mode !== 'bomb') return; // 神輿の合図は drawMiko が出す
   for (const i of [0, 1] as const) {
     const h = s.h[i];

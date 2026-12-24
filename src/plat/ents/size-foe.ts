@@ -151,7 +151,7 @@ registerEnt('sz_maruta', {
     if (k.s.sec !== e.sec) return;
     e.tm++;
     const every = d.every ?? 150;
-    if (e.tm % every === every - 30) k.fx('sz_maruta_pre', e.x + e.w / 2, e.y);
+    if (e.tm % every === every - 45) k.fx('sz_maruta_pre', e.x + e.w / 2, e.y);
     if (e.tm % every === 0) k.spawn('sz_log', { x: e.x + 2, y: e.y, w: e.w - 4, h: T - 4, spd: d.spd ?? 5, bot: e.y + (d.to ?? 40) * T });
   },
 });
@@ -175,7 +175,7 @@ registerEnt('sz_kine', {
     const was = e.shut;
     e.shut = t >= on ? 1 : 0;
     e.u = approach(e.u, e.shut, e.shut ? 0.34 : 0.1);
-    e.warn = !e.shut && t > on - 24 ? 1 : 0;
+    e.warn = !e.shut && t > on - 45 ? 1 : 0;
     if (e.shut && !was) k.fx('sz_kine', e.x + e.w / 2, e.y + e.h / 2);
   },
   touch(e, h, i, k) {

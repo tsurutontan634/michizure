@@ -5,7 +5,7 @@ import { registerPart } from '../../art/parts.ts';
 import { PROPS } from '../../art/props.ts';
 import type { PropCtx } from '../../art/props.ts';
 import { glowAt, twinkle } from '../../art/props/kit.ts';
-import { keycap, text } from '../../art/ui.ts';
+import { keyWidth, keycap, text } from '../../art/ui.ts';
 import { registerSfx } from '../../audio/index.ts';
 import { clamp } from '../../core/dmath.ts';
 import { keyOf } from '../../game/labels.ts';
@@ -17,6 +17,7 @@ import type { LookCtx } from '../look.ts';
 import { SKY, skyConf, wantG } from '../rules/sky.ts';
 import type { SkyState } from '../rules/sky.ts';
 import './sky_ents.ts';
+import './sky_mihon.ts';
 
 type C2D = CanvasRenderingContext2D;
 export const WARM = '#ff9d4d';
@@ -257,7 +258,8 @@ registerRuleLook('sky', {
         chev(c, X, Y, to, 7);
         c.strokeStyle = WHO[i];
         c.lineWidth = 4;
-        chev(c, X, Y, to, 7);
+        chev(c, X, Y, to, 7);        // 覚えるための部屋では、跳ぶキーも見せる
+        if (k.lv.secs[s.sec]?.opt?.keys && (k.me < 0 || k.me === i)) keycap(c, keyOf('A', i), X + 13, k.at[i].y + h.h / 2, { size: 19, align: 'left', hot: true, press: Math.sin(k.time * 6) > 0.3 ? 1 : 0 });
       }
     }
     c.restore();
@@ -300,7 +302,12 @@ registerRuleLook('sky', {
     c.arc(0, 0, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - st.cd / SKY.cd));
     c.stroke();
     c.restore();
-    if (cf.c) keycap(c, keyOf('C'), x + 30, y, { size: 22, align: 'left', press: st.pre ? 1 : 0, hot: !st.n && k.s.st.power[0] + k.s.st.power[1] === 0, alpha: st.cd ? 0.45 : 1 });
+    // 押すとやられる部屋では、すすめない
+    const no = !!k.lv.secs[k.s.sec]?.opt?.noC;
+    if (cf.c && no) {
+      keycap(c, keyOf('C'), x + 30, y, { size: 22, align: 'left', press: 1, alpha: 0.45 });
+      text(c, '押すな', x + 34 + keyWidth(c, keyOf('C'), 22), y + 1, { size: 14, base: 'middle', color: PAL.paperL, stroke: PAL.ink, strokeW: 3 });
+    } else if (cf.c) keycap(c, keyOf('C'), x + 30, y, { size: 22, align: 'left', press: st.pre ? 1 : 0, hot: !st.n && k.s.st.power[0] + k.s.st.power[1] === 0, alpha: st.cd ? 0.45 : 1 });
   },
   pose(p, i, k) {
     const st = stOf(k);

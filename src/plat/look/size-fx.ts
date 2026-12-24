@@ -228,6 +228,7 @@ registerFxLook('sz_oz_sui', (f) => { f.play('sz_oz_su'); f.shake(3); });
 registerFxLook('sz_oz_goro', (f) => { f.play('sz_oz_goku', 1, 0.6); f.play('sz_oz_koe', 0.7); f.shake(6); });
 registerFxLook('sz_oz_nomu', (f, x, y) => { f.play('sz_oz_goku'); f.emit('sweat', x, y); f.shake(4); });
 registerFxLook('sz_oz_haku', (f, x, y, i) => { f.play('sz_tobu'); f.emit('smoke', x, y); f.squash(i, 14); });
+registerFxLook('sz_oz_kosu', (f, x, y, i) => { f.play('sz_tobu', 1.2, 0.7); f.emit('dust', x, y); f.squash(i, 10); });
 registerFxLook('sz_oz_mogu', (f, x, y) => { f.play('sz_miri', 1, 0.7); f.emit('sz_tsubu', x, y, 0, 3); f.shake(1.5); });
 registerFxLook('sz_oz_pan', (f, x, y) => { f.play('sz_oz_bon'); f.emit('boom', x, y, 110); f.emit('sz_tsubu', x, y, 0, 40); f.emit('confetti', x, y); for (const r of [70, 130, 210]) f.emit('ring', x, y, r); f.shake(16); });
 registerFxLook('sz_tsubo', (f, x, y, i) => { f.play('sz_pin'); f.emit('ring', x, y, 40); f.squash(i, 8); });

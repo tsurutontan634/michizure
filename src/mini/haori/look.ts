@@ -8,7 +8,7 @@ import { clone } from '../../core/state.ts';
 import { VIEW_H, VIEW_W } from '../../core/types.ts';
 import type { View } from '../../core/types.ts';
 import { keyOf } from '../../game/labels.ts';
-import { banner, cue, drawPops, fair, hero, hudScore, hudTime, pop, snd } from '../kit.ts';
+import { banner, cue, drawPops, fair, hero, hudScore, hudTime, player, pop, snd } from '../kit.ts';
 import { BOWL, COOL, MARKS, PTS, ROUND, SLURP, SOUP, sx, sy } from './core.ts';
 import type { State } from './core.ts';
 import { TAU, arm, bigFace, bowl, cos, cut, fillOval, food, hand, haori, oval, sin, sleeve, steam, strands } from './draw.ts';
@@ -572,10 +572,11 @@ const KEYS: Record<'face' | 'hand' | 'soup', [string, string][]> = {
   soup: [['A', '丼を持つ'], ['↑', 'かたむける']],
 };
 function legend(v: View, s: State): void {
-  if (v.me < 0) return;
+  const me = player(v);
+  if (me < 0) return;
   const c = v.c;
   const soup = s.at >= s.order.length;
-  const isFace = v.me === s.face;
+  const isFace = me === s.face;
   const list = KEYS[isFace ? 'face' : soup ? 'soup' : 'hand'];
   const on = isFace ? [s.m.open, s.m.blow, s.m.shake > 0] : soup ? [s.soup.lift > 0.1, s.soup.tilt > 0.05] : [s.h.shut, s.h.tick > 44];
   const h = 14 + list.length * 32;
@@ -630,7 +631,7 @@ function hints(v: View, s: State): void {
     else if (near) !m.open && cue(v, f, 'あーん', x, y, 'A');
     else if (s.on.some((o) => o.w === 3 || o.w === 4)) cue(v, f, '首を振れ!', 440, 300, 'C');
   }
-  if (v.me === hd) {
+  if (player(v) === hd) {
     if (soup) s.soup.lift < 1 ? cue(v, hd, '丼を持ち上げろ', 430, 214, 'A') : cue(v, hd, '声を聞いて かたむけろ', 410, 214, '↑');
     else if (s.sl.on) cue(v, hd, '動くな!', 480, 214, '');
     else if (s.b === 0 ? s.t < 260 : s.t < 200) cue(v, hd, '相方の声だけが たより', 480, 214, '');
@@ -725,7 +726,7 @@ export function draw(v: View, s: State, prev: State): void {
     if (s.ph === 'eat') lids(v, s);
   }
   if (s.ph === 'eat') {
-    if (v.me < 0) {
+    if (player(v) < 0) {
       // 1台で2人のときは、羽織の中を小窓にする
       panel(c, 10, 366, 276, 164, { kind: 'dark', r: 12 });
       c.save();
@@ -815,7 +816,7 @@ function drawSwap(v: View, s: State): void {
   const nf = s.t < 100 ? ((1 - s.face) as 0 | 1) : s.face;
   banner(v, '交代! もう1杯', s.t - 8, 100, { y: 150, sub: `こんどは ${v.names[nf]}が顔、${v.names[1 - nf]}が手`, color: nf ? PAL.zure : PAL.michi });
   if (s.t > 165) {
-    const me = v.me;
+    const me = player(v);
     text(c, me < 0 ? `${v.names[s.face]}が食べる番` : me === s.face ? 'あなたは 顔' : 'あなたは 手', 200, 200, { size: 38, font: 'head', align: 'center', base: 'middle', color: PAL.paperL, stroke: (me < 0 ? s.face : me) ? PAL.zureX : PAL.michiX, strokeW: 9 });
   }
 }

@@ -151,7 +151,7 @@ function* s5(b: Bot, first: boolean): BotGen {
   const e = () => b.ent('dame');
   yield* b.wait(10);
   yield* b.go(first ? 8 : 7);
-  for (let r = 0; r < 5; r++) {
+  for (let r = 0; r < 4; r++) {
     yield* b.until(() => e().st === 1 && e().r === r, '', 600, `段${r}`);
     yield* b.wait(60);
     yield* b.react();

@@ -272,6 +272,12 @@ registerEnt('rwave', {
     const sx = k.lv.secs[e.sec].x;
     if (e.n < 0) {
       if (cxOf(r) < sx + T * (d.near ?? 8)) return;
+      // やられてやり直すときは、前に着いた波から
+      const st = k.s.st as any;
+      if (k.s.fails && st.nami?.[0] === e.sec) {
+        e.n = st.nami[1] - 1;
+        e.tm = -30;
+      }
     } else if (k.s.e.some((q) => q.wave === e.id && !q.gone && q.st !== 9)) {
       const koro: string = d.koro?.[e.n] ?? '';
       if (koro && r.quiet === 0 && ++e.tm >= (d.every ?? 150) && !busy(k)) {
@@ -294,6 +300,7 @@ registerEnt('rwave', {
       k.fx('robo_wave1', cxOf(r), r.y);
       return;
     }
+    (k.s.st as any).nami = [e.sec, e.n];
     k.fx('robo_wave', cxOf(r), r.y, e.n);
     for (const q of d.list[e.n]) {
       const at = { ...q, x: sx + q.x * T, y: e.y - (q.y ?? 0) * T } as D;

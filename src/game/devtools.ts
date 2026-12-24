@@ -1,6 +1,7 @@
 // 検証用の操作口(?dev のときだけ window.mz に出す)。撮影ツールと自動操作の再生で使う。
 import type { Client } from './client.ts';
 import { registerGallery } from '../levels/gallery.ts';
+import { getLevel } from '../plat/level.ts';
 import { jumpToSection } from '../plat/step.ts';
 import { leaves } from './siori/all.ts';
 import type { Req } from './world.ts';
@@ -23,6 +24,10 @@ export function devtools(cl: Client) {
       const s = cl.session!.world.scene;
       if (s.t === 'stage' && sec > 0) jumpToSection(s.s, sec);
       if (s.t === 'stage') s.k = 200;
+    },
+    /** その区画のカメラを、区画全体が入る形に変える(点検用の俯瞰図。ページを開いている間ずっと効く) */
+    wide(id: string, sec: number) {
+      getLevel(id).secs[sec].cam = 'fix';
     },
     /** しおりの page(名前)の mv 番目の見本を、f フレーム目で開く */
     book(page: string, mv = 0, f = 0, on: 0 | 1 = 1) {

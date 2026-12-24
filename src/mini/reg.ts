@@ -33,6 +33,8 @@ export interface MiniDef {
    * from で、見せたい場面まで盤面を進めておける。sec 秒で最初に戻る(省くと9秒)
    */
   demo?: { sec?: number; from?(s: any): void; play(s: any, who: 0 | 1, f: number): number };
+  /** 相方にしか見えない物を声で聞くゲーム。機械の相方と試すときは、両方の画面を見せる */
+  tell?: boolean;
   /** 一覧の札の絵。(0,0) を中心に、半径 r の丸に収める */
   icon?(c: CanvasRenderingContext2D, r: number, t: number): void;
   /** 結果の賞。1人2つまで */

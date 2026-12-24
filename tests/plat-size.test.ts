@@ -250,6 +250,30 @@ test('大関: ちび は飲まれ、腹の中で でか を保つと破裂する
   assert.equal(m.s.x.szAte, 1);
   assert.ok(m.fx.includes('sz_oz_pan'));
 });
+test('大関: でか の陰でつかえた ちび は、頭を吸い越されて1周待たずに飲まれる / 張り手の間の B は、つかまずに ふんばる', () => {
+  const m = new Sim('t-szoz1');
+  m.run(3);
+  m.step('C');
+  m.run(40);
+  Object.assign(boss(m), { act: 'sui', tm: 239 });
+  m.s.h[0].x = boss(m).cx + 120;
+  m.s.h[1].x = m.s.h[0].x + m.s.h[0].w + 10;
+  m.run(170);
+  assert.equal(boss(m).belly, 1);
+  assert.ok(m.fx.includes('sz_oz_kosu'));
+  const n = new Sim('t-szoz1');
+  n.run(3);
+  n.step('C');
+  n.run(40);
+  Object.assign(boss(n), { act: 'hari', tm: 40, dir: 1 });
+  n.s.h[0].x = boss(n).cx + 170;
+  n.s.h[1].x = n.s.h[0].x + n.s.h[0].w + 6;
+  n.s.h[0].face = 1; // ちび のほうを向いたまま B
+  n.run(130, 'B');
+  assert.equal((n.s.x.size as any).car, -1);
+  assert.ok(n.fx.includes('sz_oz_uke'));
+  assert.equal(n.s.dead, null);
+});
 test('大関: 腹の中で何もしないと消化される。二番では、前に飲んだ人を吐き出す', () => {
   const m = suck(1);
   m.run(320);

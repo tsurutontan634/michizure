@@ -9,7 +9,7 @@
 //   ni_taiko  大太鼓(乗る床)。文字の位置から右へ w[10]。2人とも乗ると16f沈んで跳ね上がる。その間(と着地の20f前から)に A を押した人は強い跳ね。 weak[11] hi[14.5]
 //             乗っている間、A では跳べない。となり合う太鼓に1人ずつでも、2人そろったと数える。 text: 胴に出す文字
 //   ni_tsutsu 発射筒。文字の位置が左下。 w[6] h[6]。宙にいる2人が45f以内のずれでBを押すと、尺玉を吸い込む。片方だけだと尺玉が24px傾き、導火線が120f減る
-//             240f後に発射し、信号 ch を出す。launch:[x1,y1,x2,y2](区画の列と行)へ2人を運ぶ。筒の上と裏(文字の列から w+6 まで)にいる人はやられる
+//             240f後に発射し(2人で「わっしょい」と叫ぶと、すぐ)、信号 ch を出す。launch:[x1,y1,x2,y2](区画の列と行)へ2人を運ぶ。筒の上と裏(文字の列から w+6 まで)にいる人はやられる
 //   ni_rail   祭りレール。文字の位置から右へ w タイル。尺玉が勝手に進む。 spd[1.2] spd2[1.6](最初の岩が開いた後) 閉じたままのだるま岩に当たると爆発
 //             端まで来ると止まって、信号 ch を出す
 //   ni_hinoko 火の粉。文字の位置から周期 every[150] phase[0](0〜1) で落ちる。予告60f。尺玉に当たると導火線が90f減る。 h[12]=落ちる距離
@@ -20,8 +20,10 @@
 //             昇降台(to の縦がマイナス)は、だれも乗らず2人とも下にいると、元の高さへ迎えに戻る
 //             gp[0]: 同じ番号の台は1組。2人がその組のどれかに乗れば、組の全部が動く
 //             amp[0](px) every[330] side[1]: 動きながら上下にゆれる。side:-1 の台は逆向き  flip: このフレームで60f止まり、上下が入れ替わる(省くと無し)
+//             voice:1: 乗っただけでは動かない。2人とも乗って「わっしょい」が決まると、一気に上がる。乗っている間、うちわは4倍の速さで戻る
 //             例(あべこべ) a: { t: 'ni_lift', to: [9, 0], spd: 0.8, amp: 24 }, b: { t: 'ni_lift', to: [9, 0], spd: 0.8, amp: 24, side: -1 }
 //   ni_ami    焼き網。gu:[dx,dy][0,-1] にある具を、尺玉の導火線が残り90f以下のとき半径48pxに30f近づけると焼けて落ちてくる
+//   ni_tsuri  同じ区画の、上下する mover(固い箱)に、吊り鎖と縞を重ねて描く(絵だけ)
 import { TAU, approach, dsin, len as dist } from '../../core/dmath.ts';
 import { BTN } from '../../core/types.ts';
 import { T } from '../consts.ts';
@@ -301,7 +303,10 @@ registerEnt('ni_tsutsu', {
       e.ph = 2;
       e.tm = 0;
       k.fx('ni_suppori', cx, e.y);
+      const c = niOf(s)!.call; // 待たずに叫べるように
+      c.cd = c.rest = 0;
     } else if (e.ph === 2) {
+      if (e.tm < 195 && shoiNow(s)) e.tm = 195;
       if (e.tm % 60 === 0 || (e.tm > 180 && e.tm % 15 === 0)) k.fx('ni_chichi', cx, e.y, 240 - e.tm);
       if (e.tm >= 240) {
         e.ph = 3;
@@ -401,6 +406,7 @@ registerEnt('ni_ami', {
   },
 });
 
+registerEnt('ni_tsuri', { make: () => ({ w: T, h: T, solid: 0 }) });
 registerEnt('ni_ten', {
   make: (d) => ({ w: T * (d.w ?? 18), h: T * (d.h ?? 3), solid: 0, tm: 0 }),
   step(e, k) {
@@ -430,12 +436,25 @@ registerEnt('ni_tsugi', {
   },
 });
 registerEnt('ni_lift', {
-  make: (d) => ({ w: T * (d.w ?? 3), h: 14, solid: 2, bx: d.x, by: d.y, u: 0, tm: 0, wt: 0, sd: d.side ?? 1, o: 0, go: 0, dx: 0, dy: 0 }),
+  make: (d) => ({ w: T * (d.w ?? 3), h: 14, solid: 2, bx: d.x, by: d.y, u: 0, tm: 0, wt: 0, sd: d.side ?? 1, o: 0, go: 0, fired: 0, dx: 0, dy: 0 }),
   step(e, k) {
     const { s } = k;
     const d = k.def(e);
     const mates = s.e.filter((q) => q.t === 'ni_lift' && q.sec === e.sec && (k.def(q).gp ?? 0) === (d.gp ?? 0));
-    const go = s.h.every((h) => h.on === 2 && mates.some((q) => q.id === h.onId));
+    let go = s.h.every((h) => h.on === 2 && mates.some((q) => q.id === h.onId));
+    if (d.voice) {
+      const n = niOf(s);
+      if (go && n && !e.fired) {
+        // 台の上では、うちわが早く戻る(待たされないように)
+        if (n.call.cd > 4) n.call.cd -= 3;
+        if (n.call.rest > 3) n.call.rest -= 2;
+        if (shoiNow(s)) {
+          e.fired = 1;
+          k.fx('ni_don', e.x + e.w / 2, e.y, 2);
+        }
+      } else if (!go && e.u === 0) e.fired = 0;
+      go = go && !!e.fired;
+    }
     const [tx, ty] = (d.to ?? [0, -6]) as [number, number];
     const len = dist(tx, ty) * T || 1;
     const amp = d.amp ?? 0;

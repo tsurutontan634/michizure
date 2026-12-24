@@ -732,7 +732,7 @@ export const sign: PropDraw = (c, e, d, k, layer) => {
     c.scale(-1, 1);
     c.translate(-x, 0);
   }
-  bubble(c, x, y - 48 - (1 - near) * 4, keyText(String(d.text)), { size: 15, max: 232, k: near });
+  bubble(c, x, y - 48 - (1 - near) * 4, keyText(String(d.text)), { size: 15, max: d.max ?? 232, k: near });
   if (m) c.restore();
 };
 void fitting;

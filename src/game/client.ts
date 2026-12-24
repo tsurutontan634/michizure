@@ -9,6 +9,8 @@ import { loadFonts, panel, text, textWidth, wipe } from '../art/ui.ts';
 import { RollbackSession, LocalSession } from '../net/rollback.ts';
 import type { Session } from '../net/rollback.ts';
 import { Room, codeToHash } from '../net/room.ts';
+import { miniOf } from '../mini/index.ts';
+import { Cpu } from './cpu.ts';
 import { director, freshWorld } from './director.ts';
 import { Coach } from './coach.ts';
 import { GameView, hitAny, hitAt } from './draw.ts';
@@ -18,10 +20,11 @@ import type { Page } from './front.ts';
 import { handleFx, musicOf } from './fx.ts';
 import { Input, readLayout } from './input.ts';
 import { Quality } from './quality.ts';
+import { ReelPage } from './reel.ts';
 import { load, save } from './store.ts';
 import type { Saved } from './store.ts';
 import { AwayPage, RoomPage, SettingsPage, TitlePage } from './title.ts';
-import { cleanName, cleanPerson, cleanProgress, mergeProgress } from './world.ts';
+import { cleanName, cleanPerson, cleanProgress, mergeProgress, newProgress } from './world.ts';
 import type { Person, Req, World } from './world.ts';
 
 /** 版。組み立てのときに中身から作った番号に置き換わる(tools/build.mjs) */
@@ -56,6 +59,8 @@ export class Client {
   room: Room | null = null;
   /** 通信の席。1台で2人なら -1 */
   seat: -1 | Who = -1;
+  /** 1人でためす間の、機械の相方 */
+  private cpu: Cpu | null = null;
   /** 盤面の代わりに出す画面(題名・待ち合わせ) */
   front: Page | null = null;
   /** 盤面の上に重ねる画面(設定・相方待ち) */
@@ -191,7 +196,8 @@ export class Client {
   /** 場面ごとの、マウスの読み方 */
   private mouseMode(): Input['mouseAs'] {
     const w = this.session?.ready ? this.session.world : null;
-    if (!w || this.page || this.curtain >= 0) return 'off';
+    // のれんで隠れている間は受け取らない。開きかけて見えてきたら、もう押せる
+    if (!w || this.page || (this.curtain >= 0 && this.curtain < 1.4)) return 'off';
     if (w.pause) return 'menu';
     const s = w.scene;
     if (s.t === 'stage' || s.t === 'tower') return 'act';
@@ -245,12 +251,17 @@ export class Client {
     if (this.session?.ready) this.noren(go);
     else go();
   }
+  /** 題名の「見本」。quiet なら効果音を出さない(ひとりでに始まったとき) */
+  reel(from: TitlePage, quiet = false): void {
+    this.noren(() => this.open(new ReelPage(this, from, quiet)));
+  }
   boot(): void {
     this.open(new TitlePage(this, codeOf(location.hash)));
   }
   private onHash(): void {
     const c = codeOf(location.hash);
-    if (c && this.front instanceof TitlePage) this.front.invite = c;
+    const t = this.front instanceof ReelPage ? this.front.from : this.front;
+    if (c && t instanceof TitlePage) t.invite = c;
   }
   async askName(): Promise<void> {
     const s = await ask({ title: 'あなたの名前', value: this.saved.me.name, max: 10, hint: '相方の画面に出ます。10文字まで' });
@@ -274,6 +285,20 @@ export class Client {
       this.enterGame(-1);
     };
     if (this.manual || req) go();
+    else this.noren(go);
+  }
+
+  /** 1人でためす: 縁日の屋台だけ。相方は機械で、記録は残さない */
+  startSolo(req: Req = { t: 'hub', at: 'fair', menu: { kind: 'fair', at: 0 } }): void {
+    const w = freshWorld([{ name: this.saved.me.name || 'ミチ', look: { ...this.saved.me.look } }, { name: 'からくり', look: { hat: 0, color: 0 } }], { ...newProgress(), open: 1 }, (Math.random() * 2 ** 31) | 0, req);
+    w.solo = 1;
+    const go = () => {
+      this.session?.destroy();
+      this.session = new LocalSession({ sim: director, world: w, fx: this.fx });
+      this.enterGame(0);
+      this.cpu = new Cpu();
+    };
+    if (this.manual) go();
     else this.noren(go);
   }
 
@@ -314,6 +339,7 @@ export class Client {
   }
   private enterGame(seat: -1 | Who): void {
     this.seat = seat;
+    this.cpu = null;
     this.front = null;
     this.over = null;
     this.away = 0;
@@ -361,7 +387,7 @@ export class Client {
       else if (this.seat < 0) {
         const [p, q] = mute ? [0, 0] : this.input.two();
         s.tick(this.calm(p, 0), this.calm(q, 1));
-      } else s.tick(mute ? 0 : this.calm(this.input.one(), 0));
+      } else s.tick(mute ? 0 : this.calm(this.input.one(), 0), mute ? 0 : (this.cpu?.word(s.world) ?? 0));
       if (s.ready) this.afterTick(s);
     }
     this.input.endTick();
@@ -379,8 +405,13 @@ export class Client {
       if (this.away > AWAY_WAIT && !this.over) this.openOver(new AwayPage(this, this.room));
       else if (!this.away && this.over instanceof AwayPage) this.closeOver();
     }
-    // 記録が変わったら端末に残す
     const w = s.world;
+    if (this.cpu) {
+      // 屋台の一覧を閉じたら、おしまい
+      if (w.scene.t === 'hub' && !w.scene.menu && !w.wipe) this.home();
+      return;
+    }
+    // 記録が変わったら端末に残す
     if (w.progN !== this.progN && !this.front) {
       this.progN = w.progN;
       this.saved.prog = clone(w.prog);
@@ -463,22 +494,26 @@ export class Client {
     const deep = ++this.drawn === this.deepAt;
     if ((deep || this.drawn % 12 === 0) && !bakedAlive(deep)) this.lostPictures();
     v.parts.update(v.dt);
+    // 描画は「1つ前と今の間」を映す。a が 1 に近いほど今
+    v.a = a < 0.02 ? 1 : a;
     if (this.front) {
       v.me = -1;
       v.looks = [this.saved.me.look, { hat: 0, color: 0 }];
       if (this.room && this.room.me === 1) v.looks = [this.room.partner?.look ?? { hat: 0, color: 0 }, this.saved.me.look];
       else if (this.room?.partner) v.looks = [this.saved.me.look, this.room.partner.look];
       this.front.draw(v);
-      audio.music('title');
+      const m = this.front.music;
+      audio.music(m, this.front instanceof ReelPage ? { fade: 0.4, at: audio.intro(m) } : undefined);
       audio.duck(false);
     } else if (s?.ready) {
-      v.me = this.seat < 0 ? -1 : ((this.seat ^ s.world.swap) as Who);
+      const q = s.world.scene;
+      const tell = !!this.cpu && q.t === 'mini' && q.phase !== 'how' && !!miniOf(q.id)?.tell;
+      v.cpu = this.cpu ? 1 : undefined;
+      v.me = this.seat < 0 || tell ? -1 : ((this.seat ^ s.world.swap) as Who);
       if (this.shakeTo) {
         this.gv.plat.cam.shake = Math.max(this.gv.plat.cam.shake, this.shakeTo);
         this.shakeTo = 0;
       }
-      // 描画は「1つ前と今の間」を映す。a が 1 に近いほど今
-      v.a = a < 0.02 ? 1 : a;
       v.unsure = s.ahead;
       this.gv.draw(v, s.world, a < 0.02 ? s.world : s.prev);
       audio.music(musicOf(s.world));
