@@ -54,11 +54,13 @@ export const keyOf = (s: string, i?: number): string => {
 export function withKeys(s: string): (string | [string])[] {
   const out: (string | [string])[] = [];
   let at = 0;
-  for (const m of s.matchAll(/(^|[^A-Za-z0-9])([ABC](?![A-Za-z0-9])|[←→↑↓])/g)) {
-    const i = m.index + m[1].length;
+  const word = (c: string | undefined): boolean => !!c && /[A-Za-z0-9]/.test(c);
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (!'←→↑↓'.includes(c) && !('ABC'.includes(c) && !word(s[i - 1]) && !word(s[i + 1]))) continue;
     if (i > at) out.push(s.slice(at, i));
-    out.push([keyOf(m[2])]);
-    at = i + m[2].length;
+    out.push([keyOf(c)]);
+    at = i + 1;
   }
   if (at < s.length) out.push(s.slice(at));
   return out;
