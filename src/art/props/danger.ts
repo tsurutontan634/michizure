@@ -669,7 +669,7 @@ export const rise: PropDraw = (c, e, d, k, layer) => {
   if (layer !== 'front') return;
   const v = viewOf(c);
   const y = e.y;
-  if (y - 46 > v.y1) return;
+  if (y - 46 > v.y1 || (!e.go && k.s.sec < e.sec)) return; // 先の区画のものは、動き出すまで見せない
   const q = liquidOf(d, k);
   const t = k.time;
   const go = e.go && e.tm >= (d.delay ?? 40);
@@ -918,10 +918,12 @@ export const chase: PropDraw = (c, e, d, k, layer) => {
   if (layer !== 'front') return;
   const v = viewOf(c);
   const dir = d.dir ?? 1;
-  const w = dir > 0 ? e.x - v.x0 + 40 : v.x1 - e.x + 40;
+  if (!e.go) return; // 動き出すまでは、手前の区画を隠さない
+  const x = e.x - dir * Math.max(0, 40 - e.tm) * 14; // 出はじめは、外から押し寄せてくる
+  const w = dir > 0 ? x - v.x0 + 40 : v.x1 - x + 40;
   if (w < -60) return;
   c.save();
-  c.translate(e.x, 0);
+  c.translate(x, 0);
   if (dir < 0) c.scale(-1, 1);
   const y0 = v.y0 - 8;
   const y1 = v.y1 + 8;

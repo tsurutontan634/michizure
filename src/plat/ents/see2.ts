@@ -16,12 +16,15 @@
 //   分身は区画の opt.clones:1(5で「相方が3人」)。幻の板は ita の fake:1
 // ■ 3-4「右ってどっち」(鏡は opt.mir。途中で替えるのは shoji の mir)
 //   niko    二人箱 2x2。文字=左下のタイル。spd=1.3 to:[左の列, 右の列](左端が動ける範囲。区画の列)。2人が盤面で同じ向きに押す(相方の背中越しでもよい)と動く
-//   omoshi  箱だけが押せる重いボタン。w=2 n=番号 hit=[型ごとの当たりの番号] eye=当たりが見える役 time=60 ch(当たりで出し続ける)
+//   omoshi  箱だけが押せる重いボタン。w=2 n=番号 hits=[[1回目の当たりの番号(型ごと)],[2回目…]] time=60 ch(当たりで出し続ける)。1回目の当たりは役0に、2回目は役1に見える
+//   meji    目じるしの置物。kind:'daruma'|'neko'(絵だけ)。左右の代わりに呼び合う
+//   kagami  合わせ鏡の頂上の床。w=4。2人とも乗ると鏡にひびが入り、割れて抜ける(ch を出し続ける)。鏡の絵は len(タイル)だけ下へのびる
 //   yabu    矢の廊下。文字=上の廊下の左の戸のタイル(床のすぐ上)。w=13(左の戸から右の戸まで) row=6(下の廊下まで何行下か) h=2 volleys=10 ch(しのぎ切ったら) mir=役 at=6(6回目の予告から、鏡をこの役に替える)
 //           上下に1人ずつ60f入ると、両端の戸が閉まる。矢と前ぶれは相方にだけ見える。向いている側の矢を戸板で受ける(Bでふんばらないと40px押され20f固まる)
 //   geta    鉄下駄の台(触れると履く)  getaoff 歯がすり減る所 w h(中に入ると脱げる)  maki まきびし w=1(下駄の人だけ平気)
 //   suika   スイカ(固い)。肩車の上の人の B の棒で割れる。dy で高さを合わせる。目隠しと棒は区画の opt.oni:1
 //   kyu     鏡の床(すり抜け板) w=2。opt.sym の軸で2人が左右対称の間だけ乗れる。ズレが24f続くと割れ、そろうと戻る。see も可
+//   futa    渡し板。w=20 ch:[信号,信号]。全部そろうと、軋んでから落ちる
 //   hangu   半分の具。2つ置く(n=具の通し番号 0〜2。ほかの具は * でなく { t:'gu', n:… } と番号を書く)。45f以内に両方に触れると、具1個ぶん
 //   gasa    相合い傘。文字=縦穴の内側の左上。w=20(内幅) n=9(とげの棚) gap=16 first=16(最初の棚まで) open=[2,6,11](口の左端の候補) ow=7(口の幅)
 //           spds=[3,3.2,3.4](3段ごと) mir={3:役,6:役}(その段を抜けたら鏡を替える) len=(着地する行)。2人が触れると開いて落ち始める。
@@ -29,11 +32,20 @@
 // ■ 3-5「大目玉をくらう」
 //   nemuri  寝ている大目玉(固い。文字=左下) w=7 h=7 past(2人ともこの列を越えたら起きて ch を出す)。乗ると鳴子1回ぶん、3回で起きて2人ともやられる
 //   naruko  鳴子 see。触れると1回鳴る(1つにつき1回だけ)
-//   oome    追ってくる大目玉。文字=床のすぐ上のタイル(ここから出発)。spd gap(遅い方の人との差、タイル) fast(差が開いたとき) to(ここまで。タイル) delay=40 ch(省くと区画に入ったら) r=3.2。円に触れるか、中心より後ろに取り残されるとやられる(上の階の人も)
+//   oome    追ってくる大目玉。文字=床のすぐ上のタイル(ここから出発)。spd gap(遅い方の人との差、タイル) fast(差が開いたとき) to(ここまで。タイル) pond:[列,行](屋根の端で池へ落ちる) delay=40 ch(省くと区画に入ったら) r=3.2。円に触れるか、中心より後ろに取り残されるとやられる(上の階の人も)
 //   mado    部屋の目。文字=部屋の左端の障子(下端のタイル) len=部屋の長さ(タイル) h=5 me='yami'|'kagami'|'bunshin'|'zure'|'' room=番号(1〜)。
 //           中にいる人の目がその状態になる。toge と yuka に room:番号 を付けると、その部屋の中にいる人にだけ見えなくなる
 //   omukae  お迎えの傘(取っ手 2x2。文字=左下)。先の人は45fで手が滑る。その間にもう1人がつかむと、開いてステージクリア
 //   目玉交換は区画の opt.trade:1。踏み板を相方にだけ見せるのは、基本の btn に see を付ける
+// ■ 設計の区画と、使う部品(確認済み。足りない物は無いはず)
+//   3-3① ita(see) と ita fake:1、本物は stay:180 back:120、pos で144型  ② tatami  ③ zure(床1・3は lagTo:1、床2は blink で lagTo:0、床4は go:-4 lagTo:0) pats:3 と lag:[.4,.5,.6]
+//      ④ miharu を2つ(who:0 と who:1)+ 基本のベルトと氷  ⑤ dame と opt.clones
+//   3-4① niko omoshi×4(hit は番号の配列、eye は1回目0・2回目1)+ 基本の logic と door  ② yabu(mir:0 at:6) opt.mir:1 opt.tate:1  ③ geta maki getaoff suika hari opt.oni
+//      ④ kyu opt.sym opt.mir、頂上は基本の zone → door で床を抜く、具は hangu  ⑤ gasa(mir:{3:0,6:1}) opt.mir:1
+//   3-5① ita naruko nemuri  ② oome yuka(holes see) toge ita  ③ oome btn(see) door kui(see hh:64) yuka(see)  ④ oome mado×5 yuka(room) toge(room) zure(go:6 spd:2 wait:10 lag:.5 lagMe:1)
+//      ⑤ oome opt.trade yuka toge  ⑥ oome omukae
+//   目の札(opt.eyes)の名前は、look/see.ts の ICON と look/see2.ts の icons2
+//   注意 dx dy pos は、どの部品でも「置く場所のずらし」。動く幅は go / path / len と書く
 import { approach, clamp, len } from '../../core/dmath.ts';
 import { rndInt } from '../../core/state.ts';
 import { BTN } from '../../core/types.ts';
@@ -44,6 +56,7 @@ import type { Ctx } from '../reg.ts';
 import type { EntDef } from '../level.ts';
 import type { Ent, Hero, PlatState } from '../state.ts';
 import { eyeOf, killUnseen, seeOf, setEye, setMirror } from '../rules/see.ts';
+import { reachLantern } from '../flow.ts';
 import { takeGu } from './base.ts';
 
 type Who = 0 | 1;
@@ -292,6 +305,13 @@ registerEnt('niko', {
     } else if (sum && s.f % 40 === 0) k.fx('niko_alone', e.x + e.w / 2, e.y);
   },
 });
+/** 今、何回目か(0〜) */
+export const omoshiRound = (s: PlatState, e: Ent): number => s.e.filter((q) => q.t === 'omoshi' && q.sec === e.sec && q.st).length;
+/** 今の回の当たりのボタンか */
+export function omoshiHit(s: PlatState, e: Ent, d: EntDef): boolean {
+  const q = (d.hits as number[][])[omoshiRound(s, e)];
+  return !!q && !e.st && q[(s.pat[e.sec] ?? 0) % q.length] === d.n;
+}
 registerEnt('omoshi', {
   make: (d) => ({ x: d.x + 3, y: d.y + T - 9, w: T * (d.w ?? 2) - 6, h: 9, solid: 0, tm: 0, st: 0, down: 0, no: 0 }),
   step(e, k) {
@@ -305,7 +325,7 @@ registerEnt('omoshi', {
     if (!e.down) k.fx('switch_on', e.x + e.w / 2, e.y);
     e.down = 1;
     if (e.st || ++e.tm !== (d.time ?? 60)) return;
-    const hit = d.hit === undefined || d.hit[(k.s.pat[e.sec] ?? 0) % d.hit.length] === d.n;
+    const hit = omoshiHit(k.s, e, d);
     if (hit) e.st = 1;
     else e.no = 40;
     k.fx(hit ? 'see_bell' : 'omoshi_no', e.x + e.w / 2, e.y - 2 * T);
@@ -391,18 +411,23 @@ registerEnt('geta', {
   make: () => ({ w: T, h: T, solid: 0, st: 0 }),
   touch(e, _h, i, k) {
     const x = seeOf(k.s);
-    if (e.st || x.geta >= 0) return;
+    // alt: もう履いた人は、足が痛いので履けない(次は相方の番)
+    if (e.st || x.geta >= 0 || (k.def(e).alt && x.getaWas === i)) return;
     e.st = 1;
-    x.geta = i;
+    x.geta = x.getaWas = i;
     k.fx('geta_on', e.x + T / 2, e.y + T, i);
   },
 });
 registerEnt('getaoff', {
-  make: (d) => ({ w: T * (d.w ?? 1), h: T * (d.h ?? 3), y: d.y - T * ((d.h ?? 3) - 1), solid: 0 }),
-  touch(_e, h, i, k) {
-    const x = seeOf(k.s);
-    if (x.geta !== i || !h.on || h.on === 3) return;
-    x.geta = -1;
+  // この列まで来ると、歯がすり減って脱げる(跳び越えても同じ)。1回だけなので、次に履いた人は脱がされない
+  make: (d) => ({ w: T * (d.w ?? 1), h: T, solid: 0, st: 0 }),
+  step(e, k) {
+    const i = seeOf(k.s).geta;
+    if (e.st || i < 0) return;
+    const h = k.s.h[i as Who];
+    if (!h.on || h.on === 3 || h.x < e.x) return;
+    seeOf(k.s).geta = -1;
+    e.st = 1;
     k.fx('geta_off', mid(h), feet(h), i);
   },
 });
@@ -464,6 +489,44 @@ registerEnt('hangu', {
   },
 });
 
+// 合わせ鏡の頂上。2人そろうと、鏡が割れて床が抜ける
+registerEnt('kagami', {
+  make: (d) => ({ w: T * (d.w ?? 4), h: T * 0.75, solid: 1, st: 0, tm: 0, tall: 1 }),
+  step(e, k) {
+    if (e.st === 0) {
+      if (!k.s.h.every((h) => stands(h, e))) return;
+      e.st = 1;
+      e.tm = 50;
+      k.fx('kagami_hibi', e.x + e.w / 2, e.y);
+    } else if (e.st === 1) {
+      if (e.tm === 25) k.fx('kagami_hibi', e.x + e.w / 2, e.y);
+      if (--e.tm > 0) return;
+      e.st = 2;
+      e.solid = 0;
+      k.stop(6);
+      k.fx('kagami_break', e.x + e.w / 2, e.y);
+    } else e.tm++;
+  },
+  on: (e) => e.st === 2,
+});
+registerEnt('meji', {});
+registerEnt('asahi', { make: () => ({ solid: 0, wide: 1, tall: 1 }) });
+// 渡し板。左右に1人ずつ立つと、軋んでから落ちる
+registerEnt('futa', {
+  make: (d) => ({ w: T * (d.w ?? 1), h: T * 0.75, solid: 1, st: 0, tm: 0, wide: 1 }),
+  step(e, k) {
+    if (e.st === 0 && (k.def(e).ch as string[]).every((c) => k.sig(c) > 0)) {
+      e.st = 1;
+      e.tm = 40;
+      k.fx('crumble', e.x + e.w / 2, e.y);
+    } else if (e.st === 1 && --e.tm <= 0) {
+      e.st = 2;
+      e.solid = 0;
+      for (let i = 0; i < 5; i++) k.fx('break', e.x + (e.w * (i + 0.5)) / 5, e.y + 8, 0, e.w / 5);
+    }
+  },
+});
+
 // ── 3-4⑤ 相合い傘 ──
 export const GASA = { w: 4 * T, h: 3 * T, hit: 3.6 * T };
 registerEnt('gasa', {
@@ -474,6 +537,9 @@ registerEnt('gasa', {
     const x = seeOf(s);
     const W = (d.w ?? 20) * T;
     const n = d.n ?? 9;
+    // 灯籠がともってから並びを決める(やり直すたびに変わる)。2人とも傘の下に落ちてきたら、灯籠もともる
+    if (s.sec === e.sec - 1 && s.h.every((h) => !h.gone && h.on !== 0 && overlap(h, e))) reachLantern(k, e.sec);
+    if (s.sec !== e.sec) return;
     if (!e.g.length) {
       // 口の並び。同じ口は2段まで。真ん中より後ろの段は中に寄せる(5段目は左か右、6段目は中)
       for (let q = 0; q < n; q++) {
@@ -481,10 +547,18 @@ registerEnt('gasa', {
         if (q > 1 && q !== 4 && q !== 5 && e.g[q - 1] === v && e.g[q - 2] === v) v = (v + 1 + rndInt(s, 2)) % 3;
         e.g.push(v);
       }
+      // 具は、5段目の口の外側の壁ぎわ
+      for (const q of s.e) if (q.t === 'gu' && q.sec === e.sec) q.x = e.g[4] === 0 ? e.bx + 20 : e.bx + W - 44;
+      e.tm = 40;
+    }
+    if (e.st === 0 && e.tm > 0) {
+      e.tm--;
+      return;
     }
     if (e.st === 0) {
       if (!s.h.every((h) => !h.gone && overlap(h, { x: e.x - 6, y: e.y - 6, w: e.w + 12, h: e.h + 12 }))) return;
       e.st = 1;
+      e.tm = 0;
       const l = s.h[0].x < s.h[1].x ? 0 : 1;
       e.l = l;
       x.ride = [e.id, e.id];
@@ -601,11 +675,39 @@ registerEnt('oome', {
     if (!e.go) {
       if (d.ch !== undefined ? k.sig(d.ch) > 0 : s.sec === e.sec) {
         e.go = 1;
+        // 前の区画の大目玉が、そのまま追いかけてくる
+        for (const q of s.e) if (q.t === 'oome' && q.id !== e.id && q.go && !q.gone) {
+          e.x = Math.min(e.x, q.x);
+          q.gone = 1;
+        }
         k.fx('oome_go', e.x + e.w, e.y + e.h / 2);
       }
       return;
     }
     if (++e.tm < (d.delay ?? 40)) return;
+    if (d.pond) {
+      // 勢い余って屋根から落ち、目薬の池へ。充血がとれて、すっきりした顔で浮いてくる
+      const px = k.lv.secs[e.sec].x + d.pond[0] * T;
+      const py = k.lv.secs[e.sec].y + d.pond[1] * T;
+      if (e.x + e.w / 2 > px) {
+        e.fall = (e.fall ?? 0) + 1;
+        if (!e.wet) {
+          e.vy = Math.min((e.vy ?? 0) + 0.4, 9);
+          e.x += 1.6;
+          e.y += e.vy;
+          e.rot += 0.03;
+          if (e.y + e.h / 2 > py) {
+            e.wet = 1;
+            k.fx('oome_splash', e.x + e.w / 2, py);
+          }
+        } else {
+          e.wet++;
+          e.y = approach(e.y, py - e.h * 0.62, 2.2);
+          e.rot = approach(e.rot, Math.round(e.rot / 6.283185307) * 6.283185307, 0.08);
+        }
+        return;
+      }
+    }
     const back = Math.min(s.h[0].x, s.h[1].x);
     const far = back - e.x - e.w / 2 > (d.gap ?? 12) * T;
     e.hot = far ? 1 : 0;

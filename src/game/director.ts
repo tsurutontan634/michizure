@@ -11,8 +11,8 @@ import { chapterOpen, nextStage, openChapters, pastChapters, stageOpen, stagesOf
 import { stepHub } from './hub.ts';
 import { stepMini } from './minirun.ts';
 import { makeTower, redoFloor, stepTower } from './tower.ts';
-import { NO_TAP } from './world.ts';
-import type { Menu, Req, ResultScene, Scene, World } from './world.ts';
+import { NO_TAP, newWorld } from './world.ts';
+import type { Menu, Person, Progress, Req, ResultScene, Scene, World } from './world.ts';
 import '../levels/all.ts';
 
 export const WIPE_MID = 22; // のれんが閉まりきるフレーム
@@ -57,6 +57,15 @@ export function makeScene(w: World, r: Req): Scene {
       return { t: 'hub', s, menu: null };
     }
   }
+}
+
+/** 遊び始めの盤面を作る。req を省くと、記録に合った場面から */
+export function freshWorld(who: [Person, Person], prog: Progress, seed: number, req?: Req): World {
+  const w = newWorld(seed, who, prog, 0, { t: 'ending', k: 0 });
+  const r = req ?? firstReq(w);
+  if (r.t === 'talk' && r.seen) prog.seen[r.seen] = 1;
+  w.scene = makeScene(w, r);
+  return w;
 }
 
 /** 遊び始めの場面。まだ何もしていなければ、境内を通らずに最初のステージから */

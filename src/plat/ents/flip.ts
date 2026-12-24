@@ -16,12 +16,13 @@
 //   gama    大ガマ。8x4の固い体。文字は体の左上のマス。背中に2人が join(30)F 以内でそろって着地すると sx(15.5)タイル先へ(高さ up(8)、dur(90)F)。
 //           legs(3)=跳ぶ回数。跳躍1回が入れ替え1回。着いた先の足場が消えているか、途中の足場で sinkT(240)F 休むと沈んで全員やられる。信号 ch(渡り終えたら)
 //   daruma  大だるま。r(2.5) spd(2.6) 沈むたび acc(0.2) 速くなる。start=2人がこの列を越えると動く。sink=この行より下へ落ちたら沈んだ数え。
-//           back(90)F 後、朱の床が実体なら pts[何回目-1](列,足元の行)に起き上がる。rest(3)回沈めたら終わり。壊れるブロック x は壊して進む。列と行はすべて区画の中の数え方
+//           back(90)F 後、朱の床が実体なら pts[何回目-1](列,足元の行)に起き上がる。wake=[列…] があれば、2人ともその列を越えるまで起き上がらない。rest(3)回沈めたら終わり。壊れるブロック x は壊して進む。列と行はすべて区画の中の数え方
 //   dsig    だるまが n 回沈んだら信号 ch(ずっと)。例: k: { t:'dsig', ch:'d1', n:1 } + 門 { t:'door', ch:'d1', h:4 }
 //   gauge   ためゲージ。in:[信号…] が全部出ている間だけ増え、time(600)F たまると信号 ch(ずっと)。減らない。hud に出るので、離れた2人にも見える。label(20字まで)
 //   himo    つりひも。1x2。空中で触れると自動でつかまる(片方だけなら 240F で手がすべる)。同じ区画の himo 全部(2本)に30F以上ぶら下がると、
 //           up(9)タイル巻き上がり、その間 rise(墨)が下がっていく。着いたら手を離して信号 ch(ずっと)。着く先に = の床を置き、その下端より少し上まで巻く
 //   kaze    向かい風。fan と同じ項目(w h fx max onT offT)に pre(45)=吹く前に葉が舞い始めるフレーム。その区画の灯籠がともってから時計が動く
+//   kaki    巨大な書き初め(絵だけ)。w(8) h(12)=巻き軸から床まで。himo と同じ区画に置くと、巻き上がりに合わせて墨の中から大きな「合」が出てくる
 //   usagi   見物のうさぎ(絵だけ)。n(3)=匹数 w(3)=広がり。近くの2人を目で追い、「合」が出ると拍手、だれかが落ちると目をおおう。ch=出たら大喜び
 //
 // ■ 残りのステージの仕掛けを、どの部品で作るか(base = ents/base.ts)
@@ -36,6 +37,7 @@
 //   1-5⑤ 紐                         himo 2本 + rise。同じ区画に置く
 //
 // ■ 地図の例(1-1⑤)  ents: { d: { t:'duo', w:6, pow:21, join:30 } }  文字は板の左端の、床の1段目の行
+import { TAU } from '../../core/dmath.ts';
 import { T } from '../consts.ts';
 import { TL, isSolidCode, tileAt } from '../level.ts';
 import { bodyY, hit, moveSolid, overlap, riding, touchTile } from '../phys.ts';
@@ -409,7 +411,8 @@ registerEnt('daruma', {
         if (e.tm <= 0) e.gone = 1;
         return;
       }
-      if (e.tm <= 0 && s.flip === 0) {
+      const w = d.wake?.[e.n - 1]; // 2人とも次の橋へ踏み出すまでは、起き上がらない
+      if (e.tm <= 0 && s.flip === 0 && (w === undefined || Math.min(s.h[0].x, s.h[1].x) > q0.x + w * T)) {
         const p = d.pts[e.n - 1];
         e.x = q0.x + p[0] * T - e.r;
         e.y = q0.y + p[1] * T - e.h;
@@ -430,6 +433,9 @@ registerEnt('daruma', {
     } else {
       if (e.vy > 1 && e.vy <= 1.6) k.fx('daruma_suton', e.x + e.r, e.y + e.r);
       e.vx *= 0.9;
+      // 落ちる間は、真顔をこちらへ向けたまま
+      const up = Math.round(e.ang / TAU) * TAU;
+      e.ang += (up - e.ang) * 0.3 - e.vx / e.r;
     }
     e.x += e.vx;
     e.ang += e.vx / e.r;
@@ -560,5 +566,19 @@ registerEnt('kaze', {
     const u = e.tm % (d.onT + d.offT);
     if (u === d.offT - (d.pre ?? 45)) k.fx('kaze_mae', e.x + e.w / 2, e.y + e.h * 0.6);
     if (u === d.offT) k.fx('kaze_fuku', e.x + e.w / 2, e.y + e.h * 0.6);
+  },
+});
+
+// ── 巨大な書き初め(1-5⑤の背景。絵だけ) ── 同じ区画の himo が巻き上がると、紙が墨から引き上げられて、大きな「合」が出てくる
+registerEnt('kaki', {
+  make: (d) => ({ w: T * (d.w ?? 8), h: T * (d.h ?? 12), solid: 0, u: 0 }),
+  step(e, k) {
+    const q = k.s.e.find((a) => a.t === 'himo' && a.sec === e.sec);
+    if (!q || q.st === 0) return;
+    const max = T * (k.def(q).up ?? 9);
+    if (e.u === 0) k.fx('kaki_go', mid(e), e.y + e.h);
+    const u0 = e.u;
+    e.u = Math.min(1, q.st === 2 ? 1 : Math.max(e.u, q.u / max, 0.001));
+    if (e.u === 1 && u0 < 1) k.fx('kaki_deki', mid(e), e.y + 60);
   },
 });

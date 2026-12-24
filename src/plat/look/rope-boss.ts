@@ -3,7 +3,8 @@ import { PAL, fade, pen } from '../../art/ink.ts';
 import { TAU, circle, clamp, face, glowAt, inner, poly, put, putAt, rr, sin, slab, spr, stud, wire } from '../../art/props/kit.ts';
 import { text } from '../../art/ui.ts';
 import { T } from '../consts.ts';
-import { registerEntLook } from '../look.ts';
+import { registerEntLook, type LookCtx } from '../look.ts';
+import type { Ent } from '../state.ts';
 import { BK, partsOf } from '../ents/rope-boss.ts';
 import { ON_COL, RIMW, STRAW, only, posOf } from './rope-ents.ts';
 
@@ -55,7 +56,7 @@ const torso = (w: number, h: number) => spr(`bkbody${w},${h}`, -w / 2 - 24, -h -
   for (const q of [-1, 0, 1]) inner(circle(q * w * 0.22, -h * 0.66, 10), CLOTH[1]);
 }, EVIL);
 
-registerEntLook('benkei', (c, e, d, k, layer) => {
+registerEntLook('benkei', (c, e, _d, k, layer) => {
   if (layer === 'hud') {
     if (k.s.sec !== e.sec || e.act === 'end') return;
     // 体力 = 背中の七つ道具。落ちた分は影になる
@@ -75,6 +76,28 @@ registerEntLook('benkei', (c, e, d, k, layer) => {
     }
     return;
   }
+  if (e.act !== 'end') return body(c, e, k, layer);
+  if (e.dan === 5) return lie(c, e, k, layer);
+  // 段の終わり: 痛がってから、次の橋へ跳んで逃げる
+  const u = Math.max(0, e.tm + k.v.a - 30);
+  if (u > 80) return;
+  c.save();
+  c.translate(u * 7, -(u * 15 - u * u * 0.06));
+  body(c, e, k, layer);
+  c.restore();
+});
+/** ⑤ 倒れていき、橋の上に大の字 */
+function lie(c: CanvasRenderingContext2D, e: Ent, k: LookCtx, layer: string): void {
+  if (layer !== 'back') return;
+  // 橋より下にめり込んだ半身は見せない
+  c.save();
+  c.beginPath();
+  c.rect(e.cx - 20 * T, e.gy - 20 * T, 40 * T, 20 * T + 6);
+  c.clip();
+  body(c, e, k, layer);
+  c.restore();
+}
+function body(c: CanvasRenderingContext2D, e: Ent, k: LookCtx, layer: string): void {
   const p = partsOf(e);
   const g = e.gy;
   const fxX = (() => { const q = k.prev.e.find((z) => z.id === e.id); return q && k.prev !== k.s && Math.abs(q.fx - e.fx) < 60 ? q.fx + (e.fx - q.fx) * k.v.a : e.fx; })();
@@ -123,6 +146,10 @@ registerEntLook('benkei', (c, e, d, k, layer) => {
   }
   // ④⑤ 立ち往生。膝=高4、肩=高8、まげ=高9.5
   if (layer !== 'back') return;
+  c.save();
+  c.translate(e.cx, g);
+  c.rotate(e.ang || 0);
+  c.translate(-e.cx, -g);
   const sh = e.act === 'shake' ? sin(k.time * 60) * 6 : e.act === 'tame' ? sin(k.time * 40) * 2 : 0;
   const x = e.cx + sh + hurt;
   putAt(c, torso(BK.KNEE * T, (BK.SHO - BK.KNEE) * T + 10), x, g - BK.KNEE * T + 6, 0);
@@ -132,11 +159,13 @@ registerEntLook('benkei', (c, e, d, k, layer) => {
       slab(q * 66 - 28, -22, 56, 22, 4, ...CLOTH, 2.4, 1.2);
     }
   }, EVIL), x, g);
-  if (e.dan === 5) put(c, spr('bkmage', -20, -56, 20, 6, () => { slab(-8, -44, 16, 46, 6, '#2f2233', '#140c18', '#5a4658', 2, 1); face(circle(0, -44, 13), STRAW, '#9b6f33', '#f4d894', 2, 1); }, RIMW), x, g - BK.MAGE * T + 44);
-  putAt(c, head(e.flash > 0 ? 1 : 0), x, g - BK.SHO * T + 8, 0, e.dan === 5 ? 0.5 : 0.66);
+  // 倒れたら、頭は橋の上へ出す
+  const hx = x - (e.act === 'end' ? Math.sign(e.ang || 0) * 1.7 * T * Math.min(1, e.tm / 52) : 0);
+  if (e.dan === 5) put(c, spr('bkmage', -20, -56, 20, 6, () => { slab(-8, -44, 16, 46, 6, '#2f2233', '#140c18', '#5a4658', 2, 1); face(circle(0, -44, 13), STRAW, '#9b6f33', '#f4d894', 2, 1); }, RIMW), hx, g - BK.MAGE * T + 44);
+  putAt(c, head(e.flash > 0 || e.act === 'end' || Math.abs(e.ang || 0) > 0.1 ? 1 : 0), hx, g - BK.SHO * T + 8, 0, e.dan === 5 ? 0.5 : 0.66);
   if (e.act === 'tame') { text(c, 'ぶる……', x, g - 9.6 * T, { size: 22, align: 'center', color: PAL.paperL }); }
-  void d;
-});
+  c.restore();
+}
 function slab2(c: CanvasRenderingContext2D, x: number, y: number): void {
   put(c, spr('bkleg', -22, -48, 22, 6, () => { slab(-13, -46, 26, 40, 4, ...CLOTH, 2.4, 1.2); slab(-18, -10, 36, 10, 2, '#8f6147', '#573931', '#d3a673', 1.6, 0.8); }, EVIL), x, y);
 }
@@ -197,7 +226,14 @@ registerEntLook('bk_kobu', only('front', (c, e, _d, k) => {
 registerEntLook('bk_dai', only('mid', (c, e, _d, k) => {
   const b = k.s.e.find((q) => q.id === e.boss);
   const sh = b?.act === 'shake' ? sin(k.time * 60) * 5 : 0;
+  c.save();
+  if (b?.ang) {
+    c.translate(b.cx, b.gy);
+    c.rotate(b.ang);
+    c.translate(-b.cx, -b.gy);
+  }
   put(c, spr(`bkdai${e.w}`, -4, -4, e.w + 4, 18, () => { slab(0, 0, e.w, 12, 5, ...CLOTH, 2.2, 1.2); if (!pen.edge) inner(rr(2, 7, e.w - 4, 2, 1), PAL.red); }, RIMW), e.x + sh, e.y);
+  c.restore();
 }));
 registerEntLook('bk_wave', only('front', (c, e, _d, k) => {
   const [x, y] = posOf(e, k);
@@ -211,4 +247,34 @@ registerEntLook('bk_nagi', only('front', (c, e, _d, k) => {
     face(new Path2D('M22,-6 C36,-16 50,-10 54,2 C44,0 32,6 22,6Z'), '#b9c6d2', '#6b7a8f', '#ffffff', 1.6, 0.9);
     stud(22, 0, 4, PAL.red, PAL.redD, PAL.redL);
   }, { edge: 3, edgeCol: '#ff5c94' }), x + 48, y + e.h / 2, 0, e.dir, 1);
+}));
+/** 橋の端の柱。弁慶がぶつかると折れる */
+registerEntLook('bk_hashira', only('back', (c, e, _d, k) => {
+  const h = e.h;
+  const post = (y0: number, y1: number) => spr(`bkhashira${y0},${y1}`, -26, y0 - 26, 26, y1 + 6, () => {
+    slab(-13, y0, 26, y1 - y0, 3, '#b0463f', '#7a2438', '#e0786a', 3, 1.4);
+    if (y0 === 0) slab(-20, -12, 40, 14, 4, '#3d4466', '#20233d', '#6b769c', 2, 1);
+    // ひび。ぶつければ折れそう
+    if (y0 === 0 && y1 === h && !pen.edge) wire([-9, h - 60, -1, h - 52, -5, h - 44, 9, h - 36], PAL.ink, 2.6);
+    if (y1 === h) slab(-18, y1 - 18, 36, 18, 3, '#6b769c', '#3d4466', '#b9c6d2', 2, 1);
+  }, RIMW);
+  const x = e.x + e.w / 2;
+  if (!e.dead) {
+    const b = k.s.e.find((q) => q.t === 'benkei' && q.sec === e.sec);
+    const near = b && Math.abs(b.fx - e.x) < 5 * T && b.act === 'dash' ? sin(k.time * 60) * 2 : 0;
+    put(c, post(0, h), x + near, e.y);
+    return;
+  }
+  put(c, post(h - 50, h), x, e.y);
+  if (e.dead < 50) putAt(c, post(0, h - 54), x + e.dead * 3, e.y + e.dead * e.dead * 0.16, e.dead * 0.05, 1, 1);
+}));
+/** 倒れた弁慶の腹 */
+registerEntLook('bk_hara', only('mid', (c, e) => {
+  const u = e.pop > 0 ? sin((e.pop / 14) * Math.PI * 3) * (e.pop / 14) * 0.22 : 0;
+  putAt(c, spr('bkhara', -88, -62, 88, 14, () => {
+    face(new Path2D('M-80,8 C-78,-34 -40,-54 0,-54 C40,-54 78,-34 80,8Z'), ...SKIN, 5, 2.4);
+    if (pen.edge) return;
+    wire([-7, -30, 0, -24, 7, -30], SKIN[1], 4);
+    inner(new Path2D('M-79,2 C-40,-8 40,-8 79,2 L80,8 L-80,8Z'), PAL.red);
+  }, EVIL), e.x + e.w / 2, e.y + 56, 0, 1 + u, 1 - u);
 }));

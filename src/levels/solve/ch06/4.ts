@@ -15,7 +15,9 @@ function sawNear(b: Bot): boolean {
     if (y * b.me.g > -0.3) continue; // 裏側か、端を回っている所
     const d = b.entCol(e) - b.col;
     const toward = b.me.g === 1 ? d < 0 : d > 0; // 表は右回り、裏は左回り
-    if (toward && Math.abs(d) < 1.55 && Math.abs(d) > 0.5) return true;
+    const close = 2 - b.me.vx * b.me.g; // 縮まる速さ
+    const n = (Math.abs(d) * T) / Math.max(0.1, close);
+    if (toward && n < 23 && n > 5) return true;
   }
   return false;
 }
@@ -45,12 +47,13 @@ function* pace(b: Bot, c: number): Gen {
 }
 /** 畳に乗って、回る瞬間に押す */
 function* gaeshi(b: Bot, i: number, col: number): Gen {
-  yield* b.go(col);
   const e = b.ent('kaeshi', i);
+  yield* b.go(col - 2.8);
+  yield* b.until(() => e.tm > 55, '', 300);
+  yield* b.go(col);
   const at = flips(b);
   yield* b.waitMate((q) => Math.abs(q.mateCol - col) < 1.4 && q.mate.on !== 0);
   if (b.i === (i & 1)) {
-    yield* b.until(() => e.tm > 30, '', 300);
     yield* b.until(() => e.tm <= 4 && e.tm > -6, '', 300, '畳');
     yield* b.tap('C');
   }
@@ -77,6 +80,8 @@ export const SOLVE: SecSolve[] = [
       yield* pace(b, x + 9.4);
     }
     yield* b.jumpTo(45.4);
+    yield* b.go(47.5);
+    yield* b.until(() => b.ent('door', 2).st > 0, '', 400, '戸');
     yield* b.go(54.6);
   }),
   same(function* (b) {

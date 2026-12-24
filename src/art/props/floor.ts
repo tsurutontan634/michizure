@@ -192,15 +192,12 @@ export const goal: PropDraw = (c, e, _d, k, layer) => {
     glowAt(c, '#fff3c0', x, y - 52, 70, 0.9, -t * 0.3);
   } else for (const i of [0, 1] as const) if (e.in & (1 << i)) glowAt(c, WHO[i].glow, x + (i ? 24 : -24), y - 44, 44, 0.8, t * 0.2);
   if (e.sky) {
-    // 天地の舞台。床からと天井からの鳥居が、真ん中の縄でつながる
-    for (const s of [1, -1] as const) {
-      const g = spr('goal-sky' + s, -76, -66, 76, 6, () => {
-        torii({ half: 34, h: 45, pw: 7.6, ...TORII_RED, up: 4, noPlaque: true });
-      }, { ...RIM, fy: s < 0 });
-      if (s > 0) put(c, g, x, y);
-      else putAt(c, g, x, y - 96, 0, 1, -1);
-    }
-    put(c, spr('goal-sky-rope', -46, -12, 46, 14, () => shimenawa(-40, 40, -1, 1.4, 11, 0), RIM), x, y - 48);
+    // 天井の鳥居。床の鳥居を、天井の面で上下さかさまにした物(文字の札は付けない)
+    c.save();
+    c.translate(0, e.y * 2 + 96);
+    c.scale(1, -1);
+    put(c, spr('goal-sky', -80, -128, 80, 6, () => torii({ half: 38, h: 112, pw: 11, ...TORII_RED, up: 7, noPlaque: true }), RIM), x, y);
+    put(c, spr('goal-rope', -46, -16, 46, 38, () => shimenawa(-37, 37, -2, 3.4, 13, 0), RIM), x, y - 66);
   } else {
     put(c, spr('goal', -80, -128, 80, 6, () => {
       torii({ half: 38, h: 112, pw: 11, ...TORII_RED, up: 7 });
@@ -209,7 +206,7 @@ export const goal: PropDraw = (c, e, _d, k, layer) => {
     put(c, spr('goal-rope', -46, -16, 46, 38, () => shimenawa(-37, 37, -2, 3.4, 13, 0), RIM), x, y - 66);
   }
   // 紙垂。入っている人の側が、その人の色に光る
-  const ry = e.sky ? y - 46 : y - 58;
+  const ry = y - 58;
   for (let i = 0; i < 4; i++) {
     const w = i < 2 ? 0 : 1;
     const on = both || e.in & (1 << w);
@@ -218,6 +215,7 @@ export const goal: PropDraw = (c, e, _d, k, layer) => {
     const h = 3.2 * (1 - (u / 40) * (u / 40));
     putAt(c, shideSpr(on ? (w as 0 | 1) : -1), x + u, ry + h, sway, on ? 1.06 : 0.95);
   }
+  if (e.sky) c.restore();
 };
 
 // ======== 具 ========

@@ -1,5 +1,5 @@
 // 2章: 夕焼けの縄工場(2-5)と、夕暮れの大橋(2-6)の色。大きな月
-import { fade } from '../../art/ink.ts';
+import { fade, mix } from '../../art/ink.ts';
 import { THEMES } from '../../art/theme.ts';
 import { SCENES } from '../../art/scenes/all.ts';
 import { circle, glowAt, inner, put, sin, spr } from '../../art/props/kit.ts';
@@ -30,10 +30,11 @@ SCENES.nawa_yu = {
     ...l,
     draw(c, w, h, th) {
       if (n === 0) {
-        DUSK.forEach((col, i) => {
-          c.fillStyle = col;
-          c.fillRect(0, (h * i * 0.72) / DUSK.length, w, h);
-        });
+        const m = DUSK.length * 3 - 2;
+        for (let i = 0; i < m; i++) {
+          c.fillStyle = mix(DUSK[Math.floor(i / 3)], DUSK[Math.min(DUSK.length - 1, Math.floor(i / 3) + 1)], (i % 3) / 3);
+          c.fillRect(0, (h * i * 0.74) / m, w, h);
+        }
         // 沈みかけの日の照り返し
         for (const [r, a] of [[300, 0.1], [210, 0.12], [130, 0.16]]) {
           c.fillStyle = `rgba(255,226,160,${a})`;

@@ -42,15 +42,16 @@ function water(c: C2D, x0: number, x1: number, y: number, y1: number, time: numb
   c.stroke();
 }
 /** むずむず: 井戸の声。くしゃみは2人の後ろに、むずむずは手前に出す */
-function voice(c: C2D, e: Ent, k: LookCtx, x0: number, room: number, ledge: number): void {
+function voice(c: C2D, e: Ent, k: LookCtx, x0: number, room: number, ledge: number, y: number): void {
   const shot = e.ph === 2;
   if (e.ph === 1 || (shot && e.tm < 56)) {
     const n = shot ? 3 : e.tm < 34 ? 0 : e.tm < 66 ? 1 : 2;
     const word = ['へっ', 'へっ……', 'へ、へ、', 'くしょん!'][n];
     const t = shot ? e.tm : e.tm - [0, 34, 66][n];
     const cx = (x0 + room) / 2;
-    const cy = shot ? ledge - T * 5 - Math.min(e.tm, 24) * 6 : ledge - T * 3.1;
-    const s = (shot ? 1.7 : 0.8 + n * 0.16) * (1 + 0.35 * Math.max(0, 1 - t / 8));
+    const cy = shot ? Math.min(ledge - T * 5 - Math.min(e.tm, 24) * 6, y - 52) : // 水の頭より上に出す(泡に隠れない)
+      ledge - T * 3.1;
+    const s = (shot ? 1.12 : 0.8 + n * 0.16) * (1 + 0.35 * Math.max(0, 1 - t / 8));
     c.save();
     c.translate(cx + sin(k.time * 60) * (shot ? 3 : 1 + n), cy);
     c.rotate(shot ? -0.1 : sin(k.time * 50) * 0.02 * n);
@@ -87,7 +88,7 @@ registerEntLook('kushami', (c, e, d, k, layer) => {
         c.fillRect(x, yy, 3 + hash(i, 1) * 4, l);
       }
       c.restore();
-      voice(c, e, k, x0, room, ledge);
+      voice(c, e, k, x0, room, ledge, y);
     }
     return;
   }
@@ -114,7 +115,7 @@ registerEntLook('kushami', (c, e, d, k, layer) => {
       c.fill();
     }
   }
-  if (!shot) voice(c, e, k, x0, room, ledge);
+  if (!shot) voice(c, e, k, x0, room, ledge, y);
 });
 
 registerSfx('kushami_mizu', (k) => { k.noise({ f: [[0, 180], [0.6, 420], [1.2, 160]], dur: 1.2, kind: 'lp', vol: 0.8, env: 'swell' }); k.grains({ kind: 'stone', dur: 0.5, n: 6, vol: 0.3 }); }, { gap: 0.5 });

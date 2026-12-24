@@ -537,3 +537,11 @@ registerFxLook('sky_oi2', (f, x, y, a) => {
   }
   f.shake(1.6);
 });
+registerFxLook('sky_asa', (f, x, y) => {
+  f.play('fanfare');
+  f.play('bell', 0.8);
+  f.emit('confetti', x, y);
+  f.emit('sky_hibana', x, y - 60, 200, 0);
+  f.emit('ring', x, y, 260);
+  f.shake(9);
+});

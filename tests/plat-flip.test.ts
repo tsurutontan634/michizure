@@ -337,6 +337,48 @@ test('大だるま: 転がって追い、触れるとやられる', () => {
   assert.ok(r.s.dead);
 });
 
+// ── 1-4、1-5 で足した部品 ──
+stage('t-kaze', ['..1.2.........................'.replace('.', 'w')], { w: { t: 'kaze', w: 20, h: 1, fx: -0.8, max: 5, onT: 54, offT: 100, pre: 45 } });
+test('向かい風: 45F前に知らせ、立っていると流され、ふんばると動かない', () => {
+  const q = new Run('t-kaze');
+  q.put(0, 10);
+  q.put(1, 14);
+  const at = [q.s.h[0].x, q.s.h[1].x];
+  while (!q.has('kaze_mae')) q.go(1, B, 0);
+  assert.ok(Math.abs(q.s.h[1].x - at[1]) < 1);
+  q.go(44, B, 0);
+  assert.equal(q.has('kaze_fuku'), false);
+  q.go(20, B, 0);
+  assert.ok(q.has('kaze_fuku'));
+  assert.ok(Math.abs(q.s.h[0].x - at[0]) < 1, 'ふんばる人は動かない');
+  assert.ok(q.s.h[1].x < at[1] - 20, '忘れた人は流される');
+});
+test('頭の上でふんばっても、相方がどいたら落ちる', () => {
+  const q = new Run('t-flip');
+  q.put(0, 4);
+  q.put(1, 4);
+  q.s.h[1].y -= q.s.h[0].h;
+  q.go(4);
+  assert.equal(q.s.h[1].on, 3);
+  q.go(4, 0, B);
+  assert.equal(q.s.h[1].grab, 2);
+  q.go(60, word('L'), B);
+  assert.equal(q.s.h[1].on, 1, '床まで落ちている');
+});
+stage('t-kaki', ['....K.............', '..h...h...........', '..................', '..................', '..................', '..1.2.............'], { h: { t: 'himo', up: 3, ch: 1 }, K: { t: 'kaki', w: 4, h: 5 } });
+test('書き初め: 2人が紐で巻き上げると、1回だけ仕上がる', () => {
+  const q = new Run('t-kaki');
+  q.put(0, 2);
+  q.put(1, 6);
+  q.go(10);
+  assert.equal(q.ent('kaki').u, 0);
+  q.go(25, A, A);
+  q.go(200);
+  assert.equal(q.ent('kaki').u, 1);
+  assert.equal(q.fx.filter((f) => f[0] === 'kaki_go').length, 1);
+  assert.equal(q.fx.filter((f) => f[0] === 'kaki_deki').length, 1);
+});
+
 test('でたらめな入力でも壊れず、同じ入力なら同じ結果', () => {
   for (const id of ['t-flip', 't-mochi', 't-frog', 't-duo', 't-omochi', 't-gama', 't-himo']) {
     const r = new Run(id);

@@ -403,3 +403,35 @@ test('つながった穴: 落ち続けると下から出てくる', () => {
   assert.equal(s.deaths, 0);
   assert.ok(up >= 1, '上へ戻った');
 });
+test('2人用の鐘: 1人で触れても鳴らず、くっついて触れると鳴って足が離れる', () => {
+  const ents = { k: { t: 'sky_kane', pair: 1, off: 1, ch: 'kn' } };
+  const one = stage(ROOM(9, '1....k', '2'), { c: 1, sock: 1 }, { ents });
+  go(one, 120, () => [word('R'), 0]);
+  assert.ok(!one.sig.kn, '1人では鳴らない');
+  const rows = room(24, 9, { 0: '...2', 4: '..........k', 8: '...1' });
+  const two = stage(rows, { c: 1, sock: 1 }, { ents });
+  go(two, 5, () => [0, 0]);
+  go(two, 200, (k) => (k === 0 ? [C, 0] : [skyOf(two).link ? R : 0, skyOf(two).link ? R : 0]));
+  assert.ok(two.sig.kn > 0, 'くっついた2人なら鳴る');
+  assert.equal(skyOf(two).link, 0, '足が離れた');
+});
+test('追ってくる物: 予告のあと進み、追いつかれるとやられ、終点で止まる', () => {
+  const ents = { w: { t: 'oikake', kind: 'kumo', dx: -3, spd: 2, delay: 30, to: 8 } };
+  const s = stage(ROOM(9, 'w..1', '...2'), { c: 1 }, { ents });
+  go(s, 25, () => [0, 0]);
+  const e = s.e.find((q) => q.t === 'oikake')!;
+  assert.equal(e.x, e.bx, '予告の間は動かない');
+  go(s, 30, () => [0, 0]);
+  assert.ok(e.x > e.bx && !s.dead);
+  let dead = false;
+  for (let k = 0; k < 80 && !dead; k++) {
+    go(s, 1, () => [0, 0]);
+    dead = !!s.dead;
+  }
+  assert.ok(dead, '立ち止まっていると追いつかれる');
+  const far = stage(ROOM(9, 'w..............1', '...............2'), { c: 1 }, { ents });
+  go(far, 300, () => [0, 0]);
+  const q = far.e.find((z) => z.t === 'oikake')!;
+  assert.equal(q.x, q.bx + 8 * T);
+  assert.ok(!far.dead);
+});

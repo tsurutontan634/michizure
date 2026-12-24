@@ -17,6 +17,9 @@ export const BOAR = {
 } as const;
 /** これより遠くで張ると、気づかれる(タイル) */
 export const FAR = 6;
+/** 気づく範囲(FAR のさらに先、タイル)と、気づくまでのフレーム。途中でゆるめれば忘れる */
+export const SEE = 4;
+export const NOTICE = 8;
 const kindOf = (k: Ctx, e: Ent) => BOAR[(k.def(e).kind ?? 'boar') as keyof typeof BOAR];
 
 /** 足元の地面。幅 span タイルまでの穴はまたぐ。無ければ null */
@@ -42,7 +45,7 @@ function ropeAhead(e: Ent, k: Ctx): 'near' | 'far' | '' {
   const box = (n: number) => ({ x: e.dir > 0 ? e.x + e.w : e.x - n * T, y: foot - 24, w: n * T, h: 34 });
   const a = ropeHit(k.s, box(FAR));
   if (a) return a.taut && a.both ? 'near' : '';
-  const b = ropeHit(k.s, box(FAR + 9));
+  const b = ropeHit(k.s, box(FAR + SEE));
   return b && b.taut && b.both ? 'far' : '';
 }
 
@@ -93,7 +96,7 @@ registerEnt('inoshishi', {
       }
       e.ang += e.vx / 24;
       bump(e, k);
-      if (e.tm < (big ? 110 : 80)) return;
+      if (e.tm < (big ? d.down ?? 70 : 80)) return;
       if (big && e.hits < (d.hp ?? q.need)) {
         e.ph = 1;
         e.tm = 30;
@@ -136,27 +139,31 @@ registerEnt('inoshishi', {
       return;
     }
     if (e.ph === 2) {
-      if (!big && d.kind !== 'uri' && !e.know && ropeAhead(e, k) === 'far') {
-        e.know = 1;
-        fx('ino_know', cx, e.y);
+      // know: 0〜=張った縄を見ている長さ  -1=もう跳び越した
+      if (!big && d.kind !== 'uri' && e.know >= 0) {
+        const see = ropeAhead(e, k);
+        if (see === 'far') {
+          if (++e.know === NOTICE) fx('ino_know', cx, e.y);
+        } else if (see === '') e.know = 0;
       }
       const box = { x: e.dir > 0 ? e.x + e.w * 0.5 : e.x, y: e.y + e.h - 16, w: e.w * 0.5, h: 22 };
-      if (e.know && ropeHit(s, { ...box, x: box.x + e.dir * 44 })) {
+      if (e.know >= NOTICE && ropeHit(s, { ...box, x: box.x + e.dir * 44 })) {
         e.ph = 5;
         e.vy = -8.2;
-        e.know = 0;
+        e.know = -1;
         fx('ino_jump', cx, e.y + e.h);
-      } else {
+      } else if (e.know >= 0) {
         const r = ropeHit(s, box);
         if (r && r.taut && r.both) {
           e.ph = 3;
           e.tm = 0;
           e.hits++;
           e.vy = -5.5;
-          e.vx = e.dir * (big ? 4 : 6);
+          // 大猪は、最後の1回だけ遠くまで滑って屋台の列に突っ込む
+          e.vx = e.dir * (big ? (e.hits >= (d.hp ?? q.need) ? 13 : 4) : 7.6);
           k.stop(8);
           fx('ino_trip', r.x, r.y, big ? 2 : d.kind === 'uri' ? 1 : 0, e.dir);
-        } else if (r && r.taut && r.by !== 2) {
+        } else if (r && r.taut && r.by !== 2 && d.kind !== 'uri') {
           // 片方しかふんばっていない: ふんばっていない人が、縄ごと持っていかれる
           const h = s.h[r.by];
           if (e.drag !== s.sec) fx('ino_drag', h.x + 13, h.y + 10, r.by);
@@ -167,6 +174,17 @@ registerEnt('inoshishi', {
           h.noAir = 14;
         }
       }
+    }
+    if (big && d.again && (e.x - (e.dir > 0 ? Math.max(s.h[0].x, s.h[1].x) : Math.min(s.h[0].x, s.h[1].x))) * e.dir > T * 13) {
+      // 追い越してしまった大猪は、うしろから追い直す
+      const back = e.dir > 0 ? Math.max(e.bx, Math.min(s.h[0].x, s.h[1].x) - T * 15) : Math.min(e.bx, Math.max(s.h[0].x, s.h[1].x) + T * 15);
+      e.x = back;
+      e.y = e.by;
+      e.vy = 0;
+      e.ph = 1;
+      e.tm = 0;
+      fx('ino_alert', e.x + e.w / 2, e.y, e.id, 2);
+      return;
     }
     const far = Math.abs(e.x - e.bx) > (d.len ?? 40) * T;
     if (far || e.y > lv.H * T + 80) {
@@ -206,7 +224,8 @@ registerEnt('inoshishi', {
 /** 屋台に当たれば倒す */
 function bump(e: Ent, k: Ctx): boolean {
   let any = false;
-  for (const y of k.s.e) if (y.t === 'domino' && !y.ph && overlap(e, { x: y.x + 10, y: y.y, w: y.w - 20, h: y.h })) {
+  const last = e.ph === 3 && e.hits >= (k.def(e).hp ?? 3); // 並びの屋台(row)は、大猪が最後に滑って突っ込んだときだけ倒れる
+  for (const y of k.s.e) if (y.t === 'domino' && !y.ph && (!y.row || last) && overlap(e, { x: y.x + 10, y: y.y, w: y.w - 20, h: y.h })) {
     knock(y, e.vx < 0 ? -1 : 1, k);
     any = true;
   }
@@ -222,7 +241,7 @@ function knock(y: Ent, dir: number, k: Ctx): void {
   k.fx('domino_hit', y.x + y.w / 2, y.y + y.h / 2, dir);
 }
 registerEnt('domino', {
-  make: (d) => ({ y: d.y - T * ((d.h ?? 3) - 1), w: T * (d.w ?? 3), h: T * (d.h ?? 3), solid: 0, ph: 0, tm: 0, dir: 1, ang: 0 }),
+  make: (d) => ({ y: d.y - T * ((d.h ?? 3) - 1), w: T * (d.w ?? 3), h: T * (d.h ?? 3), solid: 0, ph: 0, tm: 0, dir: 1, ang: 0, row: d.row ?? 0 }),
   step(e, k) {
     if (e.ph !== 1) {
       if (!e.ph && k.def(e).go !== undefined && k.sig(k.def(e).go) >= (k.def(e).need ?? 1)) knock(e, k.def(e).dir ?? 1, k);
@@ -255,7 +274,7 @@ registerEnt('karasu', {
     if (e.ph === 0) {
       const go = d.go !== undefined ? k.sig(d.go) >= (d.need ?? 1) : s.sec === e.sec;
       if (!go) e.tm = 0;
-      if (e.tm < (d.delay ?? 30)) return;
+      if (!go || e.tm < (d.delay ?? 30)) return;
       e.ph = 1;
       e.tm = 0;
       fx('karasu_cry', e.x + 16, e.y + 12, e.id);

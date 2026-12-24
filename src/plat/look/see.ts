@@ -90,7 +90,8 @@ const washi = (w: number, who: number) => spr(`washi${w},${who}`, -6, -5, w + 6,
 }, { shadow: 0.25 });
 registerEntLook('ita', only('mid', (c, e, d, k) => {
   if (e.st === 2) return;
-  const who = seer(k, e, d);
+  // mix: 本物と幻を見分けられないように、だれの目にも自分の色で映す
+  const who = d.mix && k.eye >= 0 ? k.eye : seer(k, e, d);
   const [x, y] = posOf(e, k);
   const wob = sin(k.time * 2.1 + e.x * 0.02) * 1.2;
   const sh = e.st === 1 && e.tm < 50 ? sin(k.time * 60) * 1.4 : 0;
@@ -670,6 +671,15 @@ const ICON: Record<string, (c: C2D, k: LookCtx, who: number) => void> = {
     putAt(c, washi(64, who), -20, -3, 0, 0.62, 0.8);
     outline(c, rr(-21, -4, 42, 12, 3), who, 0, 1.8);
   },
+  // 本物そっくりの幻
+  maboroshi: (c, k, who) => {
+    c.save();
+    c.globalAlpha *= 0.55 + 0.25 * sin(k.time * 3);
+    putAt(c, washi(64, who), -20, -3, 0, 0.62, 0.8);
+    c.restore();
+    outline(c, rr(-21, -4, 42, 12, 3), who, 0, 1.8);
+    text(c, 'ニセ', 0, 2, { size: 13, align: 'center', base: 'middle', color: PAL.red, font: 'head', edge: PAL.paperL, edgeW: 3 });
+  },
   toge: (c) => putAt(c, togeSpr(2, -1), -19, 9, 0, 0.6),
   ana: (c) => {
     putAt(c, board(1, 40), -21, -5, 0, 0.42, 0.5);
@@ -838,6 +848,18 @@ registerRuleLook('see', {
         t.x = q.x + (pk[0] + pk[2] / 2) * T;
         t.y = q.y + (pk[1] + pk[3] / 2) * T;
         t.z = Math.min(VIEW_W / (pk[2] * T), VIEW_H / (pk[3] * T));
+        t.free = true;
+      }
+    }
+    // 縦穴では、横は動かさず、穴の幅がいつも全部入るようにする
+    const ln = k.lv.secs[k.s.sec].opt.lane as [number, number, number, number] | undefined;
+    if (ln) {
+      const q = k.lv.secs[k.s.sec];
+      const x0 = q.x + ln[0] * T;
+      if (k.s.h.every((h) => h.x > x0 - 4 * T && h.x < x0 + (ln[1] + 1) * T)) {
+        t.x = x0 + (ln[1] * T) / 2;
+        t.y += (ln[2] ?? 0) * T;
+        t.z = Math.min(ln[3] ?? 1, VIEW_W / ((ln[1] + 1) * T));
         t.free = true;
       }
     }

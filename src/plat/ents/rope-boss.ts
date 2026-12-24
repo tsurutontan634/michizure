@@ -5,13 +5,14 @@
 //   dan 4 立ち往生: 膝(高4)と肩(高8)が足場になる。肩のこぶに縄を掛けて2人でぐいっ(左右1回ずつ)
 //   dan 5 千本目: まげ(高9.5)に縄を掛け、2人とも同じ側へ飛び降りて↓
 // 体力が減る所: ②③は、転んで下がった頭を踏む。④はこぶを引く。⑤は引き倒す
-import { clamp, dsin } from '../../core/dmath.ts';
+import { approach, clamp, dcos, dsin } from '../../core/dmath.ts';
 import { T } from '../consts.ts';
 import { heroX, overlap } from '../phys.ts';
 import { registerEnt } from '../reg.ts';
 import type { Ctx } from '../reg.ts';
-import type { Ent, Hero } from '../state.ts';
+import type { Ent } from '../state.ts';
 import { clearPull, looped, pulledTogether, ropeHit, ropeOf, turned, unhook } from '../rules/rope.ts';
+import { takeGu } from './base.ts';
 import { SYNC } from './rope-gear.ts';
 
 export const BK = {
@@ -51,7 +52,7 @@ registerEnt('benkei', {
     return {
       x: d.x, y: d.y, w: T, h: T, solid: 0, hud: 1, wide: 1,
       dan: d.dan ?? 2, hp: d.hp ?? 7, lost: 0, gy: d.y + T, cx, L: cx - (d.half ?? 14.5) * T, R: cx + (d.half ?? 14.5) * T,
-      act: '', tm: 0, fx: cx, fh: 9 * T, hx: cx, dir: 1, foot: 0, tgt: 0, peg0: -1, peg1: -1, done: [0, 0], round: 0, flash: 0, ang: 0, know: 0, jump: 0, wall: 0, born: 0,
+      act: '', tm: 0, fx: cx, fh: 9 * T, hx: cx, dir: 1, foot: 0, tgt: 0, peg0: -1, peg1: -1, done: [0, 0], since: [0, 0], round: 0, flash: 0, ang: 0, know: 0, jump: 0, wall: 0, born: 0,
     };
   },
   step(e, k) {
@@ -64,6 +65,7 @@ registerEnt('benkei', {
     if (e.flash > 0) e.flash--;
     if (e.act === 'end') {
       e.tm++;
+      if (e.dan === 5) topple(e, k);
       return;
     }
     if (s.sec !== e.sec) return;
@@ -75,7 +77,8 @@ registerEnt('benkei', {
     if (e.lost >= (d.n ?? (e.dan === 5 ? 1 : 2)) && e.act !== 'end') {
       e.act = 'end';
       e.tm = 0;
-      for (const id of [e.peg0, e.peg1]) dropPeg(k, id);
+      if (e.dan !== 5) for (const id of [e.peg0, e.peg1]) dropPeg(k, id);
+      for (const q of s.e) if (q.t === 'bk_dai' && q.boss === e.id) q.gone = 1;
       k.stop(10);
       fx('bk_end', e.fx, e.gy - 4 * T, e.dan);
     }
@@ -84,6 +87,32 @@ registerEnt('benkei', {
   on: (e) => e.act === 'end',
 });
 
+/** 千本目: 引かれた側へ倒れて、橋が跳ねる。腹の上は、よく弾む */
+const LIE = 52;
+function topple(e: Ent, k: Ctx): void {
+  const { s, fx } = k;
+  const u = clamp(e.tm / LIE, 0, 1);
+  e.ang = e.dir * (TIP + (1.5708 - TIP) * u * u);
+  // 縄はまげに掛かったまま。2人は、倒れるまげに振り回されて落ちる
+  const m = find(k, e.peg0);
+  if (m && e.tm < LIE - 14) {
+    m.x = e.cx + dsin(e.ang) * BK.MAGE * T - 7;
+    m.y = e.gy - dcos(e.ang) * BK.MAGE * T - 7;
+  } else dropPeg(k, e.peg0);
+  if (e.tm !== LIE) return;
+  k.stop(12);
+  const x = e.cx + e.dir * 5.4 * T;
+  fx('bk_crash', x, e.gy, e.dir);
+  k.spawn('bk_hara', { x: x - 2.5 * T, y: e.gy - 3.4 * T, w: 5 * T, h: 3.4 * T, sec: e.sec, boss: e.id, pop: 0, solid: 0 });
+  for (const i of [0, 1] as const) {
+    const h = s.h[i];
+    if (h.gone) continue;
+    h.vy = -9;
+    h.on = 0;
+    h.act = 'fly';
+    h.actT = 30;
+  }
+}
 const find = (k: Ctx, id: number): Ent | undefined => k.s.e.find((q) => q.id === id && !q.gone);
 function dropPeg(k: Ctx, id: number): void {
   const q = find(k, id);
@@ -99,7 +128,7 @@ function spawnParts(e: Ent, k: Ctx): void {
     if (e.dan === 4) e.peg1 = peg();
     const deck = (dx: number, w: number, h: number) => k.spawn('bk_dai', { x: e.cx + (dx - w / 2) * T, y: e.gy - h * T, w: w * T, h: 12, solid: 2, sec: e.sec, boss: e.id });
     deck(0, 7, BK.KNEE);
-    deck(0, 5, BK.SHO);
+    deck(0, e.dan === 5 ? 4 : 5, BK.SHO); // ⑤は、まげに掛けた縄で2人とも縁の外へ出られる幅
   }
 }
 function placeParts(e: Ent, k: Ctx): void {
@@ -116,7 +145,7 @@ function placeParts(e: Ent, k: Ctx): void {
   else if (e.dan === 4) {
     put(e.peg0, e.cx - 2.2 * T, BK.SHO + 1.5, e.done[0] ? 0 : 1);
     put(e.peg1, e.cx + 2.2 * T, BK.SHO + 1.5, e.done[1] ? 0 : 1);
-  } else if (e.dan === 5) put(e.peg0, e.cx, BK.MAGE, 1);
+  } else if (e.dan === 5) put(e.peg0, e.cx + dsin(e.ang) * BK.MAGE * T, dcos(e.ang) * BK.MAGE, 1);
 }
 const go = (e: Ent, act: string): void => {
   e.act = act;
@@ -214,7 +243,8 @@ function charge(e: Ent, k: Ctx): void {
   e.fh = 0;
   if (downed(e, k)) return;
   if (e.act === '' || e.act === 'rest') {
-    e.dir = e.fx > e.cx ? -1 : 1;
+    // はじめは、来た人たちの反対側から
+    e.dir = e.act === '' || e.fx > e.cx ? -1 : 1;
     // 端へ下がる
     const home = e.dir > 0 ? e.L + 1.5 * T : e.R - 1.5 * T;
     e.fx += clamp(home - e.fx, -6, 6);
@@ -226,7 +256,7 @@ function charge(e: Ent, k: Ctx): void {
   }
   if (e.act === 'nagi') {
     if (e.tm < BK.NAGI) return;
-    k.spawn('bk_nagi', { x: e.fx - 48 + e.dir * 40, y: e.gy - 1.3 * T, w: 96, h: 0.6 * T, dir: e.dir, tm: 0, sec: e.sec });
+    k.spawn('bk_nagi', { x: e.fx - 48 + e.dir * 40, y: e.gy - 1.4 * T, w: 96, h: 0.6 * T, dir: e.dir, tm: 0, sec: e.sec });
     fx('bk_nagi', e.fx, e.gy - T, e.dir);
     go(e, 'tell');
     fx('bk_tell', e.fx, e.gy - 2 * T, e.dir);
@@ -319,20 +349,76 @@ function stand(e: Ent, k: Ctx): void {
     }
     return;
   }
-  // 千本目: まげに掛けて、2人とも同じ側で重くなる
-  const side = (h: Hero): number => (h.x + 13 < e.cx ? -1 : 1);
-  const hang = (i: 0 | 1): boolean => !s.h[i].on && !!r && r.heavy[i] === 1;
-  for (const i of [0, 1] as const) if (hang(i) && s.h[i].y + 34 > e.gy - (BK.SHO + 0.4) * T) e.done[i] = 45;
-    else if (e.done[i] > 0) e.done[i]--;
-  if (looped(s, e.peg0) && e.done[0] && e.done[1]) {
-    if (side(s.h[0]) === side(s.h[1])) {
-      e.dir = side(s.h[0]);
-      fx('bk_pull', e.cx, e.gy - BK.MAGE * T, 2);
-      hurt(e, k, e.cx, e.gy - BK.MAGE * T);
-    } else if (s.f % 30 === 0) fx('bk_even', e.cx, e.gy - BK.MAGE * T);
+  // 千本目: まげに掛けて、2人とも同じ側で重くなると、傾いていく。1人なら少しだけ、左右に分かれるとつり合う
+  let n = 0;
+  for (const i of [0, 1] as const) {
+    const h = s.h[i];
+    const dx = h.x + 13 - e.cx;
+    const pulls = !h.on && !h.gone && !!r && r.heavy[i] === 1 && looped(s, e.peg0) && h.y + 34 > e.gy - (BK.SHO + 0.7) * T && Math.abs(dx) > 1.3 * T;
+    if (pulls) {
+      if (!e.done[i]) e.since[i] = s.f;
+      e.done[i] = (dx < 0 ? -1 : 1) * GRIP;
+    }
+    else e.done[i] -= Math.sign(e.done[i]);
+    n += Math.sign(e.done[i]);
+  }
+  const was = Math.abs(e.ang);
+  if (Math.abs(n) === 2) e.ang += (n / 2) * 0.011;
+  else if (Math.abs(n) === 1) e.ang = approach(e.ang, n * 0.09, 0.004);
+  else {
+    e.ang = approach(e.ang, 0, 0.006);
+    if (e.done[0] && s.f % 30 === 0) fx('bk_even', e.cx, e.gy - BK.MAGE * T);
+  }
+  const now = Math.abs(e.ang);
+  if (Math.abs(n) === 2 && Math.floor(was / 0.09) < Math.floor(now / 0.09)) fx('bk_lean', e.cx + dsin(e.ang) * BK.MAGE * T, e.gy - 8 * T, now / TIP);
+  for (const q of s.e) if (q.t === 'bk_dai' && q.boss === e.id) q.solid = now > 0.14 ? 0 : 2;
+  if (now < TIP) return;
+  e.dir = Math.sign(e.ang);
+  fx('bk_pull', e.cx, e.gy - BK.MAGE * T, 2);
+  hurt(e, k, e.cx, e.gy - BK.MAGE * T);
+  // ほぼ同時に重くなれたら、褒美の具が落ちてくる
+  const g = s.e.find((q) => q.t === 'gu' && q.sec === e.sec && !q.gone);
+  if (g && Math.abs(e.since[0] - e.since[1]) <= 20) {
+    const i = e.since[0] > e.since[1] ? 0 : 1;
+    g.x = s.h[i].x;
+    g.y = s.h[i].y - 30;
+    takeGu(g, i, k);
   }
 }
+/** ⑤で引く力が残るフレームと、もう戻れない傾き */
+const GRIP = 45;
+const TIP = 0.36;
 
+/** 橋の端の柱。弁慶が突進でぶつかると折れて、上に載っている具が落ちてくる。h(7) */
+registerEnt('bk_hashira', {
+  make: (d) => ({ y: d.y - T * ((d.h ?? 7) - 1), w: T, h: T * (d.h ?? 7), solid: 0, dead: 0 }),
+  step(e, k) {
+    const g = k.s.e.find((q) => q.t === 'gu' && q.sec === e.sec && !q.gone);
+    if (!e.dead) {
+      const b = k.s.e.find((q) => q.t === 'benkei' && q.sec === e.sec);
+      if (!b || !b.wall || Math.abs(b.fx - e.x) > 5 * T) return;
+      e.dead = 1;
+      k.fx('break', e.x + e.w / 2, e.y + e.h / 2, 2, e.w);
+      return;
+    }
+    e.dead++;
+    if (g && g.y < e.y + e.h - 26) g.y = Math.min(e.y + e.h - 26, g.y + Math.min(8, e.dead * 0.4));
+  },
+});
+/** 倒れた弁慶の腹。上から乗ると弾む */
+registerEnt('bk_hara', {
+  step(e) {
+    if (e.pop > 0) e.pop--;
+  },
+  touch(e, h, i, k) {
+    if (h.vy < 1 || h.y + h.h > e.y + 30) return;
+    h.vy = -10.5;
+    h.on = 0;
+    h.jumped = 0;
+    e.pop = 14;
+    k.fx('bk_boyon', h.x + 13, e.y, i);
+  },
+});
 registerEnt('bk_kobu', {});
 registerEnt('bk_dai', {});
 registerEnt('bk_wave', {

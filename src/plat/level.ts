@@ -99,6 +99,8 @@ export interface SectionDef {
   hint?: string;
   /** 前の区画に対する縦(横並びのとき)・横(縦積みのとき)のずれ。タイル数 */
   shift?: number;
+  /** 横並び(dir:'h')のステージで、この区画だけ前の区画の真下に置く(落ちて次へ進む所)。shift は横のずれになる */
+  below?: boolean;
   /** この区画での画面の引き(1が標準、0.8で広く映る) */
   zoom?: number;
   cam?: CamMode;
@@ -182,7 +184,10 @@ export function compileStage(def: StageDef): Level {
     let x = 0;
     let y = 0;
     grids.forEach((g, i) => {
-      y = i === 0 ? 0 : y + (def.sections[i].shift ?? 0);
+      if (i > 0 && def.sections[i].below) {
+        x = at[i - 1].x + (def.sections[i].shift ?? 0);
+        y += grids[i - 1].h;
+      } else y = i === 0 ? 0 : y + (def.sections[i].shift ?? 0);
       at.push({ x, y });
       x += g.w;
     });
@@ -284,7 +289,7 @@ export function compileStage(def: StageDef): Level {
     secs.push({ i: si, x: o.x * T, y: o.y * T, w: g.w * T, h: g.h * T, spawn: [p1, p2], rules, hint: s.hint ?? '', zoom: s.zoom ?? 1, cam: s.cam ?? 'me', pats: s.pats ?? 0, opt: s.opt ?? {} });
   });
 
-  const lv: Level = { def, id: def.id, W, H, t, see, ents, secs, corners: new Map(), guCount: gu, hasSee };
+  const lv: Level = { def, id: def.id, W, H, t, see, ents, secs, corners: new Map(), guCount: ents.reduce((n, e) => ((e.t === 'gu' || e.t === 'hangu') && e.n >= n ? e.n + 1 : n), gu), hasSee };
   buildCorners(lv);
   return lv;
 }

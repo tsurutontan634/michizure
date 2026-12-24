@@ -9,7 +9,7 @@ import { loadFonts, panel, text, textWidth, wipe } from '../art/ui.ts';
 import { RollbackSession, LocalSession } from '../net/rollback.ts';
 import type { Session } from '../net/rollback.ts';
 import { Room, codeToHash } from '../net/room.ts';
-import { director, firstReq, makeScene } from './director.ts';
+import { director, freshWorld } from './director.ts';
 import { GameView } from './draw.ts';
 import { useLabels } from './labels.ts';
 import { ask } from './front.ts';
@@ -19,20 +19,14 @@ import { Input } from './input.ts';
 import { load, save } from './store.ts';
 import type { Saved } from './store.ts';
 import { AwayPage, RoomPage, SettingsPage, TitlePage } from './title.ts';
-import { cleanName, cleanPerson, cleanProgress, mergeProgress, newWorld } from './world.ts';
-import type { Person, Progress, Req, World } from './world.ts';
+import { cleanName, cleanPerson, cleanProgress, mergeProgress } from './world.ts';
+import type { Person, Req, World } from './world.ts';
 
 /** 版。組み立てのときに中身から作った番号に置き換わる(tools/build.mjs) */
 export const BUILD = '__MZ_BUILD__';
 const STEP = 1000 / 60;
 /** 相方の応答がこれだけ(フレーム)途切れたら、待ちの札を出す */
 const AWAY_WAIT = 50;
-
-function freshWorld(who: [Person, Person], prog: Progress, seed: number, req?: Req): World {
-  const w = newWorld(seed, who, prog, 0, { t: 'ending', k: 0 });
-  w.scene = makeScene(w, req ?? firstReq(w));
-  return w;
-}
 
 export class Client {
   canvas: HTMLCanvasElement;

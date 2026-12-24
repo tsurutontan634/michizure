@@ -21,12 +21,14 @@
 //             warn=75 on=20 every=160 phase=0(柱は 60 45 240)。輪郭 → 爆発 → 休み をくり返す
 //   oikake    うしろから追ってくる物。kind='hanabi'(連発花火) 'tatami'(畳返しの波。by=板の行) 'kumo'(夕焼け雲)。文字の列が最初の先頭。
 //             spd=2 delay=60 to=100(進む距離) back=14 catchup=1.6(これより離れると速くなる) when。その区画にいる間だけ描く
-//   yozora    夜空(絵だけ。区画のいちばん上の行の左端に置く)。w=幅 in=左の何タイルで夜になるか(0で最初から夜) out=右の何タイルで明けるか dawn=1(朝焼け)
+//   yozora    夜空(絵だけ。区画のいちばん上の行の左端に置く)。w=幅 in=左の何タイルで夜になるか(0で最初から夜) out=右の何タイルで明けるか
+//   tsunagi   上下がつながった穴の、出入り口の光(絵だけ。いちばん上の行の、穴の左端に置く)。w=穴の幅
+//   asahi     夜明け(絵だけ。いちばん上の行の左端に置く)。w=幅 ch=この信号が出たら、暗い空が割れて朝日が差す
 //   machi     迫る町。固い塊が縦に動く。文字が左上。w h  side='D'なら上へ、'U'なら下へ  spd=0.1 to=12(進む距離) delay=60 when。挟まれるとやられる
 //   tsukkae   つっかえ棒の部屋。文字が部屋の左上(天井のすぐ下、左端の空き)。w=24 h=10 marks=[6,18,12](部屋の左からの列) times=[240,200,170]
 //             2人が光った列で B(この列なら早くつかまっても疲れない)→ 天地が止まる → 30フレーム以内に2人とも A で押し戻す。3回で ch が出っぱなし。床と天井の塊は自分で作るので、
 //             地図では部屋の上と下を空けておく(上下に6行以上)
-//   sky_kane  鐘(1x2)。触れると鳴って ch が出っぱなし。off=1 なら、くっついた2人の足が離れる。文字が上の行
+//   sky_kane  鐘(1x2)。触れると鳴って ch が出っぱなし。off=1 なら、くっついた2人の足が離れる。pair=1 なら、くっついた2人でないと鳴らない。文字が上の行
 //   tame      ため込み。in:[信号…] が全部出ている間だけ time=120 までたまる。いっぱいになると ch が出っぱなし。文字の所に目盛りを描く
 //   (名前に sky_ が付くのは、序章の taiko・2章の kane と同じ名前にしないため。部品の名前は全章で共通の1つの表に入る)
 //   ひとこと(絵だけ)は基本の sign。天井側に逆さに書くなら skysign(text side)。
@@ -34,13 +36,11 @@
 //   天井のボタン btn(side:'U')、天井から下りる扉 door(dir:'up' は上へ、'down' は下へ開く)、天井の鳥居 { t:'goal', sky:1, dy:2 }(天井のすぐ下の行)、
 //   両面から乗れる崩れる床 crumble(full:true, w, delay, back:0)、周回ノコ saw(r:0.5, mode:'cycle', path)、迫る波や雲 chase、同時ボタン btn(mode:'timed')×2 と door(need:2, latch)。
 //   ベルト ( ) は、天井では床と逆に進む(タイルを張る向きに注意)。
-// ■ 残りのステージの設計(docs/design/04-06…md)と部品の対応
-//   6-3  1・2 rules sky:{ c:1, sock:1 } と地形だけ(具の番の小さいノコは saw mode:'cycle')  3 btn(timed)×2+door(need:2, latch)
-//        4 crumble(full:true)+door(btn はモード省略=乗っている間)  5 hanabi 玉・柱+chase(spd 3.0)
-//   6-4  1 saw(r:0.5, mode:'cycle')+btn(表と side:'U')+tame(in:[a,b], time:120)+door  2 uraita×3  3 kaeshi+irogate(h:4)  5 chase(spd 2.8)+btn/door/トゲ
-//        ※ この章では C が即死になるので、区画の一言で必ず知らせる。大樽(4)は優先度Cなので作っていない
-//   6-5  1 irogate の上下2つ口×6+chase(spd 2.6)  3 rules sky:{ sock:1, wrap:[上の行, 下の行] }+sky_kane(off:1)×4+床の door(need:4)
-//        4 machi(上下、塔も machi。spd は全部同じに)  5 tsukkae。縮む回廊(2)は優先度Cなので専用の部品は無い
+// ■ 6-3〜6-5 での使い方(地図は src/levels/ch06、飛び方の自動操作は src/levels/solve/ch06/air.ts)
+//   6-3  島と扉、崩れる島(crumble full)、花火 hanabi、連発花火 oikake、夜空 yozora
+//   6-4  周回ノコ+tame、裏表シーソー uraita、回る畳 kaeshi+色の門、畳返しの波 oikake  ※ C がほぼ即死なので、区画の一言で知らせる
+//   6-5  色の門+雲 oikake、つながった穴(rules の wrap)+2人用の鐘 sky_kane(pair)、迫る町 machi、つっかえ棒 tsukkae+夜明け asahi
+//   作っていない物(設計の優先度C): 大樽、縮む回廊、頭ばさみの玉、導火線の爆弾
 //   カメラ: 区画の zoom のほか、opt.view(収めたい高さ。タイル)と opt.viewDy(画面の中心を下へずらす量。HUD と天井が重なるときは負)が使える。
 //   画面を撮る shot.mjs は MZ_CH=00,06 で動かす(境内が序章の太鼓を使うため)。ほかの道具は MZ_CH=06 でよい。
 //   試験の書き方の見本は tests/plat-sky.test.ts の「部品」の所にある(絵だけの skysign 以外は、1つずつ動かしている)。
@@ -128,6 +128,14 @@ registerEnt('sky_kane', {
   },
   touch(e, _h, i, k) {
     if (e.lit) return;
+    if (k.def(e).pair && !skyOf(k.s).link) {
+      // 1人の重さでは鳴らない
+      if (newly(e, i, k)) {
+        e.hit = 10;
+        k.fx('sky_kan', e.x + e.w / 2, e.y + e.h / 2, i, 1);
+      }
+      return;
+    }
     e.lit = 1;
     e.hit = 60;
     k.fx('sky_kane', e.x + e.w / 2, e.y + e.h / 2, i);
@@ -411,6 +419,14 @@ registerEnt('oikake', {
   },
 });
 
+registerEnt('asahi', {
+  make: (d) => ({ w: T * (d.w ?? 40), h: T, solid: 0, wide: 1, tm: 0 }),
+  step(e, k) {
+    if (e.tm || k.sig(k.def(e).ch) > 0) e.tm++;
+    if (e.tm === 1) k.fx('sky_asa', e.x + e.w / 2, k.lv.secs[e.sec].y + k.lv.secs[e.sec].h / 2);
+  },
+});
+registerEnt('tsunagi', { make: (d) => ({ w: T * (d.w ?? 10), h: T, solid: 0, wide: 1 }) });
 registerEnt('yozora', { make: (d) => ({ w: T * (d.w ?? 40), h: T, solid: 0, wide: 1 }) });
 
 // ── 迫る天地 ──

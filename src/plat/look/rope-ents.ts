@@ -217,7 +217,7 @@ registerEntLook('kane', (c, e, d, k, layer) => {
 // ── お手本の絵 ── 文字を使わず、2人の人形が動いて見せる
 interface Doll { x: number; y: number; act: HeroAct; face?: 1 | -1; ang?: number; vx?: number; vy?: number }
 /** 時刻 u(0〜1)での、2人の位置と、押すキーの印。座標は幅120・高さ76の絵の中(床の高さ y=0 が下から14) */
-type Show = (u: number) => { a: Doll; b: Doll; ring?: [number, number][]; ground: number[][]; flash?: number; down?: number; over?: [number, number]; boar?: number[]; root?: number };
+type Show = (u: number) => { a: Doll; b: Doll; ring?: [number, number][]; ground: number[][]; flash?: number; down?: number; over?: [number, number]; boar?: number[]; crow?: number[]; root?: number };
 const mv = (u: number, a: number, b: number): number => smooth(clamp((u - a) / (b - a), 0, 1));
 const SHOWS: Record<string, Show> = {
   wait: (u) => ({ ground: [[0, 60, 30], [60, 120, 0]], a: { x: 48, y: 30, act: 'brace', face: 1 }, b: { x: 76, y: 0, act: 'jump', face: -1, vy: sin(u * 20) } }),
@@ -262,6 +262,12 @@ const SHOWS: Record<string, Show> = {
     const t = u > 0.72 ? 1 : 0;
     const x = lerp(150, 62, clamp((u - 0.3) / 0.42, 0, 1));
     return { ground: [[0, 20, 24], [20, 40, 10], [40, 80, 24], [80, 100, 10], [100, 120, 24]], flash: q === 1 ? 1 : 0, a: { x: lerp(48, 27, q), y: q > 0.6 ? 10 : 24, act: q === 1 ? 'brace' : 'run', face: -1 }, b: { x: lerp(72, 93, q), y: q > 0.6 ? 10 : 24, act: q === 1 ? 'brace' : 'run', face: 1 }, over: q > 0.8 ? [60, 25.5] : undefined, boar: [t ? lerp(62, 20, mv(u, 0.72, 1)) : x, 24 + (t ? sin(mv(u, 0.72, 1) * Math.PI) * 26 : 0), t ? (u - 0.72) * 14 : 0] };
+  },
+  // 輪の人から下ろした縄に、カラスが当たる
+  tate: (u) => {
+    const h = u > 0.6 ? 1 : 0;
+    const w = mv(u, 0.6, 1);
+    return { ground: [[0, 120, 0]], ring: [[64, 62]], flash: 1, a: { x: 64, y: 34, act: 'hang', face: 1 }, b: { x: 28, y: 0, act: 'brace', face: 1 }, crow: [h ? lerp(50, 74, w) : lerp(130, 50, u / 0.6), h ? 24 + sin(w * Math.PI) * 18 - w * 40 : 24, h ? w * 9 : 0] };
   },
   // こぶに縄を掛けて、2人で同時に引く
   daikon: (u) => {
@@ -346,6 +352,21 @@ registerEntLook('tehon', only('back', (c, e, d, k) => {
     c.fill();
     c.fillStyle = '#5a6c80';
     c.fillRect(ox, oy, 120, 3);
+  }
+  if (q.crow) {
+    c.save();
+    c.translate(ox + q.crow[0], oy - q.crow[1]);
+    c.rotate(q.crow[2]);
+    c.fillStyle = ON_COL;
+    c.beginPath();
+    c.ellipse(0, 0, 8, 4.5, 0, 0, TAU);
+    c.moveTo(-2, 0);
+    c.lineTo(6, -11);
+    c.lineTo(8, 0);
+    c.fill();
+    c.fillStyle = PAL.gold;
+    c.fillRect(-12, -1, 5, 2.5);
+    c.restore();
   }
   if (q.boar) {
     c.save();

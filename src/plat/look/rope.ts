@@ -124,7 +124,22 @@ function teach(c: C2D, k: LookCtx): void {
   }
 }
 
+let rowF = -999; // 将棋倒しを最後に見ていたフレーム(画面側だけの記憶)
 registerRuleLook('rope', {
+  cam(t, k) {
+    // 大猪が最後に転んだら、並んだ屋台(row)が全部倒れるまで、引いて見せる
+    const row = k.s.e.filter((e) => e.t === 'domino' && e.sec === k.s.sec && e.row);
+    if (!row.length || k.s.dead) return;
+    const big = k.s.e.find((e) => e.t === 'inoshishi' && e.sec === k.s.sec && e.w > 100);
+    const down = row.every((e) => e.ph === 2);
+    if (big && big.hits >= 3 && !down) rowF = k.s.f;
+    if (k.s.f - rowF > 50 || k.s.f < rowF) return;
+    const x0 = Math.min(...row.map((e) => e.x)) - T * 6;
+    const x1 = Math.max(...row.map((e) => e.x + e.w)) + T * 2;
+    t.x = (x0 + x1) / 2;
+    t.y = row[0].y - 40;
+    t.z = 960 / (x1 - x0);
+  },
   front(c, k) {
     const { s } = k;
     const r = ropeOf(s);

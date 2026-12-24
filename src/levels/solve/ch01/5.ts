@@ -43,8 +43,8 @@ function* paint(b: Bot, side: number): BotGen {
   yield* b.wait(20);
   yield* b.jumpTo(side < 0 ? 10 : 20);
   yield* b.waitMate((q) => q.mateRow < 17.2 && !!q.mate.on && !warn(q));
-  yield* b.go(side < 0 ? 12.5 : 17.5);
-  yield* b.waitMate((q) => Math.abs(q.mateCol - (side < 0 ? 17.5 : 12.5)) < 0.3 && Math.abs(q.mate.vx) < 0.3);
+  yield* b.go(side < 0 ? 10.5 : 19.5);
+  yield* b.waitMate((q) => Math.abs(q.mateCol - (side < 0 ? 19.5 : 10.5)) < 0.3 && Math.abs(q.mate.vx) < 0.3);
   yield* b.wait(20);
   yield* b.react();
   yield* b.hold('A', 20);

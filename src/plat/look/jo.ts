@@ -136,6 +136,8 @@ interface Scene {
   ball?: Key[];
   /** 餅を頭に載せている人(0=a 1=b) */
   mochi?: 0 | 1;
+  /** カエル。size=横幅(マス) k=道 kero=鳴く時刻 */
+  kaeru?: { size: number; k: Key[]; kero?: number[] };
   /** 大餅の上面の高さが変わる時刻 [時刻, 高さ] */
   rise?: [number, number][];
   /** 崩れる床が消える時刻(左から) */
@@ -232,6 +234,27 @@ const SCENES: Record<string, Scene> = {
     mochi: 1,
     mark: [[4.7, 6.2, 'o']],
     cue: [1.4, 3.4],
+  },
+  // 鳴くと床が入れ替わって落ちる。抱いている間は黙るので、渡れる
+  kero: {
+    w: 10, h: 4.8, len: 8.2,
+    f: [[0, 3, 1, '#'], [4, 6.2, 1, 'r'], [7.2, 10, 1, '#']],
+    flip: [[0, 0], [1.3, 1], [2.9, 0]],
+    a: [[0, 0.9, 1], [2 + DEAD_B, 0.9, 1, 'p'], [2.9, 0.9, 1], [3.4, 0.9, 1, 'w'], [3.6, 1.3, 1, 'k'], [8.2, 1.3, 1]],
+    b: [[0, 5.1, 1], [1.3, 5.1, 1, 'f'], [2, 5.1, -1.4, 'p'], [2.9, 2.6, 1], [4.4, 2.6, 1, 'j'], [5.1, 5.1, 1], [5.6, 5.1, 1, 'j'], [6.3, 8.4, 1]],
+    kaeru: { size: 1.1, k: [[0, 1.9, 1], [1.05, 1.9, 1, 'j'], [1.4, 1.9, 1], [3.6, 1.9, 1, 'l'], [3.75, 1.3, 2.35], [8.2, 1.3, 2.35]], kero: [1.05] },
+    mark: [[1.8, 2.8, 'x'], [6.3, 8, 'o']],
+  },
+  // 背中でいっしょに跳ぶと、大ガマが跳ぶ。跳ぶと次の葉が出る
+  gama: {
+    w: 12, h: 5.6, len: 5.6,
+    f: [[0, 3.6, 0.8, '#'], [5.4, 9, 0.8, 'r'], [10.6, 12, 0.8, 'b']],
+    flip: [[0, 1], [2.1, 0]],
+    a: [[0, 2.5, 2.4], [1.1, 2.5, 2.4, 'j'], [1.7, 2.5, 2.4], [1.9, 2.5, 2.4, 'j'], [3.1, 7.9, 2.4]],
+    b: [[0, 1.3, 2.4], [1.1, 1.3, 2.4, 'j'], [1.7, 1.3, 2.4], [1.9, 1.3, 2.4, 'j'], [3.1, 6.7, 2.4]],
+    kaeru: { size: 3.2, k: [[0, 1.8, 0.8], [1.9, 1.8, 0.8, 'j'], [3.1, 7.2, 0.8]] },
+    mark: [[3.3, 5.3, 'o']],
+    cue: [1.1],
   },
   // 大餅は、かわりばんこに
   petta: {
@@ -463,6 +486,48 @@ function scene(c: C2D, sc: Scene, kind: string, t: number, u: number, world: boo
       c.lineWidth = 2;
       c.beginPath();
       c.arc(X, Y - 16 * s, (10 + p.u * 60) * s, 0, TAU);
+      c.stroke();
+    }
+  }
+  if (sc.kaeru) {
+    const { size, k, kero } = sc.kaeru;
+    const p = keyAt(k, t);
+    const fuku = (kero ?? []).some((q) => t > q - 0.7 && t < q) ? 0.18 : 0;
+    const X = p.x * u;
+    const Y = -p.y * u;
+    const w = (size * u) / 2;
+    const jump = p.m === 'j';
+    c.save();
+    c.translate(X, Y);
+    c.scale(1 + fuku, jump ? 1.08 : 1 + fuku * 0.6);
+    c.lineWidth = 1.6;
+    c.strokeStyle = PAL.ink;
+    const h = size > 2 ? 1.6 * u : w * 1.35;
+    const body = new Path2D(`M${-w},0 C${-w * 1.1},${-h * 0.7} ${-w * 0.8},${-h} 0,${-h} C${w * 0.8},${-h} ${w * 1.1},${-h * 0.7} ${w},0 Z`);
+    c.fillStyle = size > 2 ? '#8b9044' : '#6fae4a';
+    c.fill(body);
+    c.stroke(body);
+    c.fillStyle = size > 2 ? '#efe9bd' : '#e9f3c4';
+    c.fill(new Path2D(`M${-w * 0.6},0 C${-w * 0.6},${-h * 0.5} ${w * 0.6},${-h * 0.5} ${w * 0.6},0 Z`));
+    for (const a of size > 2 ? [0.55, 0.95] : [-0.5, 0.5]) {
+      const r = size > 2 ? w * 0.16 : w * 0.3;
+      const ey = size > 2 ? -h * 0.72 : -h * 0.98;
+      c.fillStyle = '#fff7e8';
+      c.beginPath();
+      c.arc(a * w, ey, r, 0, TAU);
+      c.fill();
+      c.stroke();
+      c.fillStyle = PAL.ink;
+      c.beginPath();
+      c.arc(a * w, ey, r * 0.45, 0, TAU);
+      c.fill();
+    }
+    c.restore();
+    for (const q of kero ?? []) if (t >= q && t < q + 0.35) {
+      c.strokeStyle = PAL.red;
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(X, Y - w * 0.8, w + (t - q) * u * 3, 0, TAU);
       c.stroke();
     }
   }

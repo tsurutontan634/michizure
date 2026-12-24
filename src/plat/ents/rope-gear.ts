@@ -19,7 +19,7 @@ function lonePull(k: Ctx, win: number): -1 | 0 | 1 {
   return -1;
 }
 
-// ── 大根 ── 文字の位置が、縄の掛かるこぶ。n段で抜けて飛び、dx タイル先へ落ちて信号
+// ── 大根 ── 文字の位置が、縄の掛かるこぶ。n段で抜けて飛び、fly タイル先へ落ちて信号
 registerEnt('daikon', {
   make: (d) => ({ x: d.x + 9, y: d.y + 9, w: 14, h: 14, solid: 0, peg: 1, n: 0, up: 0, tilt: 0, ph: 0, tm: 0, vx: 0, vy: 0, by: d.y + 9, bx: d.x + 9, ang: 0, wide: 1 }),
   step(e, k) {
@@ -29,7 +29,7 @@ registerEnt('daikon', {
     if (e.ph === 0) {
       e.tilt *= 0.92;
       e.up += (e.n - e.up) * 0.2;
-      e.y = e.by - e.up * T * (d.rise ?? 0.4);
+      e.y = e.by - e.up * T * (d.rise ?? 0.15);
       if (!looped(s, e.id)) return;
       if (pulledTogether(s, d.win ?? SYNC)) {
         clearPull(s);
@@ -41,7 +41,7 @@ registerEnt('daikon', {
           e.peg = 0;
           unhook(s, e.id);
           e.vy = -15;
-          e.vx = ((d.dx ?? 8) * T) / 74;
+          e.vx = ((d.fly ?? 8) * T) / 74;
           k.stop(10);
           fx('daikon_out', e.x + 7, e.y + 20);
         }
@@ -60,7 +60,7 @@ registerEnt('daikon', {
       e.x += e.vx;
       e.y += e.vy;
       e.ang += 0.13;
-      if (e.vy > 0 && e.y >= e.by + (d.dy ?? 1) * T) {
+      if (e.vy > 0 && e.y >= e.by + (d.fall ?? 1) * T) {
         e.ph = 2;
         e.tm = 0;
         k.stop(8);

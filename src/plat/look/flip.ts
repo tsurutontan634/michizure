@@ -605,7 +605,144 @@ registerEntLook('himo', (c, e, d, k, layer) => {
   }
 });
 
+// ======== 巨大な書き初め ========
+/** 紙の下のはし。「合」は紙の一番下の、幅と同じ高さの所に書いてある */
+const goGiant = (w: number) => spr(`fl-kaki/${w}`, -w / 2, -w, w / 2, 0, (c) => {
+  if (pen.edge > 0) return;
+  word(c, '合', 0, -w * 0.47, w * 0.94, '#17161f');
+  // 筆のかすれと、はねた墨
+  c.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < 16; i++) {
+    const a = i * 2.4;
+    inner(circle(cos(a) * w * (0.3 + ((i * 7) % 5) * 0.035), -w * 0.48 + sin(a) * w * (0.3 + ((i * 3) % 5) * 0.035), 1.6 + ((i * 5) % 4)), '#17161f');
+  }
+}, { edge: 0, shadow: 0 });
+const hanko = () => spr('fl-hanko', -34, -34, 34, 34, (c) => {
+  if (pen.edge > 0) return;
+  inner(rr(-28, -28, 56, 56, 7), PAL.red);
+  c.strokeStyle = PAL.paperL;
+  c.lineWidth = 2.4;
+  c.stroke(rr(-23, -23, 46, 46, 4));
+  word(c, '良', 0, 1, 36, PAL.paperL);
+}, { edge: 0, shadow: 0 });
+let kakiAt = -1;
+registerEntLook('kaki', (c, e, _d, k, layer) => {
+  if (layer !== 'back') return;
+  const w = e.w;
+  const x = e.x + w / 2;
+  const top = e.y;
+  const floor = e.y + e.h;
+  const ink = k.s.e.reduce((m, a) => (a.t === 'rise' && a.go ? Math.min(m, a.y) : m), 1e9);
+  // 紙の下のはし。はじめは床のずっと下(墨の中)、巻き上がると床より上まで来る
+  const end = floor + w * 1.06 - smooth(e.u) * (w * 1.06 + T * 4.6);
+  const cutY = e.u > 0 ? Math.max(top, ink + 4) : floor;
+  c.save();
+  c.beginPath();
+  c.rect(x - w, top - 30, w * 2, cutY - top + 30);
+  c.clip();
+  c.fillStyle = 'rgba(40,30,60,.16)';
+  c.fillRect(x - w / 2 + 2, top, w + 14, end - top + 8);
+  // 緞子の縁と、白い紙
+  c.fillStyle = '#6a4a86';
+  c.fillRect(x - w / 2 - 12, top, w + 24, end - top + 16);
+  c.fillStyle = '#d9a53a';
+  c.fillRect(x - w / 2 - 4, top, w + 8, end - top + 6);
+  c.fillStyle = '#fffaf0';
+  c.fillRect(x - w / 2, top, w, end - top);
+  c.fillStyle = 'rgba(120,96,60,.05)';
+  for (let y = end - 24; y > top; y -= 48) c.fillRect(x - w / 2, y, w, 2);
+  put(c, goGiant(w), x, end - 8);
+  // 引き上げた紙から、墨がしたたる
+  if (e.u > 0 && e.u < 1)
+    for (let i = 0; i < 9; i++) {
+      const t = (k.time * 1.5 + i * 0.37) % 1;
+      c.fillStyle = '#17161f';
+      c.beginPath();
+      c.ellipse(x - w * 0.42 + ((i * 0.618) % 1) * w * 0.84, end + 14 + t * t * 220, 4 * (1 - t * 0.5), 8, 0, 0, TAU);
+      c.fill();
+    }
+  c.restore();
+  // 吸い上げられる墨の帯
+  if (e.u > 0 && e.u < 1 && ink < 1e8) {
+    c.fillStyle = '#17161f';
+    for (let i = 0; i < 6; i++) {
+      const cx = x - w * 0.4 + i * w * 0.16 + sin(k.time * 7 + i * 2) * 6;
+      const y1 = Math.max(top + 40, ink - 120 - sin(k.time * 9 + i) * 40);
+      c.beginPath();
+      c.moveTo(cx - 13, ink + 30);
+      c.quadraticCurveTo(cx - 3, (ink + y1) / 2, cx, y1);
+      c.quadraticCurveTo(cx + 3, (ink + y1) / 2, cx + 13, ink + 30);
+      c.fill();
+    }
+  }
+  // 巻き軸。巻き取るほど太る
+  const r = 12 + e.u * 13;
+  const spin = e.u * 60;
+  slab(x - w / 2 - 30, top - r, w + 60, r * 2, 7, '#8a5a34', '#5b371f', '#c08a56', 2.4, 1.2);
+  for (const q of [-1, 1]) lump(circle(x + q * (w / 2 + 34), top, r + 5), PAL.gold, PAL.goldD, PAL.goldL, 2.4, 1.2);
+  c.strokeStyle = 'rgba(60,30,14,.5)';
+  c.lineWidth = 2;
+  for (let i = 0; i < 5; i++) {
+    const y = top + cos(spin + i * 1.257) * r * 0.86;
+    if (sin(spin + i * 1.257) < 0) continue;
+    c.beginPath();
+    c.moveTo(x - w / 2 - 24, y);
+    c.lineTo(x + w / 2 + 24, y);
+    c.stroke();
+  }
+  // できあがりの判
+  if (e.u < 1) kakiAt = -1;
+  else {
+    if (kakiAt < 0 || kakiAt > k.time) kakiAt = k.time;
+    const t = clamp((k.time - kakiAt) / 0.16, 0, 1);
+    putAt(c, hanko(), x + w * 0.38, end - w * 0.42, -0.12, 2.4 - 1.4 * t, t);
+  }
+});
+
 // ======== 見物のうさぎ ========
+// 向かい風: 吹く前は葉が舞い、吹く間は白いすじが走る
+const happa = (v: number) => spr(`fl-happa/${v}`, -9, -7, 9, 7, () => {
+  face(new Path2D('M-8,1 C-4,-6 3,-6 8,0 C3,6 -4,6 -8,1Z'), v ? '#8fae4c' : '#d8763a', v ? '#5f7d31' : '#a94d22', v ? '#b9cf78' : '#f0a468', 1.4, 0.5);
+}, { edge: 1.5, shadow: 0 });
+registerEntLook('kaze', (c, e, d, k, layer) => {
+  if (layer !== 'front' || k.s.sec !== e.sec) return;
+  const cyc = d.onT + d.offT;
+  const u = (e.tm % cyc) - d.offT; // 0 で吹き始め
+  const pre = d.pre ?? 45;
+  const a = u >= 0 ? 1 : clamp((u + pre) / 12, 0, 1);
+  const tail = u < 0 ? 0 : clamp((d.onT - u) / 10, 0, 1);
+  if (a <= 0) return;
+  const pow = u >= 0 ? 1 : 0.34;
+  const h = e.h;
+  for (let i = 0; i < 26; i++) {
+    const s = 0.7 + ((i * 37) % 10) / 14;
+    const q = (((i * 0.618) % 1) * (e.w + 120) - (e.tm % 6000) * (u >= 0 ? 15 : 3.4) * s) % (e.w + 120);
+    const x = e.x + (q < 0 ? q + e.w + 120 : q) - 60;
+    const y = e.y + 20 + (((i * 0.382) % 1) * (h - 30)) + sin(e.tm * 0.09 * s + i) * (u >= 0 ? 8 : 16);
+    putAt(c, happa(i % 2), x, y, e.tm * 0.13 * s + i, a * (i < 12 || u >= 0 ? 1 : 0));
+  }
+  if (tail <= 0) return;
+  c.save();
+  c.lineCap = 'round';
+  for (let i = 0; i < 16; i++) {
+    const L = 90 + ((i * 53) % 90);
+    const q = (((i * 0.732) % 1) * (e.w + 260) - e.tm * (19 + (i % 5) * 2)) % (e.w + 260);
+    const x = e.x + (q < 0 ? q + e.w + 260 : q) - 130;
+    const y = e.y + 26 + (((i * 0.417) % 1) * (h - 40));
+    c.strokeStyle = `rgba(255,255,255,${(0.75 * tail * pow).toFixed(3)})`;
+    c.lineWidth = 2 + (i % 3);
+    c.beginPath();
+    c.moveTo(x, y);
+    c.bezierCurveTo(x + L * 0.3, y - 7, x + L * 0.6, y + 7, x + L, y);
+    c.stroke();
+  }
+  c.restore();
+});
+registerFxLook('kaze_mae', (f) => f.play('kaze_mae'));
+registerFxLook('kaze_fuku', (f) => {
+  f.play('kaze_fuku');
+  f.shake(3);
+});
 registerEntLook('usagi', (c, e: Ent, d, k: LookCtx, layer) => {
   if (layer !== 'back') return;
   const n = d.n ?? 3;
@@ -692,6 +829,16 @@ registerSfx('himo_maki', (k) => {
   for (let i = 0; i < 9; i++) k.wood({ kind: 'knock', at: i * 0.1, rate: 0.8 + i * 0.06, vol: 0.6 });
   k.bell({ kind: 'suzu', vol: 0.9 });
 }, { pri: 2 });
+
+registerSfx('kaze_mae', (k) => {
+  // 風の前ぶれ。葉のかさかさ
+  for (let i = 0; i < 6; i++) k.noise({ kind: 'hp', f: 3000 + i * 240, dur: 0.06, vol: 0.16 + i * 0.05, at: i * 0.1 });
+  k.noise({ f: [[0, 300], [0.7, 900]], dur: 0.75, vol: 0.4, a: 0.3 });
+}, { gap: 0.3 });
+registerSfx('kaze_fuku', (k) => {
+  k.noise({ f: [[0, 500], [0.25, 1500], [0.95, 320]], q: 1.4, dur: 1, vol: 0.95, a: 0.08 });
+  k.noise({ kind: 'lp', f: [[0, 260], [0.9, 160]], dur: 1, vol: 0.7, a: 0.1 });
+}, { pri: 1, gap: 0.3 });
 
 // ======== 粒 ========
 registerPart('fl_fuda', (k, x, y, a = 0) => {
@@ -913,6 +1060,18 @@ registerFxLook('himo_maki', (f, x, y) => {
   f.play('himo_maki');
   f.emit('sparkle', x, y);
   f.shake(4);
+});
+registerFxLook('kaki_go', (f) => {
+  f.play('hane_dosun');
+  f.play('kaze_fuku', 0.8, 0.7);
+  f.shake(9);
+});
+registerFxLook('kaki_deki', (f, x, y) => {
+  f.play('taiko_don');
+  f.play('duo_kan', 0.7);
+  f.emit('confetti', x - 90, y);
+  f.emit('confetti', x + 90, y);
+  f.shake(8);
 });
 registerFxLook('himo_top', (f, x, y) => {
   f.play('hane_ai', 0.8);

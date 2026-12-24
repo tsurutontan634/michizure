@@ -607,6 +607,98 @@ registerEntLook('yozora', (c, e, d, k, layer) => {
   c.restore();
 });
 
+// ── つながった穴の出入り口 ──
+registerEntLook('tsunagi', (c, e, _d, k, layer) => {
+  if (layer !== 'front' && layer !== 'back') return;
+  const q = k.lv.secs[e.sec];
+  if (k.s.sec !== e.sec) return;
+  const t = k.time;
+  c.save();
+  for (const s of [-1, 1]) {
+    const y = s < 0 ? q.y : q.y + q.h;
+    if (layer === 'front') {
+      // 体が消える所と出てくる所を、同じ金色の雲で隠す
+      const g = c.createLinearGradient(0, y, 0, y - s * 46);
+      g.addColorStop(0, fade(PAL.goldL, 0.95));
+      g.addColorStop(0.45, fade(PAL.gold, 0.5));
+      g.addColorStop(1, fade(PAL.gold, 0));
+      c.fillStyle = g;
+      c.fillRect(e.x, Math.min(y, y - s * 46), e.w, 46);
+      c.fillStyle = PAL.paperL;
+      c.beginPath();
+      for (let i = 0; i <= 10; i++) c.arc(e.x + (i / 10) * e.w + Math.sin(t * 1.5 + i) * 4, y + s * 7, 15 + Math.sin(t * 2.3 + i * 2) * 3, 0, TAU);
+      c.fill();
+      c.fillRect(e.x, s < 0 ? y - 40 : y, e.w, 40);
+    } else {
+      // 上へ抜けた人は下から、下へ抜けた人は上から
+      c.lineCap = c.lineJoin = 'round';
+      c.lineWidth = 5;
+      for (let i = 0; i < 4; i++) {
+        const u = (t * 0.7 + i / 4) % 1;
+        for (const w of [0, 1] as const) {
+          const up = w === 1 ? -1 : 1;
+          const x = e.x + e.w * (w ? 0.72 : 0.28);
+          const yy = up > 0 ? q.y + u * q.h : q.y + q.h - u * q.h;
+          c.strokeStyle = fade(PAL.gold, 0.34 * Math.sin(u * Math.PI));
+          c.beginPath();
+          c.moveTo(x - 14, yy - up * 8);
+          c.lineTo(x, yy + up * 7);
+          c.lineTo(x + 14, yy - up * 8);
+          c.stroke();
+        }
+      }
+    }
+  }
+  c.restore();
+});
+
+// ── 夜明け ──
+registerEntLook('asahi', (c, e, _d, k, layer) => {
+  if (layer !== 'back') return;
+  const hw = 480 / k.cam.z + 40;
+  const x0 = Math.max(e.x - 160, k.cam.x - hw);
+  const x1 = Math.min(e.x + e.w, k.cam.x + hw);
+  if (x1 <= x0) return;
+  const cy = k.cam.y;
+  const cx = k.cam.x;
+  const u = clamp(e.tm / 70, 0, 1);
+  const t = k.time;
+  c.save();
+  c.beginPath();
+  c.rect(x0, cy - 420, x1 - x0, 840);
+  c.clip();
+  if (u < 1) {
+    const g = c.createLinearGradient(e.x - 160, 0, e.x + 160, 0);
+    g.addColorStop(0, fade('#2a1c4a', 0));
+    g.addColorStop(1, fade('#2a1c4a', 0.78 * (1 - u)));
+    c.fillStyle = g;
+    c.fillRect(x0, cy - 420, x1 - x0, 840);
+  }
+  if (u > 0) {
+    // 光の筋と、のぼる朝日
+    const y = cy + 210 - 170 * (1 - (1 - u) * (1 - u));
+    glowAt(c, PAL.goldL, cx, y, 420 * u, 0.9);
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * TAU + t * 0.12;
+      c.fillStyle = fade(i % 2 ? '#fff1c4' : '#ffc38a', 0.34 * u);
+      c.beginPath();
+      c.moveTo(cx, y);
+      c.lineTo(cx + Math.cos(a - 0.09) * 900, y + Math.sin(a - 0.09) * 900);
+      c.lineTo(cx + Math.cos(a + 0.09) * 900, y + Math.sin(a + 0.09) * 900);
+      c.fill();
+    }
+    c.fillStyle = '#fff6d8';
+    c.beginPath();
+    c.arc(cx, y, 96 * u + Math.sin(t * 3) * 3, 0, TAU);
+    c.fill();
+    c.fillStyle = '#ffd98a';
+    c.beginPath();
+    c.arc(cx, y, 82 * u, 0, TAU);
+    c.fill();
+  }
+  c.restore();
+});
+
 // ── うしろから追ってくる物 ──
 registerEntLook('oikake', (c, e, d, k, layer) => {
   if (layer !== 'front' || k.s.sec !== e.sec || !e.st) return;

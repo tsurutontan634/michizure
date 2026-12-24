@@ -7,15 +7,16 @@
 //   - 提灯のある区画(opt.ton)では、いつも 役0=提灯を持っている人(最後に持った人)、役1=手ぶらの人。投げ渡すと受け持ちも替わる。
 //
 // ■ 区画の opt(SectionDef.opt。どれも省ける)
-//   eyes: [['ita'],['toge']]   役0 / 役1 だけに見える物。左上の「目の札」に絵で出る。使える絵は look/see.ts の ICON
+//   eyes: [['ita'],['toge']]   役0 / 役1 だけに見える物。左上の「目の札」に絵で出る。使える絵は look/see.ts の ICON と look/see2.ts の icons2。両方とも空なら札は出ない
 //   ton: 0|1                   この区画の最初に提灯を持つ役(shuffle の基本の受け持ちで人に直す)。暗闇になる。
 //                              前の区画から歩いて来たときは、2人とも区画に入ってから持ち主の手へ飛ぶ
 //   mir: 0|1                   画面と左右の操作が反対になる役。途中で替えるのは部品 shoji の mir
 //   clones: 1                  相方が3人に見える(絵だけ)
 //   trade: 1                   目玉交換: 自分の画面は相方が中心で、相方の周り7タイルだけ明るい
-//   gu: { 0:'in', 2:'out' }    具(通し番号)を、提灯の灯りの中 / 外でだけ触れるようにする
+//   gu: { 0:'in', 2:'out' }    具(通し番号)を、提灯の灯りの中 / 外でだけ触れるようにする。'sig:3g' なら、信号 3g が出ている間だけ
 //   fog: false                 離れすぎ止めを切る(標準は横22タイル。地面にいて、離れる向きへ進むときだけ止まる)
 //   peek: [x,y,w,h,行]         2人とも足がこの行より上にいる間、区画のこの範囲を引いて見せる(飛び降りる前に谷底を見せる)
+//   lane: [左,幅,下げ,引き] 縦穴用のカメラ。横は区画のこの範囲(タイル)に固定し、縦は下げ(タイル)の分だけ先を見せる。引き(1)で広く映す
 //   sym: 15                    左右対称の軸(列)。2人の位置が左右対称(横2.5・縦2.0タイルまで)でない間を数え、部品 kyu(鏡の床)が使う
 //   oni: 1                     肩車で目隠し。乗られた人は足もと1タイルしか見えず、走り0.8倍・ジャンプ0.86倍。乗った人の B は棒(前1.2タイル、30fに1回)
 //   tate: 1                    2人に戸板を背負わせる絵(部品 yabu と組で)
@@ -90,13 +91,15 @@ export interface SeeState {
   bc: [number, number];
   /** 鉄下駄を履いている人 */
   geta: -1 | 0 | 1;
+  /** 最後に鉄下駄を履いた人 */
+  getaWas: -1 | 0 | 1;
   /** 乗り物・取っ手につかまっている部品の番号(部品の側が位置を決める) */
   ride: [number, number];
   /** 2人の位置が左右対称でない、の続いたフレーム(opt.sym) */
   sym: number;
 }
 const finger = (): Finger => ({ n: FINGERS, rc: 0, jam: 0, t: -1, dx: 0, dy: 0 });
-const extra = () => ({ dir: [0, 0] as [number, number], bp: [0, 0] as [number, number], bc: [0, 0] as [number, number], geta: -1 as const, ride: [-1, -1] as [number, number], sym: 0 });
+const extra = () => ({ dir: [0, 0] as [number, number], bp: [0, 0] as [number, number], bc: [0, 0] as [number, number], geta: -1 as const, getaWas: -1 as const, ride: [-1, -1] as [number, number], sym: 0 });
 const NONE = (): SeeState['keep'] => [{ raw: 0, out: 0, t: 0 }, { raw: 0, out: 0, t: 0 }];
 
 export const seeOf = (s: PlatState): SeeState => s.x.see;
@@ -361,6 +364,10 @@ registerRule('see', {
       const t = tonOf(s);
       for (const e of s.e) {
         if (e.t !== 'gu' || cond[e.n] === undefined) continue;
+        if (cond[e.n].startsWith('sig:')) {
+          e.off = k.sig(cond[e.n].slice(4)) > 0 ? 0 : 1;
+          continue;
+        }
         const lit = !!t && !!t.lit && len(t.x + 10 - e.x - 12, t.y + 13 - e.y - 12) < t.r;
         e.off = lit === (cond[e.n] === 'in') ? 0 : 1;
       }
@@ -398,6 +405,9 @@ registerRule('see', {
     if (x.bc[i] > 0) x.bc[i]--;
     x.bp[i] = 0;
     if (k.lv.secs[k.s.sec].opt.oni && h.on === 3) {
+      // 上の人は、下の人の行く方を向く(振り返ると自分から落ちてしまうため)
+      const o = k.s.h[1 - i];
+      if (!p.x && Math.abs(o.vx) > 0.5) h.face = o.vx > 0 ? 1 : -1;
       if (p.pressed & BTN.B && x.bc[i] === 0) {
         x.bp[i] = 1;
         x.bc[i] = 30;

@@ -35,7 +35,7 @@ function* up4(b: Bot, w: number): BotGen {
 function* post(b: Bot, c: number): BotGen {
   yield* to(b, c);
   for (let n = 0; n < 4000 && (!b.sig('g') || b.s.e.some((e) => e.t === 'arrow')); n++) {
-    const a = b.s.e.find((e) => e.t === 'arrow' && !e.gone && Math.abs(e.x - b.me.x) < 108 && (e.x - b.me.x) * e.vx < 0);
+    const a = b.s.e.find((e) => e.t === 'arrow' && !e.gone && Math.abs(e.x - b.me.x) < 114 && (e.x - b.me.x) * e.vx < 0);
     if (a && b.ground && !b.me.lock) {
       yield* b.react();
       yield* b.jumpTo(c);

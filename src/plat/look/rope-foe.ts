@@ -82,7 +82,7 @@ registerEntLook('inoshishi', (c, e, d, k, layer) => {
       c.fill();
     }
   }
-  if (e.know) {
+  if (e.know >= 8) {
     // 気づいた!
     put(c, spr('inobang', -10, -26, 10, 6, () => { slab(-4, -22, 8, 16, 3, PAL.red, PAL.redD, PAL.redL, 1, 0.6); slab(-4, -4, 8, 7, 3, PAL.red, PAL.redD, PAL.redL, 1, 0.6); }, RIMW), x, y - e.h - 14);
   }

@@ -30,6 +30,14 @@ const s1 = both(function* (b) {
   yield* a.until(() => Math.abs(a.x - a.qx) < 0.7 && a.me.on > 0 && a.mate.on > 0 && Math.abs(a.mate.vx) < 1);
   yield* b.react();
   // 相方より前へ出すぎたら、少し緩める
+  if (!up) {
+    // 下の人は、火と火の間で跳んで具を取る
+    yield* a.go(29.5);
+    yield* a.k('A');
+    yield* a.until(() => a.h > 0.1, 'A', 8);
+    yield* a.until(() => a.me.on > 0, () => (a.me.vy < 0 ? 'A' : ''), 60);
+    yield* a.wait(2);
+  }
   yield* a.until(() => a.x > 37.2, () => (a.x > a.qx + 1.3 ? '' : 'R'));
   yield* a.go(37.5);
   yield* a.until(() => b.sig(1) >= 2);

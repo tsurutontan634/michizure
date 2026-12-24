@@ -121,7 +121,7 @@ registerFxLook('karasu_hit', (f, x, y) => { f.play('bonk'); f.play('karasu_kaa',
 registerFxLook('domino_hit', (f, x, y) => { f.play('bonk'); f.emit('dust', x, y); f.shake(2); });
 registerFxLook('domino_down', (f, x, y) => { f.play('domino_batan'); f.emit('smoke', x, y); f.emit('dust', x - 30, y); f.emit('dust', x + 30, y); f.emit('rice', x, y - 20); f.shake(7); });
 registerFxLook('daikon_up', (f, x, y, n) => { f.play('daikon_zu', 1, 1 + n * 0.12); f.emit('dust', x - 20, y + 40); f.emit('dust', x + 20, y + 40); f.emit('ring', x, y, 50); f.shake(6); });
-registerFxLook('daikon_out', (f, x, y) => { f.play('daikon_supon'); f.emit('boom', x, y, 60); f.emit('leaf', x, y); f.emit('confetti', x, y); f.shake(12); });
+registerFxLook('daikon_out', (f, x, y) => { f.play('daikon_supon'); f.emit('ring', x, y, 70); f.emit('ring', x, y, 120); f.emit('break', x, y + 30, 1); for (const o of [-24, 0, 24]) { f.emit('leaf', x + o, y); f.emit('dust', x + o, y + 50); } f.emit('confetti', x, y); f.shake(12); });
 registerFxLook('daikon_tilt', (f, x, y) => { f.play('hibi_ki', 0.7); f.emit('sweat', x, y - 20); });
 registerFxLook('daikon_land', (f, x, y) => { f.play('land_hard'); f.play('break'); f.emit('smoke', x, y); f.emit('break', x, y, 1); f.shake(12); });
 registerFxLook('kobu_pull', (f, x, y) => { f.play('rope_dossin'); f.emit('ring', x, y, 50); f.shake(5); });
@@ -159,4 +159,7 @@ registerFxLook('bk_wall', (f, x, y) => { f.play('bk_don', 0.8); f.emit('smoke', 
 registerFxLook('bk_tame', (f, x, y) => { f.play('ino_fugo', 1.2, 0.7); f.emit('sweat', x - 60, y); f.emit('sweat', x + 60, y); });
 registerFxLook('bk_shake', (f) => { f.play('bk_koe', 0.9, 1.4); f.shake(9); });
 registerFxLook('bk_even', (f, x, y) => { f.play('rope_bin'); f.emit('sweat', x, y); });
-registerFxLook('bk_end', (f, x, y) => { f.play('bk_hora'); f.play('bk_don'); for (const o of [-80, 0, 80]) f.emit('confetti', x + o, y); f.emit('boom', x, y, 120); f.shake(18); });
+registerFxLook('bk_end', (f, x, y, dan) => { f.play('bk_hora'); f.play('bk_don'); for (const o of [-80, 0, 80]) f.emit('confetti', x + o, y); if (dan !== 5) f.emit('ring', x, y, 140); f.shake(18); });
+registerFxLook('bk_lean', (f, x, y, u) => { f.play('rope_bin', 0.8, 1.2 - u * 0.5); f.emit('dust', x, y); f.shake(3 + u * 6); });
+registerFxLook('bk_crash', (f, x, y) => { f.play('bk_don', 1.4); f.play('bk_itai'); for (let i = -5; i <= 5; i++) f.emit('smoke', x + i * 34, y); f.emit('ring', x, y, 220); f.emit('confetti', x, y - 80); f.shake(26); });
+registerFxLook('bk_boyon', (f, x, y) => { f.play('spring', 1, 0.7); f.emit('ring', x, y, 50); f.emit('star', x, y); });

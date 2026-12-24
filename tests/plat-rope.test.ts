@@ -481,7 +481,7 @@ function sane(v: any, at: string): void {
 test('部品を全部置いて乱数で動かしても、値が壊れず、巻き戻しても同じになる', () => {
   const kinds: any[] = [
     { t: 'ring' }, { t: 'kane' }, { t: 'hibi' }, { t: 'inoshishi' }, { t: 'inoshishi', kind: 'uri' }, { t: 'inoshishi', kind: 'big' }, { t: 'domino' }, { t: 'karasu' },
-    { t: 'daikon' }, { t: 'kobu' }, { t: 'tyochin' }, { t: 'hibachi' }, { t: 'ohnawa' }, { t: 'tawara' }, { t: 'ukeguchi' }, { t: 'nawadama', path: [[8, 0, 60], [12, -3], [30, 0]] },
+    { t: 'daikon' }, { t: 'kobu' }, { t: 'tsukami' }, { t: 'kushami', ledge: 4, up: 8 }, { t: 'tyochin' }, { t: 'hibachi' }, { t: 'ohnawa' }, { t: 'tawara' }, { t: 'ukeguchi' }, { t: 'nawadama', path: [[8, 0, 60], [12, -3], [30, 0]] },
     { t: 'shizuku' }, { t: 'nkago' }, { t: 'onawa' }, { t: 'koma', len: 20, stop: 20, end: 'wall' }, { t: 'wara' }, { t: 'fuda', side: 'L' },
     { t: 'benkei', dan: 2 }, { t: 'benkei', dan: 3 }, { t: 'benkei', dan: 4 }, { t: 'benkei', dan: 5 },
   ];

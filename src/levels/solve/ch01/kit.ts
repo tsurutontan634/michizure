@@ -94,7 +94,7 @@ export function* shaku(b: Bot, P: [number, number, number][], mode: 'h' | 'v'): 
     yield* seno(b, P[0][1], P[1][0], [0.7, 2.3]);
   }
   for (let g = 0; g < 60; g++) {
-    yield* b.until(() => mine() >= 0 && his() >= 0 && !warn(b), 'B', 400, '着地');
+    yield* b.until(() => mine() >= 0 && his() >= 0 && !warn(b) && footColor(b.s, b.lv, b.me) !== 1 - b.s.flip, 'B', 400, '着地');
     const a = mine();
     const o = his();
     if (a === n && o === n) return;
@@ -110,7 +110,7 @@ export function* shaku(b: Bot, P: [number, number, number][], mode: 'h' | 'v'): 
         if (footColor(b.s, b.lv, b.mate) === 1 - b.s.flip) yield* b.tap('C');
       }
       if (a + 1 < n) yield* b.wait(2);
-    } else yield* b.until(() => his() === Math.min(n, o + 2) && !warn(b), a === 0 || a === n ? '' : 'B', 900, '相方が2枚進む');
+    } else yield* b.until(() => his() === Math.min(n, o + 2) && !warn(b) && footColor(b.s, b.lv, b.me) !== 1 - b.s.flip, a === 0 || a === n ? '' : 'B', 900, '相方が2枚進む');
   }
 }
 

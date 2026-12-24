@@ -9,7 +9,7 @@ import { registerEntLook, registerFxLook } from '../look.ts';
 import type { LookCtx } from '../look.ts';
 import type { Ent } from '../state.ts';
 import { seeOf } from '../rules/see.ts';
-import { GASA, shelfY, zureAt, zureLag } from '../ents/see2.ts';
+import { GASA, omoshiHit, omoshiRound, shelfY, zureAt, zureLag } from '../ents/see2.ts';
 import { PC, blink, colL, colOf, eyeMark, outline, posOf, seer } from './see.ts';
 
 type C2D = CanvasRenderingContext2D;
@@ -108,7 +108,7 @@ at('front', 'tatami', (c, e, d, k) => {
   if (e.st === 3) return;
   // 天井の大太鼓。お題は、見える人の画面にだけ出る
   const x = e.x + e.w / 2;
-  const y = e.y - 6.6 * T + (k.s.f % 240 < 0 ? 0 : sin(k.time * 1.6) * 2);
+  const y = e.y - 7.7 * T + sin(k.time * 1.6) * 2;
   for (const s of [-1, 1]) line(c, x + s * 60, y - 46, x + s * 60, y - 260, PAL.red, 4);
   put(c, spr('odaiko', -92, -62, 92, 62, () => {
     slab(-88, -46, 176, 92, 20, '#8a3a34', '#5a2028', '#c4605a', 3, 1.6);
@@ -184,8 +184,10 @@ at('back', 'miharu', (c, e, d, k) => {
   // 見張られている本人には、ずっと閉じて見える
   const open = k.eye === w ? 0 : e.st === 0 ? 0.03 : e.st === 1 ? lerp(0.1, 0.5, smooth(1 - e.tm / 90)) : 1;
   const h = k.at[w];
-  const x = e.x + 16;
-  const y = e.y + 16 + sin(k.time * 0.9 + w) * 5;
+  // 空に浮かんで、2人について来る(どこにいても、相方の目を見張れるように)
+  if (k.s.sec !== e.sec) return;
+  const x = k.cam.x + (w ? 205 : -205);
+  const y = k.cam.y - 158 + sin(k.time * 0.9 + w) * 5;
   const hx = h.x + 13;
   const hy = h.y + 17;
   if (e.st === 2 && k.eye !== w && k.s.sec === e.sec) {
@@ -290,8 +292,8 @@ at('mid', 'niko', (c, e, _d, k) => {
 });
 at('back', 'omoshi', (c, e, d, k) => {
   const on = e.st || e.down;
-  const hit = d.hit === undefined || d.hit[(k.s.pat[e.sec] ?? 0) % d.hit.length] === d.n;
-  const see = hit && d.eye !== undefined && roleSees(k, d.eye);
+  const eye = Math.min(omoshiRound(k.s, e), 1);
+  const see = omoshiHit(k.s, e, d) && roleSees(k, eye);
   put(c, spr(`omoshi${e.w}`, -6, -4, e.w + 6, 14, () => {
     slab(0, 0, e.w, 14, 3, '#b8893c', '#73501f', '#f0d080', 2, 1.2);
     if (!pen.edge) for (const x of [e.w * 0.25, e.w * 0.75]) inner(rr(x - 6, 4, 12, 3, 1), '#73501f');
@@ -299,7 +301,7 @@ at('back', 'omoshi', (c, e, d, k) => {
   if (e.down && !e.st && !e.no) clock(c, e.x + e.w / 2, e.y - 84, 12, e.tm / (d.time ?? 60));
   if (e.st) glowAt(c, PAL.gold, e.x + e.w / 2, e.y, 60, 0.5);
   if (!see || e.st) return;
-  const w = ((d.eye ^ k.s.swap) & 1) as 0 | 1;
+  const w = ((eye ^ k.s.swap) & 1) as 0 | 1;
   const y = e.y - 22 + sin(k.time * 4) * 3;
   put(c, spr(`omohit${w}`, -20, -18, 20, 20, () => {
     face(circle(0, 0, 14), '#fff6dc', '#d9c59a', '#ffffff', 2, 1.2);
@@ -448,8 +450,100 @@ const kasaFace = (c: C2D, k: LookCtx, x: number, y: number, sad = false): void =
     face(new Path2D('M-5,0 L5,0 L5,12 Q0,22 -5,12Z'), '#f07a8c', '#b23a58', '#ffc0c8', 1.4, 0.9);
   }, { edge: 1.6 }), x, y - 12, sin(k.time * 5) * 0.12);
 };
+// ======== 目じるし(だるまと招き猫) ========
+const statue = (kind: string) => spr(`meji${kind}`, -40, -78, 40, 6, () => {
+  if (kind === 'neko') {
+    face(poly(-24, -58, -20, -76, -6, -66), '#fbf3e4', '#cdb8a0', '#ffffff', 2, 1.2);
+    face(poly(24, -58, 20, -76, 6, -66), '#fbf3e4', '#cdb8a0', '#ffffff', 2, 1.2);
+    face(new Path2D('M20,-40 Q38,-46 34,-68 Q31,-76 24,-72 Q20,-66 22,-56 Q20,-48 12,-44Z'), '#fbf3e4', '#cdb8a0', '#ffffff', 2, 1.2);
+    face(new Path2D('M-26,0 Q-32,-22 -20,-36 L20,-36 Q32,-22 26,0Z'), '#fbf3e4', '#cdb8a0', '#ffffff', 2.4, 1.4);
+    face(new Path2D('M-27,-50 Q-27,-69 0,-69 Q27,-69 27,-50 Q27,-32 0,-32 Q-27,-32 -27,-50Z'), '#fbf3e4', '#cdb8a0', '#ffffff', 2.4, 1.4);
+    if (pen.edge) return;
+    inner(poly(-19, -62, -18, -71, -11, -66), PAL.red);
+    inner(poly(19, -62, 18, -71, 11, -66), PAL.red);
+    for (const x of [-11, 11]) inner(new Path2D(`M${x - 5},-50 Q${x},-56 ${x + 5},-50 Q${x},-52.5 ${x - 5},-50Z`), PAL.ink);
+    inner(circle(0, -45, 2.4), PAL.red);
+    slab(-20, -34, 40, 6, 3, PAL.red, '#8a2f2a', '#ff9a80', 1, 0.6);
+    stud(0, -27, 5);
+    face(rr(-9, -21, 18, 19, 6), PAL.gold, '#a06a22', '#fff0b0', 1.4, 0.8);
+  } else {
+    face(new Path2D('M0,-72 Q34,-72 34,-34 Q34,0 0,0 Q-34,0 -34,-34 Q-34,-72 0,-72Z'), '#e0483a', '#8a2030', '#ff9a80', 3, 1.8);
+    if (pen.edge) return;
+    inner(new Path2D('M0,-58 Q24,-60 24,-42 Q24,-24 0,-24 Q-24,-24 -24,-42 Q-24,-60 0,-58Z'), '#ffe6c8');
+    for (const x of [-10, 10]) {
+      inner(circle(x, -42, 6.5), '#ffffff');
+      inner(circle(x, -42, x < 0 ? 3.4 : 0.1), PAL.ink);
+      inner(new Path2D(`M${x - 9},-52 Q${x},-58 ${x + 9},-51 L${x + 8},-48 Q${x},-53 ${x - 8},-49Z`), PAL.ink);
+    }
+    inner(new Path2D('M-9,-31 Q0,-35 9,-31 L8,-29 Q0,-32 -8,-29Z'), PAL.ink);
+    for (const q of [-1, 0, 1]) inner(rr(q * 13 - 2, -18, 4, 13, 2), PAL.gold);
+  }
+}, { edge: 3, shadow: 0.3 });
+at('back', 'meji', (c, e, d) => {
+  const z = d.z ?? 1.5;
+  glowAt(c, d.kind === 'neko' ? PAL.gold : PAL.red, e.x + T / 2, e.y + T - 40 * z, 90 * z, 0.22);
+  putAt(c, statue(d.kind), e.x + T / 2, e.y + T, 0, z);
+});
+
+at('mid', 'futa', (c, e, _d, k) => {
+  if (e.st === 2) return;
+  const n = Math.round(e.w / T);
+  for (let i = 0; i < n; i++) put(c, spr('futa', -1, -3, T + 1, 28, () => {
+    slab(0.5, 0, T - 1, 22, 2, '#87604a', '#4b322c', '#c49a72', 2, 1.2);
+    if (!pen.edge) for (const x of [6, T - 6]) inner(circle(x, 6, 1.6), '#33231f');
+  }), e.x + i * T, e.y + (e.st ? sin(k.time * 50 + i * 2) * 2.2 : 0));
+});
+
+// ======== 合わせ鏡 ========
+const kagamiBack: L = (c, e, d, k) => {
+  const h = (d.len ?? 14) * T;
+  const x = e.x + e.w / 2;
+  const w = 30;
+  // 床から立つ、細長い大鏡
+  put(c, spr(`kagami${h}`, -w - 10, -14, w + 10, h + 8, () => {
+    slab(-w - 6, -8, w * 2 + 12, h + 8, 8, '#8a5a34', '#4b322c', '#d9a55c', 3, 1.6);
+    if (pen.edge) return;
+    inner(rr(-w + 2, 2, w * 2 - 4, h - 12, 5), '#9fd0e4');
+    inner(rr(-w + 6, 6, w * 2 - 12, h - 20, 4), '#cfeef6');
+    for (let i = 0; i < h / 90; i++) inner(poly(-w + 10, 60 + i * 90, w - 26, 20 + i * 90, w - 12, 20 + i * 90, -w + 10, 80 + i * 90), '#ffffff');
+  }, { shadow: 0.3 }), x, e.y + e.h);
+  if (!e.st) return;
+  // ひび
+  const q = 1 - e.tm / 50;
+  for (let i = 0; i < 9; i++) {
+    const a = hash(i, 2);
+    const y = e.y + e.h + a * h * q;
+    line(c, x + (hash(i, 4) - 0.5) * 20, y, x + (hash(i, 6) - 0.5) * 56, y + 40 + hash(i, 7) * 40, '#ffffff', 2.4);
+  }
+};
+registerEntLook('kagami', (c, e, d, k, layer) => {
+  if (e.st === 2 || layer === 'front') return;
+  if (layer === 'back') return kagamiBack(c, e, d, k);
+  const sh = e.st ? sin(k.time * 70) * 2 : 0;
+  put(c, spr(`kagamiY${e.w}`, -4, -4, e.w + 4, e.h + 4, () => {
+    slab(0, 0, e.w, e.h, 4, '#d9a55c', '#8a5a34', '#ffe0a0', 2.4, 1.4);
+    if (!pen.edge) inner(rr(6, 5, e.w - 12, 9, 3), '#cfeef6');
+  }), e.x + sh, e.y);
+});
+registerFxLook('kagami_hibi', (f, x, y) => { f.play('kyu_break', 0.7, 1.2); f.emit('ring', x, y, 80); f.shake(4); });
+registerFxLook('kagami_break', (f, x, y) => {
+  f.play('kyu_break', 1.4, 0.7);
+  f.play('break');
+  for (let i = 0; i < 7; i++) f.emit('break', x, y + i * 62);
+  f.shake(12);
+});
+
 registerEntLook('gasa', (c, e, d, k, layer) => {
   const n = d.n ?? 9;
+  if (layer === 'front') {
+    // 両脇の壁の目じるし。左がだるま、右が招き猫
+    for (let i = 0; i < n; i++) {
+      const y = shelfY(e, d, i) - 5 * T;
+      if (Math.abs(y - k.cam.y) > 420 / k.cam.z) continue;
+      putAt(c, statue('daruma'), e.bx - 2.4 * T, y, 0, 1.5);
+      putAt(c, statue('neko'), e.bx + ((d.w ?? 20) + 2.4) * T, y, 0, 1.5);
+    }
+  }
   if (layer === 'mid') {
     // とげの棚。口が見えるのは片方だけ。もう片方には、全部ふさがって見える
     const W = (d.w ?? 20) * T;
@@ -601,6 +695,17 @@ at('front', 'oome', (c, e, _d, k) => {
   glowAt(c, PAL.red, X, Y, R * 1.7, e.hot ? 0.5 : 0.25);
   putAt(c, ball(Math.round(R)), X, Y, e.rot);
   const h = k.s.h[0].x < k.s.h[1].x ? k.at[0] : k.at[1];
+  if (e.wet) {
+    // 目薬の池で、すっきり
+    putAt(c, spr('oomeS', -60, -60, 60, 60, () => {
+      face(circle(0, 0, 54), '#7fd0d8', '#2f7f92', '#e2fbff', 5, 3);
+      if (pen.edge) return;
+      inner(circle(0, 0, 27), PAL.ink);
+      for (const [q, w, r2] of [[-17, -18, 12], [15, 14, 6], [17, -12, 4]]) inner(circle(q, w, r2), '#ffffff');
+    }), X, Y - 8, 0, R / 108);
+    line(c, X - R * 0.5, Y - R * 0.72 + sin(k.time * 2) * 3, X + R * 0.5, Y - R * 0.72 + sin(k.time * 2) * 3, '#8a5268', 7);
+    return;
+  }
   iris(c, X, Y, R, e.hot, clamp((h.x - X) / 220, -1, 1), clamp((h.y - Y) / 220, -1, 1));
   // 怒った眉
   putAt(c, spr('oomeM', -70, -20, 70, 22, () => face(poly(-64, -14, 60, 8, 56, 20, -66, 2), '#4b2a3a', '#2a1524', '#8a5268', 3, 1.5), { edge: 3 }), X + 26, Y - R * 0.6, e.hot ? 0.24 : 0.12, R / 110);
@@ -623,6 +728,56 @@ at('mid', 'mado', (c, e, d, k) => {
   panel(c, e.x + 18, e.y - 2, 22, 14 + t.length * 13, { kind: 'paper', r: 4, alpha: 0.95 });
   [...t].forEach((q, i) => say(c, k, q, e.x + 29, e.y + 11 + i * 13, { size: 11.5, align: 'center', base: 'middle', color: PAL.ink, font: 'head' }));
 });
+
+// ======== 夜明け ========
+let asaT = 0;
+let asaF = -1;
+registerEntLook('asahi', (c, e, _d, k, layer) => {
+  if (layer !== 'back') return;
+  if (k.s.sec !== e.sec) {
+    asaT = 0;
+    return;
+  }
+  if (asaF !== k.s.f) asaT = Math.min(1, asaT + 1 / 300);
+  asaF = k.s.f;
+  const hw = 500 / k.cam.z;
+  const hh = 300 / k.cam.z;
+  const [x, y] = [k.cam.x, k.cam.y];
+  const t = smooth(asaT);
+  c.save();
+  c.globalAlpha = t * 0.94;
+  const g = c.createLinearGradient(0, y - hh, 0, y + hh);
+  g.addColorStop(0, '#5a78b4');
+  g.addColorStop(0.35, '#e8a07a');
+  g.addColorStop(0.65, '#ffb84d');
+  g.addColorStop(1, '#efe6d2');
+  c.fillStyle = g;
+  c.fillRect(x - hw, y - hh, hw * 2, hh * 2);
+  // 朝日。ゆっくり昇る
+  const sx = x + 150;
+  const sy = y + 150 - t * 170;
+  c.translate(sx, sy);
+  c.rotate(k.time * 0.05);
+  c.fillStyle = fade('#fff3cf', 0.32);
+  for (let i = 0; i < 12; i++) {
+    c.rotate(Math.PI / 6);
+    c.fill(poly(-14, 0, 14, 0, 90, -760, -90, -760));
+  }
+  c.restore();
+  c.save();
+  c.globalAlpha = t;
+  glowAt(c, '#fff3cf', sx, sy, 230, 0.8);
+  c.fillStyle = '#fff6dc';
+  c.fill(circle(sx, sy, 74));
+  // 瓦屋根の影
+  c.fillStyle = fade('#8a5268', 0.55);
+  for (let i = -1; i < 5; i++) {
+    const q = x - hw + i * 260 - ((x * 0.3) % 260);
+    c.fill(new Path2D(`M${q},${y + hh} L${q},${y + 150} Q${q + 70},${y + 130} ${q + 130},${y + 80} Q${q + 190},${y + 130} ${q + 260},${y + 150} L${q + 260},${y + hh}Z`));
+  }
+  c.restore();
+});
+registerFxLook('oome_splash', (f, x, y) => { f.play('splash'); for (let i = -2; i < 3; i++) f.emit('splash', x + i * 36, y); f.shake(6); });
 
 // ======== お迎えの傘 ========
 at('front', 'omukae', (c, e, _d, k) => {
@@ -768,8 +923,8 @@ registerFxLook('mat_bad', (f, x, y) => { f.play('mat_bad'); f.emit('smoke', x, y
 registerFxLook('zure_on', (f, x, y) => { f.play('kyu_back', 0.5); f.emit('see_poof', x, y); });
 registerFxLook('zure_off', (f, x, y) => { f.play('tick', 0.5, 0.8); f.emit('see_poof', x, y); });
 registerFxLook('eye_half', (f) => f.play('eye_half', 0.8));
-registerFxLook('eye_open', (f, x, y) => { f.play('eye_open'); f.emit('ring', x + 16, y + 16, 90); f.shake(2); });
-registerFxLook('eye_beam', (f, x, y, a) => { f.play('eye_beam'); f.emit('ring', x, y, 140); f.squash(a, -16); f.shake(9); });
+registerFxLook('eye_open', (f) => { f.play('eye_open'); f.shake(2); });
+registerFxLook('eye_beam', (f, _x, _y, a) => { f.play('eye_beam'); f.squash(a, -16); f.shake(9); });
 registerFxLook('dame_go', (f, x, y) => { f.play('see_taiko', 0.8, 1.2); f.emit('ring', x, y, 70); });
 registerFxLook('dame_press', (f, x, y, _a, b) => { f.play('dame_press'); f.emit('dust', x - b, y); f.emit('dust', x + b, y); f.shake(9); });
 registerFxLook('dame_fall', (f, x, y) => { f.play('break'); f.emit('break', x, y); f.shake(4); });

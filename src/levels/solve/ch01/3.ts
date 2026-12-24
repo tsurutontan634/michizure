@@ -52,6 +52,18 @@ function* half2(b: Bot): BotGen {
   yield* hop(b, 43);
 }
 
+/** 朱を守る。入れ替わりそうなら打ち消し、入れ替わってしまったら打って戻す */
+function* mamoru(b: Bot, done: () => boolean): BotGen {
+  let n = 0;
+  for (let t = 0; t < 3000 && !done(); t++) {
+    const w = warn(b) > 0;
+    n = !w && b.s.flip === 1 ? n + 1 : 0;
+    if (((w && b.s.x.flip.by !== b.i) || n > 12) && b.ground && !b.me.lock && !b.me.cd) {
+      yield* b.tap('C');
+      yield* b.wait(20);
+    } else yield 0;
+  }
+}
 /** ② 相方と鏡うつしに、離れたまま同時に跳ぶ */
 function* mirror(b: Bot, from: number, land: number, mateFrom: number): BotGen {
   yield* b.go(from);
@@ -72,7 +84,7 @@ function* taki(b: Bot, side: number): BotGen {
   yield* to(b, 6.5 + side);
   let last = -1;
   for (let t = 0; t < 1500; t++) {
-    if (b.ground && b.row > 31.5) break;
+    if (b.ground && b.row > 33.5) break;
     const l = Math.round((b.row - 8) / 3);
     if (!b.ground || l < 0) {
       yield 0;
@@ -95,7 +107,10 @@ function* taki(b: Bot, side: number): BotGen {
 
 /** 底からの跳び出し。右の人から */
 function* off(b: Bot): BotGen {
-  yield* b.waitMate((x) => x.mateRow > 31.5 && x.mate.on > 0);
+  yield* b.waitMate((x) => x.mateRow > 33.5 && x.mate.on > 0);
+  if (b.col < b.mateCol) yield* b.waitMate((x) => x.mateCol > 15.6);
+  yield* b.go(11.9);
+  yield* hop(b, 14.8);
 }
 
 // ⑤ 大ガマ
@@ -109,11 +124,14 @@ function* gama(b: Bot, seat: number, home: number): BotGen {
   yield* b.go(seat);
   while (e.leg < 3) {
     yield* b.until(() => e.st === 0 && b.ground && b.mate.on > 0 && still(b) && !warn(b) && b.mateRow < b.row + 0.3, '', 900, '背中');
-    if (e.leg === 0 && seat > 12) yield* set(b, 1);
+    if (e.leg === 0) {
+      if (seat > 12) yield* set(b, 1);
+      yield* b.until(() => b.s.flip === 1 && !warn(b) && !b.me.lock && !b.mate.lock, '', 400, '青緑');
+    }
     yield* b.wait(24);
     yield* b.react();
     yield* b.hold('A', 30);
-    yield* b.until(() => e.st === 1 || b.s.f % 200 === 0, '', 300);
+    for (let n = 0; n < 60 && e.st === 0; n++) yield 0; // そろわなければ、もう一度
     yield* b.until(() => e.st === 0, '', 300);
   }
   yield* to(b, home);
@@ -197,9 +215,11 @@ export const SOLVE: SecSolve[] = [
       yield* liftUp(b);
       yield* b.until(() => b.sig('shita') > 0, '', 900, '板');
       yield* b.go(17.8);
-      for (const t of [20, 22, 23.7]) {
+      for (let n = 0; n < 12 && b.row > 9.1; n++) {
         yield* b.until(() => !warn(b) && b.s.flip === 0 && !b.mate.cd && b.mate.on > 0, '', 900, '合い');
-        yield* b.jumpTo(t);
+        const t = b.row > 13 ? 20 : b.row > 11 ? 22 : 23.9;
+        if (t === 20) yield* b.go(17.8);
+        yield* hop(b, t);
       }
       yield* to(b, 34);
     },
@@ -208,9 +228,8 @@ export const SOLVE: SecSolve[] = [
       yield* to(b, 7.3);
       yield* liftOff(b, 11.4);
       yield* b.go(11.5);
-      yield* set(b, 0);
-      yield* aite(b, () => b.sig('hashi') > 0);
-      yield* b.wait(50);
+      yield* mamoru(b, () => b.sig('hashi') > 0);
+      yield* b.wait(80);
       yield* to(b, 33);
     },
   },

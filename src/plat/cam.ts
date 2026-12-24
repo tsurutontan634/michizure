@@ -2,6 +2,7 @@
 import { clamp } from '../core/dmath.ts';
 import { VIEW_H, VIEW_W } from '../core/types.ts';
 import { T } from './consts.ts';
+import { isSolidCode, tileAt } from './level.ts';
 import type { Level } from './level.ts';
 import type { PlatState } from './state.ts';
 
@@ -13,10 +14,12 @@ export interface Cam {
   shake: number;
   ox: number; // 揺れ
   oy: number;
+  /** 足元が土だけのとき、上へずらしている量 */
+  soil: number;
   /** 最初の1回は滑らせずに合わせる */
   fresh: boolean;
 }
-export const newCam = (): Cam => ({ x: 0, y: 0, z: 1, lead: 0, shake: 0, ox: 0, oy: 0, fresh: true });
+export const newCam = (): Cam => ({ x: 0, y: 0, z: 1, lead: 0, shake: 0, ox: 0, oy: 0, soil: 0, fresh: true });
 
 /** カメラの狙い。章の仕組みが書き換えてよい */
 export interface CamAim {
@@ -25,6 +28,31 @@ export interface CamAim {
   z: number;
   /** true なら、盤面の外が映ってもよい */
   free: boolean;
+}
+
+/** 地面の下に見せる土の厚み */
+const SOIL = 122;
+const DEEP = new WeakMap<Level, Int16Array>();
+/** 列ごとの、いちばん深い空きマスの行。下まで抜けた穴なら地図の底 */
+function deepOf(lv: Level): Int16Array {
+  let a = DEEP.get(lv);
+  if (!a) {
+    a = new Int16Array(lv.W);
+    for (let c = 0; c < lv.W; c++) {
+      let r = lv.H - 1;
+      while (r >= 0 && isSolidCode(tileAt(lv, c, r))) r--;
+      a[c] = r;
+    }
+    DEEP.set(lv, a);
+  }
+  return a;
+}
+/** 画面の横幅の中で、ここより下は土しかないという高さ */
+function soilLine(lv: Level, x: number, hw: number): number {
+  const a = deepOf(lv);
+  let m = 0;
+  for (let c = Math.max(0, Math.floor((x - hw) / T)); c <= Math.min(lv.W - 1, Math.floor((x + hw) / T)); c++) m = Math.max(m, a[c]);
+  return (m + 1) * T;
 }
 
 export function updateCam(cam: Cam, s: PlatState, lv: Level, me: -1 | 0 | 1, pos: [[number, number], [number, number]], dt: number, time: number, tweak?: (t: CamAim) => void): void {
@@ -77,6 +105,13 @@ export function updateCam(cam: Cam, s: PlatState, lv: Level, me: -1 | 0 | 1, pos
     // 上を広く見せる。下にいる人は、必ず画面に残す
     const low = me < 0 || mode === 'both' ? Math.max(p[1], q[1]) : pos[me === 1 ? 1 : 0][1];
     fy = Math.max(fy - up, Math.min(fy, low - VIEW_H / z / 2 + 70));
+  }
+  if (!free) {
+    // 下が土だけなら、その分だけ空を広く見せる。穴や地下が画面に入るとゆっくり戻る
+    const hh = VIEW_H / z / 2;
+    const want = clamp(fy + hh - soilLine(lv, fx, VIEW_W / z / 2 - T) - SOIL, 0, 150);
+    cam.soil = cam.fresh ? want : cam.soil + (want - cam.soil) * (1 - Math.exp(-dt * 1.6));
+    fy -= cam.soil;
   }
   if (tweak) {
     const a: CamAim = { x: fx, y: fy, z, free };
