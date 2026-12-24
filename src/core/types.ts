@@ -67,8 +67,8 @@ export interface Mode<S = any, A = any> {
   draw(v: View, s: S, prev: S): void;
   /** fx で飛んできた出来事を、音と粒に変える */
   onFx?(v: View, name: string, x: number, y: number, a: number, b: number): void;
-  /** 今流すべき曲の名前 */
-  music?(s: S): string;
+  /** 今流すべき曲の名前。null なら曲なし */
+  music?(s: S): string | null;
 }
 
 /** 見た目の選択(衣装など) */

@@ -1,8 +1,8 @@
 // 町と祭りの部品。瓦屋根・提灯・屋台・雲形・花火など、いくつかの情景で使い回す切り絵の型紙。
-// stamp を使わないものは重いので、焼くとき(SceneLayer.draw や stamp の中)だけ呼ぶ。
-import { fade, mix, pattern } from '../ink.ts';
+// 毎フレーム呼んでよいのは tori と hanabi だけ。ほかは重いので、焼くとき(SceneLayer.draw や stamp の中)に使う。
+import { fade, hash, mix, pattern } from '../ink.ts';
 import type { PatternKind } from '../ink.ts';
-import { TAU, clamp, lerp } from './kit.ts';
+import { TAU, clamp, dice, lerp, puffs, stamp, swell } from './kit.ts';
 
 export type C2 = CanvasRenderingContext2D;
 /** 光の進む向き(左上 → 右下)。主役の絵とそろえる */
@@ -122,6 +122,16 @@ export function tori(c: C2, x: number, y: number, r: number, t: number, col: str
   c.quadraticCurveTo(x + r * 0.6, y - r * 0.3 * f, x + r * 1.3, y - r * 1.35 * f);
   c.quadraticCurveTo(x + r * 0.7, y - r * 0.5 * f, x + r * 0.5, y);
   c.fill();
+}
+
+/** 端がつながる、もくもくの帯 */
+export function umi(c: C2, w: number, y: number, amp: number, r0: number, r1: number, seed: number, floor: number, base: string, hi: string): void {
+  const r = dice(seed);
+  const f = swell(seed, [1, 3, 5]);
+  const n = Math.round(w / (r0 * 1.15));
+  const cs = Array.from({ length: n }, (_, i): [number, number, number] => [(i * w) / n, y + f(i / n) * amp, r.in(r0, r1)]);
+  const all = [...cs.slice(-3).map(([x, yy, q]): [number, number, number] => [x - w, yy, q]), ...cs, ...cs.slice(0, 4).map(([x, yy, q]): [number, number, number] => [x + w, yy, q])];
+  card(c, puffs(all, floor), base, { hi, hk: 2, drop: fade('#2a1c44', 0.09), dk: 6 });
 }
 
 // ---- 瓦屋根 ----
@@ -311,6 +321,80 @@ export function kiku(c: C2, n: number, r0: number, r1: number, w: number, col: s
     c.ellipse(R, 0, w * 1.05, w * 0.8, 0, 0, TAU);
     c.fill();
     c.restore();
+  }
+}
+
+const TAMA = [
+  ['#e2b67c', '#cf8f70'],
+  ['#cf93a2', '#e2c08e'],
+  ['#8db4c2', '#d2b78e'],
+] as const;
+/** 遠い花火。3つの筒が、ずれた間で上がる。毎フレーム呼んでよい。w は散らばる幅、power は濃さ */
+export function hanabi(c: C2, time: number, seed: number, w: number, power = 1): void {
+  for (let i = 0; i < 3; i++) {
+    const P = 7.4 + i * 1.9;
+    const u = (time + 3.1 + i * 3.7 + seed * 2.3) / P;
+    const k = Math.floor(u);
+    const t = (u - k) * P;
+    if (t > 4.3) continue;
+    const x = ((i + 0.18 + hash(k, i + seed * 11) * 0.64) / 3) * w;
+    const y = 78 + hash(k + 3, i + 9) * 74;
+    const R = 50 + hash(k * 7 + i, seed + 5) * 36;
+    const set = TAMA[Math.floor(hash(k, i + 21) * 3) % 3];
+    if (t < 0.95) {
+      const s = 1 - (1 - t / 0.95) ** 2;
+      const Y = lerp(330, y, s);
+      c.globalAlpha = 0.5 * power * (1 - t);
+      c.fillStyle = set[0];
+      c.beginPath();
+      c.moveTo(x - 1.2, Y);
+      c.lineTo(x + 1.2, Y);
+      c.lineTo(x + Math.sin(Y * 0.08) * 1.6, Y + 26 * (1 - s) + 5);
+      c.fill();
+      continue;
+    }
+    const b = t - 0.95;
+    const g = 1 - (1 - clamp(b / 0.55, 0, 1)) ** 3 + b * 0.035;
+    const a = 0.7 * power * (1 - ramp(1.4, 3.3, b));
+    if (a <= 0.01) continue;
+    const ring = (n: string, z: number, al: number, fall: number, draw: (s: C2) => void): void => {
+      if (al <= 0.01) return;
+      const cv = stamp(`hanabi-${n}${set[0]}`, 200, 200, (s) => {
+        s.translate(100, 100);
+        draw(s);
+      });
+      const r = R * z;
+      c.globalAlpha = al;
+      c.drawImage(cv, x - r, y - r + b * b * fall, r * 2, r * 2);
+    };
+    ring('o', g, a, 1.1, (s) => kiku(s, 32, 46, 95, 3.4, set[0], mix(set[0], '#ffffff', 0.35)));
+    ring('m', g * (0.9 + b * 0.02), a * (1 - ramp(1.1, 2.7, b)), 0.9, (s) => kiku(s, 22, 26, 70, 3.2, mix(set[0], set[1], 0.75), mix(set[1], '#ffffff', 0.2), 0.14));
+    ring('i', g * 0.96, a * (1 - ramp(0.7, 2.1, b)), 0.7, (s) => kiku(s, 14, 7, 42, 3, set[1], mix(set[1], '#ffffff', 0.35)));
+  }
+  c.globalAlpha = 1;
+}
+
+// ---- 幟 ----
+/** 幟。竿の先から縦に長い布 */
+export function nobori(c: C2, x: number, y: number, h: number, cloth: string, dark: string, light: string, mark: string): void {
+  c.fillStyle = dark;
+  c.fillRect(x - 1.6, y - h - 8, 3.2, h + 8);
+  c.fillRect(x - 1.6, y - h - 2, 25, 2);
+  const p = path((q) => {
+    q.moveTo(x + 2, y - h);
+    q.lineTo(x + 23, y - h);
+    q.bezierCurveTo(x + 27, y - h * 0.7, x + 18, y - h * 0.5, x + 23, y - 34);
+    q.lineTo(x + 4, y - 31);
+    q.bezierCurveTo(x - 1, y - h * 0.5, x + 7, y - h * 0.7, x + 2, y - h);
+    q.closePath();
+  });
+  card(c, p, cloth, { hi: light, hk: 1.4, lo: mix(cloth, dark, 0.45), lk: 4 });
+  c.fillStyle = mark;
+  for (let i = 0; i < 3; i++) {
+    c.beginPath();
+    c.arc(x + 12.6 + (i % 2 ? 1.5 : 0), y - h + 18 + i * 20, 5.4, 0, TAU);
+    c.arc(x + 12.6 + (i % 2 ? 1.5 : 0), y - h + 18 + i * 20, 2.4, 0, TAU, true);
+    c.fill();
   }
 }
 

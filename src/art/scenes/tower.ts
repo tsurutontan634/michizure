@@ -1,8 +1,8 @@
 // 無限塔: 雲海を抜けて伸びる木組みの塔の中。登るほど、夕暮れ → 宵 → 星の夜 → 明け方 → 日の出と空が進む。
 // 木組みは足場と取り違えないよう、奥は空の色へ沈め、手前は縦の柱と曲線だけにする。
 import { fade, hash, mix } from '../ink.ts';
-import { TAU, clamp, dice, halo, lerp, loopX, puffs, ridge, stamp, swell, wrap } from './kit.ts';
-import { card, chochin, haze, kumo, path, ramp, shape, tori } from './matsuri.ts';
+import { TAU, clamp, halo, lerp, loopX, ridge, stamp, swell, wrap } from './kit.ts';
+import { card, chochin, haze, kumo, path, ramp, shape, tori, umi } from './matsuri.ts';
 import type { C2 } from './matsuri.ts';
 import type { BgCam, Scene, SceneLayer } from './types.ts';
 
@@ -118,7 +118,7 @@ const ten: SceneLayer = {
       const m = stamp('tower-moon', 260, 260, (s) => {
         s.translate(130, 130);
         halo(s, 0, 0, 124, '#cfd0ee', 0.06, 3);
-        card(s, path((p) => p.arc(0, 0, 58, 0, TAU)), '#e6e0d0', { hi: '#f6f1e2', hk: 4, lo: '#cbc4c4', lk: 9 });
+        card(s, path((p) => p.arc(0, 0, 58, 0, TAU)), '#fbf4e0', { hi: '#ffffff', hk: 4, lo: '#e2d9d2', lk: 9 });
         s.fillStyle = fade('#b3acb8', 0.4);
         for (const [x, yy, r] of [[-18, -14, 13], [14, 10, 17], [-22, 22, 8], [22, -24, 7], [-2, 34, 6]] as const) {
           s.beginPath();
@@ -204,15 +204,6 @@ const kumoOku: SceneLayer = {
 };
 
 // ======== 雲海 ========
-/** 端がつながる、もくもくの帯 */
-function umi(c: C2, w: number, y: number, amp: number, r0: number, r1: number, seed: number, floor: number, base: string, hi: string): void {
-  const r = dice(seed);
-  const f = swell(seed, [1, 3, 5]);
-  const n = Math.round(w / (r0 * 1.15));
-  const cs = Array.from({ length: n }, (_, i): [number, number, number] => [(i * w) / n, y + f(i / n) * amp, r.in(r0, r1)]);
-  const all = [...cs.slice(-3).map(([x, yy, q]): [number, number, number] => [x - w, yy, q]), ...cs, ...cs.slice(0, 4).map(([x, yy, q]): [number, number, number] => [x + w, yy, q])];
-  card(c, puffs(all, floor), base, { hi, hk: 2, drop: fade('#2a1c44', 0.09), dk: 6 });
-}
 /** 塔の足もと。雲の海から山の頭がのぞく。登ると下へ沈んで見えなくなる */
 const unkai: SceneLayer = {
   depth: 0.07,
@@ -330,8 +321,8 @@ const oku: SceneLayer = {
   h: FLOOR * 3,
   bottom: 540,
   draw(c, w, h, th) {
-    const F = mix(th.far, th.mid, 0.72);
-    const k = kiOf(F, th.sky[2], 0.36);
+    const F = mix(mix(th.far, th.mid, 0.8), YORU, 0.13);
+    const k = kiOf(F, th.sky[2], 0.27);
     const lit = mix(th.light, F, 0.4);
     const pane = mix('#d9c4c0', F, 0.55);
     // 柱と空間。上端と下端がつながるよう、1階ぶんずつ同じ高さで積む
@@ -548,21 +539,20 @@ const mae: SceneLayer = {
         const fuda = mix('#cbb8a8', k.base, 0.46);
         card(c, shape(-8, 0, 8, 0, 8, 40, -8, 40), fuda, { lo: mix(fuda, k.dark, 0.4), lk: 2, drop: fade(YORU, 0.16), dk: 3 });
         c.fillStyle = mix(k.dark, fuda, 0.3);
-        c.fillRect(-1, 9, 2, 23);
-        c.fillRect(-4.6, 13, 9.2, 1.8);
-        c.fillRect(-3.6, 20, 7.2, 1.8);
+        for (const [gy, hw] of [[8, 4.6], [14, 3], [20, 5], [26, 3.6]] as const) c.fillRect(-hw, gy, hw * 2, 2);
         c.fillStyle = mix(th.accent, fuda, 0.45);
         c.fillRect(-3, 33, 6, 4);
         c.restore();
       });
   },
   live(c, time, th) {
-    // 夜は、ここまでに描いた木組みをまとめて1枚の紺の紙で沈める(1フレームに1回だけ)
+    // 時刻の色を、ここまでに描いた木組みへまとめてかぶせる(1フレームに1回だけ)。夜は紺に沈め、夜明けは朝の霞で和らげる
     const N = night();
     if (!shaded) {
       shaded = true;
-      if (N > 0.01) {
-        c.fillStyle = fade(YORU, N * 0.34);
+      const asa = ramp(0.82, 1, up) * 0.2;
+      if (N > 0.01 || asa > 0.01) {
+        c.fillStyle = N > 0.01 ? fade(YORU, N * 0.2) : fade('#f4dccb', asa);
         c.fillRect(-6000, -6000, 12000, 12000);
       }
     }

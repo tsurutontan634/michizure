@@ -78,4 +78,5 @@ const bits = (n: number): number => {
   for (let v = n; v; v &= v - 1) c++;
   return c;
 };
-export const guTotal = (p: Progress): number => Object.values(p.stages).reduce((a, s) => a + bits(s.gu), 0);
+/** 集めた具。ステージで拾った数と、縁日のメダル(銅1 銀2 金3) */
+export const guTotal = (p: Progress): number => Object.values(p.stages).reduce((a, s) => a + bits(s.gu), 0) + Object.values(p.minis).reduce((a, m) => a + m.medal, 0);

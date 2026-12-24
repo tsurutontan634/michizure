@@ -12,7 +12,7 @@ import { hint, keycap, logo, panel, text } from '../art/ui.ts';
 import { randomCode } from '../net/room.ts';
 import type { Room } from '../net/room.ts';
 import type { Client } from './client.ts';
-import { labels } from './draw.ts';
+import { labels } from './labels.ts';
 import { Page, ask, copyText } from './front.ts';
 import { ACTIONS, KEYS_ONE, keyName } from './input.ts';
 import type { Action } from './input.ts';

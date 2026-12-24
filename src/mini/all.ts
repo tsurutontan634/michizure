@@ -1,2 +1,9 @@
 // ミニゲームのファイルを全部読み込む。読み込む順が、縁日の一覧の並び順になる。
-export {};
+import './mochi.ts';
+import './sankyaku.ts';
+import './kawa.ts';
+import './sensha.ts';
+import './haori.ts';
+import './taiko.ts';
+import './tsuna.ts';
+import './daruma.ts';

@@ -35,7 +35,7 @@ function badValue(v: unknown, path = ''): string {
 }
 function play(mid: string, bots: [MiniBot, MiniBot], seed: number, lag: number): { res: ModeResult | null; f: number } {
   const m = miniOf(mid)!.mode;
-  const s = m.init(null, seed);
+  const s = m.init({ first: (seed & 1) as 0 | 1 }, seed);
   const seen: any[] = [];
   const mem = [{}, {}];
   const rnd = [lcg(seed * 2 + 1), lcg(seed * 2 + 2)];
@@ -55,7 +55,7 @@ function play(mid: string, bots: [MiniBot, MiniBot], seed: number, lag: number):
 function stats(mid: string): number {
   const d = miniOf(mid)!;
   const bots = BOTS[mid];
-  if (!bots) {
+  if (!bots || !Object.keys(bots).length) {
     console.log(`✗ ${mid}: 自動操作がない`);
     return 1;
   }
@@ -84,8 +84,8 @@ function fuzz(mid: string): number {
   const m = miniOf(mid)!.mode;
   for (let seed = 1; seed <= 6; seed++) {
     const r = lcg(seed);
-    let a = m.init(null, seed);
-    let b = m.init(null, seed);
+    let a = m.init({ first: (seed & 1) as 0 | 1 }, seed);
+    let b = m.init({ first: (seed & 1) as 0 | 1 }, seed);
     let p = [0, 0];
     let w = [0, 0];
     let f = 0;

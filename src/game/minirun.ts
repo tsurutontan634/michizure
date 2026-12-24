@@ -4,7 +4,8 @@ import type { Fx, Pads } from '../core/types.ts';
 import { rndInt } from '../core/state.ts';
 import { miniOf } from '../mini/index.ts';
 import { go } from './director.ts';
-import type { Award, ResultScene, World } from './world.ts';
+import { betterScore } from './world.ts';
+import type { MiniRec, ResultScene, World } from './world.ts';
 
 export const COUNT_BEAT = 36;
 
@@ -36,7 +37,7 @@ export function stepMini(w: World, pads: Pads, fx: Fx): void {
       if (s.ready[0] && s.ready[1]) {
         s.phase = 'count';
         s.k = 0;
-        s.m = def.mode.init(null, rndInt(w, 1 << 30));
+        s.m = def.mode.init({ first: s.first }, rndInt(w, 1 << 30));
         fx('drum_ka');
       }
       break;
@@ -69,17 +70,22 @@ export function stepMini(w: World, pads: Pads, fx: Fx): void {
 function finish(w: World): void {
   const s = w.scene;
   if (s.t !== 'mini' || !s.res) return;
+  const def = miniOf(s.id);
   const r = s.res;
   const old = w.prog.minis[s.id];
-  const best = !old || r.score > old.best ? 1 : 0;
-  const wins: [number, number] = old ? [old.wins[0], old.wins[1]] : [0, 0];
-  if (r.winner >= 0) wins[r.winner as 0 | 1]++;
-  w.prog.minis[s.id] = { best: Math.max(old?.best ?? r.score, r.score), medal: Math.max(old?.medal ?? 0, r.medal), n: (old?.n ?? 0) + 1, wins };
+  const rec: MiniRec = old ? { ...old, wins: [old.wins[0], old.wins[1]] } : { best: -1, low: def?.low ? 1 : 0, medal: 0, n: 0, wins: [0, 0] };
+  // やり遂げた回だけを記録に残す
+  const best = r.ok && betterScore(rec, r.score);
+  if (best) rec.best = r.score;
+  const gain = Math.max(0, r.medal - rec.medal);
+  rec.medal += gain;
+  rec.n++;
+  if (r.winner >= 0) rec.wins[r.winner as 0 | 1]++;
+  w.prog.minis[s.id] = rec;
   w.progN++;
-  const awards: Award[] = [];
   const res: ResultScene = {
-    t: 'result', kind: 'mini', id: s.id, k: 0, medal: r.medal, best: best as 0 | 1, time: 0, deaths: 0, score: r.score, winner: r.winner,
-    gu: 0, guMax: 0, blame: [0, 0], awards, sel: 0, ready: [0, 0],
+    t: 'result', kind: 'mini', id: s.id, k: 0, medal: r.medal, best: best ? 1 : 0, time: 0, deaths: 0, score: r.score, winner: r.winner,
+    gu: gain, guMax: 0, blame: [0, 0], awards: def?.awards?.(r) ?? [], sel: 0, ready: [0, 0],
   };
   w.scene = res;
   w.n++;

@@ -6,7 +6,7 @@ import { drawAir, drawBackground } from '../art/bg.ts';
 import { drawFace, drawHero } from '../art/hero.ts';
 import type { HeroMood, HeroPose } from '../art/hero.ts';
 import { PAL, fade } from '../art/ink.ts';
-import { PROPS } from '../art/props.ts';
+import { PROPS, beginProps } from '../art/props.ts';
 import type { PropCtx } from '../art/props.ts';
 import { createTerrain } from '../art/terrain.ts';
 import type { Terrain } from '../art/terrain.ts';
@@ -177,6 +177,7 @@ export class PlatView {
         else PROPS[e.t]?.(c, e, d, k as PropCtx, layer);
       }
     };
+    beginProps(k as PropCtx);
     v.parts.draw(c, 'back');
     ents('back');
     this.terrain!.draw(c, x0, y0, x1, y1, ts);

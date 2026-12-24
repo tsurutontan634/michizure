@@ -1,5 +1,5 @@
 // 縁日のミニゲーム
 import './all.ts';
 
-export { MINIS, miniOf } from './reg.ts';
-export type { MiniDef } from './reg.ts';
+export { MINIS, fmtScore, miniOf } from './reg.ts';
+export type { MiniArg, MiniDef, MiniRole } from './reg.ts';

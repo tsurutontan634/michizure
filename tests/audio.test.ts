@@ -86,7 +86,8 @@ test('曲: 主旋律は和音に合い、歌える音域で、同じ節がくり
     assert.ok(l.leaps <= 3, `${id}: 1オクターブを超える跳躍 ${l.leaps}回`);
     assert.ok(l.clash < 0.3, `${id}: 半音のぶつかり ${l.clash.toFixed(2)}`);
     assert.ok(l.repeat > 0.5, `${id}: リズムのくり返し ${l.repeat.toFixed(2)}`);
-    assert.ok(l.lo >= 45 && l.hi <= 96, `${id}: 主旋律の音域 ${l.lo}〜${l.hi}`);
+    // 4章は低音のチューバが主役なので、その分だけ低くてよい
+    assert.ok(l.lo >= (id === 'ch4' ? 33 : 45) && l.hi <= 96, `${id}: 主旋律の音域 ${l.lo}〜${l.hi}`);
   }
 });
 

@@ -30,7 +30,7 @@ export function makeScene(w: World, r: Req): Scene {
       if (!hasStage(r.id)) return makeScene(w, { t: 'hub' });
       return { t: 'stage', id: r.id, s: initPlat(r.id, rndInt(w, 1 << 30)), k: 0, end: 0 };
     case 'mini':
-      return { t: 'mini', id: r.id, phase: 'how', k: 0, ready: [0, 0], m: null, res: null };
+      return { t: 'mini', id: r.id, phase: 'how', first: ((w.prog.minis[r.id]?.n ?? 0) & 1) as 0 | 1, k: 0, ready: [0, 0], m: null, res: null };
     case 'ending':
       return { t: 'ending', k: 0 };
     case 'tower':

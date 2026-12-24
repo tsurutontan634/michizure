@@ -179,7 +179,7 @@ export function musicOf(w: World): string | null {
     case 'stage': return s.end ? null : gvMusic(s.id);
     case 'mini': {
       const m = miniOf(s.id)?.mode;
-      return s.phase === 'play' && s.m && m?.music ? m.music(s.m) : s.phase === 'how' ? 'ennichi' : s.phase === 'end' ? null : 'mini_fast';
+      return s.phase === 'how' ? 'ennichi' : s.phase === 'end' ? null : s.m && m?.music ? m.music(s.m) : 'mini_fast';
     }
     case 'tower': return 'tower';
     case 'result': return 'result';

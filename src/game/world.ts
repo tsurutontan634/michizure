@@ -10,7 +10,10 @@ export interface StageRec {
   n: number; // クリアした回数
 }
 export interface MiniRec {
+  /** 最高記録。-1 はまだ無し */
   best: number;
+  /** 1 なら、小さいほど良い記録 */
+  low: 0 | 1;
   medal: number;
   n: number;
   wins: [number, number];
@@ -73,6 +76,8 @@ export interface MiniScene {
   t: 'mini';
   id: string;
   phase: 'how' | 'count' | 'play' | 'end';
+  /** 先の役をやる人。遊ぶたびに交代する */
+  first: 0 | 1;
   k: number;
   ready: [number, number];
   m: any;
@@ -130,6 +135,9 @@ export interface World {
 
 export const newProgress = (): Progress => ({ v: 1, stages: {}, minis: {}, seen: {}, tot: {}, tower: 0, open: 0 });
 
+/** 新しい記録 n の方が良いか */
+export const betterScore = (r: { best: number; low: 0 | 1 }, n: number): boolean => n >= 0 && (r.best < 0 || (r.low ? n < r.best : n > r.best));
+
 /** 2人の記録を合わせる。どちらかができたことは、できたことにする */
 export function mergeProgress(a: Progress, b: Progress): Progress {
   const o = newProgress();
@@ -146,7 +154,7 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
     if (!p || !q) {
       const r = p ?? q;
       o.minis[k] = { ...r, wins: [r.wins[0], r.wins[1]] };
-    } else o.minis[k] = { best: Math.max(p.best, q.best), medal: Math.max(p.medal, q.medal), n: Math.max(p.n, q.n), wins: [Math.max(p.wins[0], q.wins[0]), Math.max(p.wins[1], q.wins[1])] };
+    } else o.minis[k] = { best: betterScore(p, q.best) ? q.best : p.best, low: p.low, medal: Math.max(p.medal, q.medal), n: Math.max(p.n, q.n), wins: [Math.max(p.wins[0], q.wins[0]), Math.max(p.wins[1], q.wins[1])] };
   }
   for (const k of keys(a.seen, b.seen)) o.seen[k] = 1;
   for (const k of keys(a.tot, b.tot)) {
@@ -172,7 +180,7 @@ export function cleanProgress(x: unknown): Progress {
     o.stages[k] = { time: num(e.time, 999999), deaths: num(e.deaths), medal: Math.min(3, Math.max(0, num(e.medal))), gu: num(e.gu) | 0, n: num(e.n, 1) };
   });
   each(p.minis, (k, e) => {
-    o.minis[k] = { best: num(e.best), medal: Math.min(3, Math.max(0, num(e.medal))), n: num(e.n, 1), wins: pair(e.wins) };
+    o.minis[k] = { best: num(e.best, -1), low: e.low ? 1 : 0, medal: Math.min(3, Math.max(0, num(e.medal))), n: num(e.n, 1), wins: pair(e.wins) };
   });
   each(p.seen, (k) => {
     o.seen[k] = 1;

@@ -2,8 +2,8 @@
 // 灯りは橙1色にそろえ、まわりの藍へくすませる(主役の朱と青緑より明るくも鮮やかにもしない)。
 import { fade, hash, mix } from '../ink.ts';
 import type { Theme } from '../theme.ts';
-import { TAU, clamp, halo, lerp, loopX, stamp, swell } from './kit.ts';
-import { card, chochin, eaves, gable, haze, kiku, kumo, path, ramp, rope, sagAt, shape, yatai } from './matsuri.ts';
+import { TAU, halo, loopX, stamp, swell } from './kit.ts';
+import { card, chochin, eaves, gable, hanabi, haze, kumo, nobori, path, rope, sagAt, shape, yatai } from './matsuri.ts';
 import type { C2, Chochin, Roof, Shop, Yatai } from './matsuri.ts';
 import type { Scene, SceneLayer } from './types.ts';
 
@@ -19,55 +19,6 @@ const lamp = (th: Theme, deep: string, k: number): Chochin => ({
 });
 
 // ======== 空 ========
-const FW = [
-  ['#e2b67c', '#cf8f70'],
-  ['#cf93a2', '#e2c08e'],
-  ['#8db4c2', '#d2b78e'],
-] as const;
-/** 遠い花火。3つの筒が、ずれた間で上がる */
-function hanabi(c: C2, time: number, seed: number, w: number): void {
-  for (let i = 0; i < 3; i++) {
-    const P = 7.4 + i * 1.9;
-    const u = (time + 3.1 + i * 3.7 + seed * 2.3) / P;
-    const k = Math.floor(u);
-    const t = (u - k) * P;
-    if (t > 4.3) continue;
-    const x = ((i + 0.18 + hash(k, i + seed * 11) * 0.64) / 3) * w;
-    const y = 78 + hash(k + 3, i + 9) * 74;
-    const R = 50 + hash(k * 7 + i, seed + 5) * 36;
-    const set = FW[Math.floor(hash(k, i + 21) * 3) % 3];
-    if (t < 0.95) {
-      const s = 1 - (1 - t / 0.95) ** 2;
-      const Y = lerp(330, y, s);
-      c.globalAlpha = 0.5 * (1 - t);
-      c.fillStyle = set[0];
-      c.beginPath();
-      c.moveTo(x - 1.2, Y);
-      c.lineTo(x + 1.2, Y);
-      c.lineTo(x + Math.sin(Y * 0.08) * 1.6, Y + 26 * (1 - s) + 5);
-      c.fill();
-      continue;
-    }
-    const b = t - 0.95;
-    const g = 1 - (1 - clamp(b / 0.55, 0, 1)) ** 3 + b * 0.035;
-    const a = 0.7 * (1 - ramp(1.4, 3.3, b));
-    if (a <= 0.01) continue;
-    const ring = (n: string, z: number, al: number, fall: number, draw: (s: C2) => void): void => {
-      if (al <= 0.01) return;
-      const cv = stamp(`ni-${n}${set[0]}`, 200, 200, (s) => {
-        s.translate(100, 100);
-        draw(s);
-      });
-      const r = R * z;
-      c.globalAlpha = al;
-      c.drawImage(cv, x - r, y - r + b * b * fall, r * 2, r * 2);
-    };
-    ring('o', g, a, 1.1, (s) => kiku(s, 32, 46, 95, 3.4, set[0], mix(set[0], '#ffffff', 0.35)));
-    ring('m', g * (0.9 + b * 0.02), a * (1 - ramp(1.1, 2.7, b)), 0.9, (s) => kiku(s, 22, 26, 70, 3.2, mix(set[0], set[1], 0.75), mix(set[1], '#ffffff', 0.2), 0.14));
-    ring('i', g * 0.96, a * (1 - ramp(0.7, 2.1, b)), 0.7, (s) => kiku(s, 14, 7, 42, 3, set[1], mix(set[1], '#ffffff', 0.35)));
-  }
-  c.globalAlpha = 1;
-}
 const sky: SceneLayer = {
   depth: 0.02,
   w: 1280,
@@ -498,28 +449,6 @@ const LAMPS = POLES.flatMap(([x, y], i) => {
   const sag = 30 + hash(i, 8) * 16;
   return Array.from({ length: n - 1 }, (_, j) => sagAt(x, y + 8, x1, y1 + 8, sag, (j + 1) / n));
 });
-/** 幟。竿の先から縦に長い布 */
-function nobori(c: C2, x: number, y: number, h: number, cloth: string, dark: string, light: string, mark: string): void {
-  c.fillStyle = dark;
-  c.fillRect(x - 1.6, y - h - 8, 3.2, h + 8);
-  c.fillRect(x - 1.6, y - h - 2, 25, 2);
-  const p = path((q) => {
-    q.moveTo(x + 2, y - h);
-    q.lineTo(x + 23, y - h);
-    q.bezierCurveTo(x + 27, y - h * 0.7, x + 18, y - h * 0.5, x + 23, y - 34);
-    q.lineTo(x + 4, y - 31);
-    q.bezierCurveTo(x - 1, y - h * 0.5, x + 7, y - h * 0.7, x + 2, y - h);
-    q.closePath();
-  });
-  card(c, p, cloth, { hi: light, hk: 1.4, lo: mix(cloth, dark, 0.45), lk: 4 });
-  c.fillStyle = mark;
-  for (let i = 0; i < 3; i++) {
-    c.beginPath();
-    c.arc(x + 12.6 + (i % 2 ? 1.5 : 0), y - h + 18 + i * 20, 5.4, 0, TAU);
-    c.arc(x + 12.6 + (i % 2 ? 1.5 : 0), y - h + 18 + i * 20, 2.4, 0, TAU, true);
-    c.fill();
-  }
-}
 /** 菰樽。3段に積む */
 function taru(c: C2, x: number, y: number, N: string): void {
   const straw = mix('#b89a78', N, 0.52);
