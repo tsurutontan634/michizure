@@ -139,7 +139,7 @@ registerEnt('lantern', {
     for (let i = 0; i < 2; i++) {
       const h = k.s.h[i];
       const cx = h.x + h.w / 2;
-      if (e.lit & (1 << i) || cx < e.x - 14 || cx > e.x + e.w + 14 || h.y + h.h < e.y - T * 5 || h.y > e.y + e.h + T * 0.5) continue;
+      if (e.lit & (1 << i) || cx < e.x - 14 || cx > e.x + e.w + 14 || (!k.s.rules.sky && (h.y + h.h < e.y - T * 5 || h.y > e.y + e.h + T * 0.5))) continue; // 天地の縁では、天井の人も同じ列でともせる
       if (!e.lit) k.s.st.first[i]++;
       e.lit |= 1 << i;
       if (e.lit !== 3) k.fx('lantern1', e.x + 12, e.y, i);
@@ -355,8 +355,9 @@ registerEnt('seesaw', {
     const wr = weightOn(R, k);
     const slamL = L.slam ?? 0;
     const slamR = R.slam ?? 0;
-    L.slam = 0;
-    R.slam = 0;
+    const by = (L.by ?? 0) | (R.by ?? 0); // 落ちてきた本人。真ん中に落ちて反対側に立っていても、打ち上げない
+    L.slam = L.by = 0;
+    R.slam = R.by = 0;
     const want = wl === wr ? e.tilt * 0.98 : wl > wr ? 1 : -1; // 1=左が下
     const before = e.tilt;
     const spd = slamL || slamR ? 0.4 : 0.045;
@@ -370,7 +371,7 @@ registerEnt('seesaw', {
     const kick = (side: Ent, v: number) => {
       for (let i = 0; i < 2; i++) {
         const h = s.h[i];
-        if (h.on === 2 && h.onId === side.id) {
+        if (h.on === 2 && h.onId === side.id && !(by & (1 << i))) {
           h.vy = -clamp(v * 1.55 + 2, 9, 17);
           h.on = 0;
           h.coy = 0;
@@ -390,7 +391,10 @@ registerEnt('plank', {
       const h = k.s.h[i];
       const was = e['v' + i] ?? 0;
       if (h.on === 2 && h.onId === e.id) {
-        if (was > 4) e.slam = Math.max(e.slam ?? 0, was);
+        if (was > 4) {
+          e.slam = Math.max(e.slam ?? 0, was);
+          e.by = (e.by ?? 0) | (1 << i);
+        }
         e['v' + i] = 0;
       } else e['v' + i] = overlap({ x: h.x, y: h.y, w: h.w, h: h.h + 14 }, e) ? Math.max(h.vy, 0) : 0;
     }
@@ -477,7 +481,13 @@ registerEnt('logic', {
 registerEnt('door', {
   // 扉。信号 ch が need 以上で開く。inv:true で逆。latch:true で一度開いたら開いたまま
   // dir: 開く向き up down left right   閉まるとき人がいたら止まる(挟まない)
-  make: (d) => ({ w: T * (d.w ?? 1), h: T * (d.h ?? 3), solid: 1, bx: d.x, by: d.y, o: d.inv ? 1 : 0, st: 0, op: 0 }),
+  make: (d) => {
+    const w = T * (d.w ?? 1);
+    const h = T * (d.h ?? 3);
+    if (!d.inv) return { w, h, solid: 1, bx: d.x, by: d.y, o: 0, st: 0, op: 0 };
+    const hor = d.dir === 'left' || d.dir === 'right';
+    return { x: d.dir === 'right' ? d.x + w : d.x, y: d.dir === 'down' ? d.y + h : d.y, w: hor ? 0 : w, h: hor ? h : 0, solid: 0, bx: d.x, by: d.y, o: 1, st: 0, op: 1 };
+  },
   step(e, k) {
     const d = k.def(e);
     let open = k.sig(d.ch) >= (d.need ?? 1) !== !!d.inv;
@@ -758,7 +768,7 @@ registerEnt('chase', {
 // ── 物 ──
 registerEnt('box', {
   // 押せる箱。w,h(タイル) mass push(押したときに進む割合)
-  make: (d) => ({ w: T * (d.w ?? 1) - 2, h: T * (d.h ?? 1) - 1, x: d.x + 1, y: d.y + 1, solid: 1, body: 1, push: d.push ?? 0.55, mass: d.mass ?? 1, vx: 0, vy: 0, g: 1, on: 0, onId: -1, bx: d.x + 1, by: d.y + 1 }),
+  make: (d) => ({ w: T * (d.w ?? 1) - 2, h: T * (d.h ?? 1) - 1, x: d.x + 1, y: d.y + 1, solid: 1, body: 1, push: d.push ?? 0.46, mass: d.mass ?? 1, vx: 0, vy: 0, g: 1, on: 0, onId: -1, bx: d.x + 1, by: d.y + 1 }),
   step(e, k) {
     stepBody(e, k);
     // 奈落に落ちたら元の場所へ戻る(詰まないように)
