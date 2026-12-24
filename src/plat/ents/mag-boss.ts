@@ -7,20 +7,24 @@
 //             form 1 ちび番  6×5。へそ y1–2。集合! → 床すれすれの拳 → へそが出る
 //                  2 中番    7×9。胸 y5–6(途中で色が変わる)。集合! → 薙ぎ払い か くず鉄の雨 → 胸が出る
 //                  3 大番長  体はない(壁の板は地図の N)。lanes([[10, 12], [16, 18]] 高さ)を手がなでる。w(5 すき間の幅)
-//                  4 とどめ  文字の位置が左の角。len(9)離れた2本の角(magtsuno)に1人ずつ張りつき、ほぼ同時に C
+//                  4 とどめ  文字の位置が左の角。len(9)離れた2本の角(magtsuno)に1人ずつ張りつき、ほぼ同時に C。wait(30 最初の頭突きまで)
 //             hp(2) len(拳や腕の届く左の端まで。20) open(240) seed で順番が決まる
 //             { t: 'bancho', form: 1, ch: 1, len: 21 }   とどめは角も要る:
 //             a: { t: 'bancho', form: 4, ch: 4 }, b: { t: 'magtsuno', side: 0 }, c: { t: 'magtsuno', side: 1 }
 // magtsuno  リーゼントの角の先。side 0=左(S) 1=右(N)。場所は番長が決める(文字はどこでもよい)
+//                  belly 3形態で、左の壁に腹と顔を描く幅(絵だけ)
+//             雨にまじる具は、同じ区画に g: { t: 'gu', ban: 1 } を置く(場所はどこでもよい)
+// maghonne  番長の中身。信号 ch が出ると、空から小さな磁石が落ちてきて、2人の間へ歩いて行く。鍋や釜も降る(絵だけ)
 // 状態: e.mode 'wait' 'pull0' 'pull' 'fist0' 'fist' 'arm0' 'arm' 'rain0' 'rain' 'open' 'rest' 'hand0' 'hand' 'head0' 'stuck' 'up' 'end'
 // 取り込まれた人は held(0/1)、残り heldT(300→0 で2人ともやられ)、引っこ抜き res(60で助かる)。
 //   助け方: 相方が、取り込まれた人と違う色になって、6タイル以内で B
-import { approach } from '../../core/dmath.ts';
+import { approach, sign as sgn } from '../../core/dmath.ts';
 import { rnd, rndInt } from '../../core/state.ts';
 import { BTN } from '../../core/types.ts';
 import { T } from '../consts.ts';
 import type { EntDef } from '../level.ts';
 import { overlap } from '../phys.ts';
+import { takeGu } from './base.ts';
 import { registerEnt } from '../reg.ts';
 import type { Ctx } from '../reg.ts';
 import type { Ent, Hero } from '../state.ts';
@@ -138,12 +142,13 @@ registerEnt('bancho', {
     const h = T * (f < 3 ? BAN.H[f - 1] : f === 3 ? 25 : 0);
     return {
       x: d.x, y: d.y + T - h, w, h, solid: 0, bx: d.x, by: d.y + T, form: f, mode: 'wait', t0: 0, hp: f < 3 ? d.hp ?? 2 : 0, max: d.hp ?? 2, hud: 0, done: 0, pol: 1,
-      ax: 0, ay: 0, back: 0, last: 0, lane: 0, rocks: [] as number[], up: 0, offT: [0, 0], ...zero,
+      ax: 0, ay: 0, back: 0, last: 0, lane: 0, rocks: [] as number[], sake: -1, rainN: 0, up: 0, offT: [0, 0], ...zero,
     };
   },
   step(e, k) {
     const d = k.def(e);
-    if (e.done || k.s.sec < e.sec) return;
+    if (e.done) return void (e.t0 < 600 && e.t0++);
+    if (k.s.sec < e.sec) return;
     if (k.s.sec > e.sec) return void (e.hud = 0);
     e.hud = 1;
     e.t0++;
@@ -155,6 +160,34 @@ registerEnt('bancho', {
   on: (e) => !!e.done,
 });
 
+/** ふんばっている。くっついていれば、どちらか1人のふんばりで2人とも耐える */
+function fumbaru(k: Ctx, i: 0 | 1): boolean {
+  const m = magOf(k.s);
+  return k.s.h[i].grab === 2 || (!!m?.bond && !!(m.in[0].b || m.in[1].b));
+}
+/** くず鉄の雨にまじる具。地図の gu に ban: 1 と書く */
+const gohan = (e: Ent, k: Ctx): Ent | undefined => k.s.e.find((g) => g.t === 'gu' && g.sec === e.sec && k.def(g).ban);
+function sake(e: Ent, k: Ctx): void {
+  const g = gohan(e, k);
+  if (!g || g.gone) return;
+  g.off = 1;
+  if (e.mode === 'pull') e.sake = -1;
+  if (e.sake < 0 || e.mode === 'rain0') return;
+  const [x, y] = [e.rocks[e.sake], e.rocks[e.sake + 1]];
+  g.x = x + 4;
+  g.y = y + 4;
+  if (y < e.by - T) return;
+  for (const i of [0, 1] as const) {
+    // 撃たれた人が当たると、割れて中身が出る
+    if (!shot(k.s, i) || !overlap(k.s.h[i], { x: x - 6, y: y - 8, w: T + 12, h: T + 8 })) continue;
+    g.off = 0;
+    k.fx('mag_dosa', x + T / 2, e.by);
+    takeGu(g, i, k);
+    e.rocks[e.sake] = e.x + T;
+    e.sake = -1;
+    return;
+  }
+}
 /** 1・2形態 */
 function body(e: Ent, k: Ctx, d: EntDef): void {
   const { s } = k;
@@ -191,13 +224,14 @@ function body(e: Ent, k: Ctx, d: EntDef): void {
     h.x = e.x - h.w;
     if (h.vx > 0) h.vx = 0;
   }
+  sake(e, k);
   // 落ちたくず鉄
   if (e.mode === 'pull') {
     for (let r = 0; r < e.rocks.length; r += 2) {
       e.rocks[r] += BAN.FLY;
       for (const i of [0, 1] as const) {
         const h = s.h[i];
-        if (!h.gone && h.grab !== 2 && overlap(h, { x: e.rocks[r] + 5, y: e.by - T + 6, w: T - 10, h: T - 6 })) k.kill(i, 'scrap');
+        if (!h.gone && !fumbaru(k, i) && overlap(h, { x: e.rocks[r] + 5, y: e.by - T + 6, w: T - 10, h: T - 6 })) k.kill(i, 'scrap');
       }
     }
     for (let r = e.rocks.length - 2; r >= 0; r -= 2) if (e.rocks[r] > e.x) e.rocks.splice(r, 2);
@@ -230,6 +264,10 @@ function body(e: Ent, k: Ctx, d: EntDef): void {
             const o = 1 + rndInt(s, 3);
             e.rocks = [];
             for (let j = 0; j < 5; j++) if (L + (o + j * 5) * T < e.x - T * 2) e.rocks.push(L + (o + j * 5) * T, e.by - T * 12);
+            // 具の入った、光る塊が1回おきにまじる
+            const g = gohan(e, k);
+            e.sake = g && !g.gone && e.rainN % 2 === 0 ? 4 : -1;
+            e.rainN++;
           }
         }
       }
@@ -329,10 +367,11 @@ function head(e: Ent, k: Ctx, d: EntDef): void {
   const m = magOf(s);
   const horn = s.e.filter((q) => q.t === 'magtsuno');
   if (horn.length < 2 || !m) return;
-  if (e.mode === 'wait' && e.t0 > 30) next(e, k, 'head0');
+  if (e.mode === 'wait' && e.t0 > (d.wait ?? 30)) next(e, k, 'head0');
   else if (e.mode === 'head0' && e.t0 >= BAN.HEAD0) {
     next(e, k, 'stuck');
     e.offT = [0, 0];
+    reach(k, { x: e.bx - T * 0.4, y: e.by - T * 2, w: T * (d.len ?? 9) + T * 1.8, h: T * 2 });
   } else if (e.mode === 'stuck') {
     const on = ([0, 1] as const).map((i) => horn.findIndex((q) => q.id === m.st[i]?.id));
     if (on[0] >= 0 && on[1] >= 0 && on[0] !== on[1]) next(e, k, 'up');
@@ -363,3 +402,34 @@ function head(e: Ent, k: Ctx, d: EntDef): void {
     q.y = y;
   }
 }
+
+registerEnt('maghonne', {
+  make: (d) => ({ x: d.x + 4, w: T - 8, h: T - 8, y: d.y + 8, by: d.y + T, solid: 0, bx0: d.x + T / 2, tm: 0, fall: 0, vy: 0, walk: 0 }),
+  step(e, k) {
+    if (!k.sig(k.def(e).ch)) return;
+    if (!e.tm) {
+      e.fall = T * 11;
+      k.fx('mag_furu', e.x, e.by, 0);
+    }
+    e.tm++;
+    if (e.tm < 50) return;
+    if (e.fall > 0 || e.vy < 0) {
+      e.vy = Math.min(e.vy + 0.4, 9);
+      e.fall -= e.vy;
+      if (e.fall <= 0) {
+        e.fall = 0;
+        const hard = e.vy > 3;
+        e.vy = hard ? -e.vy * 0.45 : 0;
+        if (hard) e.fall = 0.1;
+        k.fx('mag_potori', e.x + e.w / 2, e.by, hard ? 1 : 0);
+      }
+      return;
+    }
+    // 2人の真ん中へ、とことこ
+    const [a, b] = k.s.h;
+    const to = (a.x + b.x) / 2 + 13 - e.w / 2;
+    const d = to - e.x;
+    e.walk = Math.abs(d) > 6 ? sgn(d) : 0;
+    e.x = approach(e.x, to, e.walk ? 1.7 : 0);
+  },
+});

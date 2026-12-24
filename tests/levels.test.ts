@@ -14,7 +14,7 @@ test('信号の名前は、区画ごとに分ける(前の区画の信号で、�
     const lv = getLevel(d.id);
     const use = new Map<string, Set<number>>();
     for (const e of lv.ents) {
-      const si = lv.secs.findIndex((q) => e.x >= q.x && e.x < q.x + q.w && e.y >= q.y && e.y < q.y + q.h);
+      const si = e.sec;
       const names = [e.ch, ...(Array.isArray(e.in) ? e.in : [])].filter((c) => typeof c === 'string' && c) as string[];
       for (const c of names) for (const m of c.replace(/^!/, '').split(/[,&|]/)) use.set(m, (use.get(m) ?? new Set()).add(si));
     }

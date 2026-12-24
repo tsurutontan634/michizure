@@ -207,7 +207,7 @@ export const SOLVE: SecSolve[] = [
       const h = hooks(b)[0];
       yield* b.until(() => b.mateRow < 10.2 && b.mate.on > 0, '', 300, '相方が上へ');
       yield* b.go(8.5);
-      yield* b.until(() => b.sig('seat') > 0 && b.mate.on > 0, '', 600, '運転席');
+      yield* b.until(() => b.sig('seat3') > 0 && b.mate.on > 0, '', 600, '運転席');
       yield* b.react();
       yield* b.hold('A', 24);
       yield* b.until(() => !!stuck(b, 1), '', 100, 'つかむ');

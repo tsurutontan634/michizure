@@ -104,8 +104,8 @@ k.......W.............................
 ###########################################################
 `,
       ents: {
-        w: { t: 'magcart', hook: 'kago', w: 5, ch: 'seat' },
-        h: { t: 'maghook', name: 'kago', mode: 'cart', pol: -1, ch: 'seat', stay: 'done', len: 44, spd: 2.6, wait: 40, dy: -0.5, grip: 1, seatC: ['seat', 0], rail: 2.5 },
+        w: { t: 'magcart', hook: 'kago', w: 5, ch: 'seat3' },
+        h: { t: 'maghook', name: 'kago', mode: 'cart', pol: -1, ch: 'seat3', stay: 'done', len: 44, spd: 2.6, wait: 40, dy: -0.5, grip: 1, seatC: ['seat3', 0], rail: 2.5 },
         y: { t: 'zone', w: 9, h: 3, ch: 'done', who: 1, latch: true },
       },
     },

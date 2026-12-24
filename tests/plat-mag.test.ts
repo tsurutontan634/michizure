@@ -297,3 +297,83 @@ test('でたらめな操作でも、値が壊れず、写しから同じ結果�
     assert.equal(hashState(copy!), hashState(s), id);
   }
 });
+
+const ent = (S: Sim, t: string): any => S.s.e.find((e) => e.t === t)!;
+
+test('ゼンマイの床: レバーで逆になり、time で勝手に戻る', () => {
+  stage('t-zenmai', map(24, [[0, F - 1, 'C'], [2, F - 1, 'l'], [6, F - 1, 'w']]), {
+    l: { t: 'maglever', ch: 'y', mode: 'pulse' }, w: { t: 'magswap', mode: 'ch', ch: 'y', time: 70, w: 4, h: 2 },
+  });
+  const S = new Sim('t-zenmai', 2.5, 20, [1, 1]);
+  S.run('', '', 5);
+  assert.equal(ent(S, 'magswap').minv, 0);
+  S.run('B', '');
+  assert.ok(S.run('', '', 30, () => ent(S, 'magswap').minv === 1) < 30);
+  const n = S.run('', '', 200, () => ent(S, 'magswap').minv === 0);
+  assert.ok(n >= 65 && n <= 75, `戻るまで ${n}`);
+  // 引くと変わり、また引くとすぐ戻る
+  S.run('B', '');
+  S.run('', '', 25);
+  S.run('B', '');
+  assert.ok(S.run('', '', 30, () => ent(S, 'magswap').minv === 0) < 15);
+});
+
+test('grip の金具は、ぶら下がった人が A を押しても離れない', () => {
+  for (const grip of [1, 0]) {
+    stage('t-grip' + grip, map(24, [[0, F - 1, 'C'], [10, F - 3, 'h']]), { h: { t: 'maghook', pol: -1, grip } });
+    const S = new Sim('t-grip' + grip, 10.5, 20, [1, 1]);
+    S.run('A', '', 60, () => !!magOf(S.s)!.st[0]);
+    assert.ok(magOf(S.s)!.st[0], 'つかまる');
+    S.run('', '', 10);
+    S.run('A', '', 3);
+    assert.equal(!!magOf(S.s)!.st[0], !!grip);
+  }
+});
+
+test('壁の板を登り切ると、上の床へ乗り越える', () => {
+  const put: [number, number, string][] = [[0, F - 1, 'C']];
+  for (let r = F - 6; r < F; r++) {
+    put.push([10, r, 'N']);
+    for (let c = 11; c < 16; c++) put.push([c, r, '#']);
+  }
+  stage('t-vault', map(24, put));
+  const S = new Sim('t-vault', 9.5, 2, [-1, -1]);
+  S.run('R', '', 60, () => !!magOf(S.s)!.st[0]);
+  assert.ok(magOf(S.s)!.st[0], '張りつく');
+  S.run('U', '', 200, () => S.s.h[0].x > 10.6 * T && !!S.s.h[0].on);
+  assert.ok(Math.abs(S.foot(0) - 6) < 0.1, `足の高さ ${S.foot(0)}`);
+});
+
+test('番長 2形態: くっついて片方がふんばれば、飛んでくるくず鉄に耐える', () => {
+  for (const key of ['B', '']) {
+    stage('t-kuzu' + key, map(32, [[1, F - 1, 'C'], [21, F - 1, 'X']]), { X: { t: 'bancho', form: 2, ch: 1, len: 21 } });
+    const S = new Sim('t-kuzu' + key, 12.4, 13.2, [1, -1]);
+    S.run('', '', 30, () => !!bondOf(S.s));
+    const e = ent(S, 'bancho');
+    e.mode = 'pull';
+    e.t0 = 60;
+    e.rocks = [e.bx - 12 * T, e.by - T];
+    S.run(key, '', 45);
+    assert.equal(!!S.s.dead, key === '', `ふんばり「${key}」`);
+  }
+});
+
+test('くず鉄の雨にまじる具: 撃たれた人が当たると手に入る。歩いて触れても取れない', () => {
+  stage('t-sake', map(34, [[1, F - 1, 'C'], [25, F - 1, 'X'], [3, F - 5, 'g']]), { X: { t: 'bancho', form: 2, ch: 1, len: 24 }, g: { t: 'gu', ban: 1 } });
+  const S = new Sim('t-sake', 10, 11, [1, -1]);
+  const e = ent(S, 'bancho');
+  const oku = (): void => {
+    e.mode = 'rest';
+    e.t0 = -400;
+    e.rocks = [e.bx - 9 * T, e.by - T];
+    e.sake = 0;
+  };
+  oku();
+  fireAt(S, 0);
+  S.run('', '', 60);
+  assert.ok(S.s.gu, '具が取れた');
+  const W = new Sim('t-sake', 17, 4, [1, 1]);
+  Object.assign(ent(W, 'bancho'), { mode: 'rest', t0: -400, rocks: [e.bx - 9 * T, e.by - T], sake: 0 });
+  W.run('L', '', 40);
+  assert.equal(W.s.gu, 0);
+});

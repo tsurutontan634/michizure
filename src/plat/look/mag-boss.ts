@@ -208,6 +208,17 @@ registerEntLook('bancho', (c, e, d, k, layer) => {
   if (e.mode === 'wait' && k.s.sec < e.sec && e.form > 2) return;
   const say = SAY[e.mode as string];
   if (e.form === 3) {
+    if (layer === 'mid' && d.belly) {
+      // 腹の壁の上に、番長の顔。だれかが登ってくるのを、横目で見ている
+      const bw = d.belly * T;
+      const x0 = e.x - T - bw;
+      const top = e.by - T * 25;
+      put(c, heap(bw - 6, T * 21, 5), x0 + 3, top);
+      const kx = x0 + bw / 2 + 8;
+      const ky = top - 26 + sin(t * 2) * 3;
+      putAt(c, kao(e.mode === 'hand0' || e.mode === 'hand' ? 1 : 0), kx, ky, sin(t * 1.3) * 0.02, 1.35);
+      putAt(c, rize(), kx - 10, ky - 52, sin(t * 2) * 0.02, 1.35);
+    }
     if (layer !== 'front' || (e.mode !== 'hand0' && e.mode !== 'hand')) return;
     const [a, b] = (d.lanes ?? [[10, 12], [16, 18]])[e.lane];
     const y = e.by - b * T;
@@ -229,24 +240,47 @@ registerEntLook('bancho', (c, e, d, k, layer) => {
         c.fill();
         danger(c, e.bx - T * 0.5, e.by - T * 2, len + T * 2, T * 2, t);
       }
-      const sit = e.mode === 'stuck' || e.mode === 'up';
-      const y = sit ? e.by - e.up : e.mode === 'end' ? 0 : e.by - T * 9 + (e.mode === 'head0' ? (e.t0 / BAN.HEAD0) ** 6 * T * 9 : 0);
-      if (e.mode === 'end') return;
-      // 逆さの頭と、2本の角をつなぐリーゼント
-      c.save();
-      c.translate(x, y - T * 0.4);
-      c.lineCap = 'butt';
-      for (const [w, col] of [[40, PAL.ink], [31, '#3b4252'], [7, '#77839a']] as const) {
-        c.strokeStyle = col;
-        c.lineWidth = w;
+      const sit = e.mode === 'stuck' || e.mode === 'up' || e.mode === 'end';
+      const y = sit || e.mode === 'end' ? e.by - e.up : e.by - T * 9 + (e.mode === 'head0' ? (e.t0 / BAN.HEAD0) ** 6 * T * 9 : 0);
+      const hen = (): void => {
+        // 逆さの頭と、2本の角をつなぐリーゼント
+        c.save();
+        c.translate(x, y - T * 0.4);
+        c.lineCap = 'butt';
+        for (const [w, col] of [[40, PAL.ink], [31, '#3b4252'], [7, '#77839a']] as const) {
+          c.strokeStyle = col;
+          c.lineWidth = w;
+          c.beginPath();
+          c.moveTo(-len / 2 + T * 0.6, 0);
+          c.bezierCurveTo(-len / 2 + T * 1.7, -T * 0.2, -len / 2 + T * 1.1, -T * 2.6, 0, -T * 2.6);
+          c.bezierCurveTo(len / 2 - T * 1.1, -T * 2.6, len / 2 - T * 1.7, -T * 0.2, len / 2 - T * 0.6, 0);
+          c.stroke();
+        }
+        putAt(c, kao(sit ? 2 : 0), 0, -T * 4 + sin(t * (sit ? 30 : 3)) * (sit ? 1.6 : 3), 0, 1.2, -1.2);
+        c.restore();
+      };
+      if (e.mode !== 'end') return hen();
+      // 真ん中から、ぽっきり。左右に分かれて回りながら落ちる
+      const v = (e.t0 + k.v.a) / 70;
+      if (v >= 1) return;
+      const oy = e.by - e.up - T * 2.4;
+      for (const s of [-1, 1]) {
+        c.save();
+        c.globalAlpha *= Math.min(1, (1 - v) * 3);
+        c.translate(x + s * v * T * 5, oy - v * T * 5 + v * v * T * 15);
+        c.rotate(s * v * 2.6);
+        c.translate(-x, -oy);
         c.beginPath();
-        c.moveTo(-len / 2 + T * 0.6, 0);
-        c.bezierCurveTo(-len / 2 + T * 1.7, -T * 0.2, -len / 2 + T * 1.1, -T * 2.6, 0, -T * 2.6);
-        c.bezierCurveTo(len / 2 - T * 1.1, -T * 2.6, len / 2 - T * 1.7, -T * 0.2, len / 2 - T * 0.6, 0);
-        c.stroke();
+        // ぎざぎざの折れ口
+        const far = x + s * T * 9;
+        c.moveTo(far, oy - T * 8);
+        for (let q = 0; q <= 12; q++) c.lineTo(x + (q % 2 ? 7 : -7), oy - T * 8 + (q * T * 16) / 12);
+        c.lineTo(far, oy + T * 8);
+        c.closePath();
+        c.clip();
+        hen();
+        c.restore();
       }
-      putAt(c, kao(sit ? 2 : 0), 0, -T * 4 + sin(t * (sit ? 30 : 3)) * (sit ? 1.6 : 3), 0, 1.2, -1.2);
-      c.restore();
     }
     if (layer === 'front') {
       if (e.mode === 'up' && e.up >= T * 9 - 1) {
@@ -317,16 +351,22 @@ registerEntLook('bancho', (c, e, d, k, layer) => {
       c.ellipse(x, e.by - 3, 8 + u * 12, 5, 0, 0, TAU);
       c.fill();
     }
-    if (e.mode !== 'rain0') putAt(c, nabe(), x, y, e.mode === 'pull' ? t * 9 : 0);
+    if (e.mode === 'rain0') continue;
+    if (r === e.sake) glowAt(c, PAL.goldL, x, y, 46 + sin(t * 6) * 5, 0.9);
+    putAt(c, nabe(), x, y, e.mode === 'pull' ? t * 9 : 0);
+    if (r === e.sake) put(c, spr('番飯', -14, -14, 14, 12, () => {
+      face(poly(0, -11, 11, 7, 8, 10, -8, 10, -11, 7), '#fff', PAL.paperL, '#fff', 2, 1);
+      if (!pen.edge) inner(rr(-5, 2, 10, 8, 1), PAL.ink);
+    }, { edge: 3, edgeCol: PAL.ink }), x, y - 24 + sin(t * 4) * 2);
   }
   if (say && e.t0 < 80 && !down) bubble(c, e.x - 70, e.y + 4, say[0], { size: 18 });
   else if (down && e.t0 < 200) bubble(c, e.x - 70, e.y + 30, 'や、やるじゃねえか……', { size: 18 });
 });
-const nabe = () => spr('番鍋', -20, -20, 21, 20, () => {
+const nabe = (safe = false) => spr('番鍋' + safe, -20, -20, 21, 20, () => {
   face(poly(-14, -5, 14, -5, 11, 14, -11, 14), RUST.m, RUST.d, RUST.l, 2.6, 1.3);
   slab(-17, -10, 34, 7, 3, IRON.l, IRON.d, '#fff', 1.6, 0.8);
   flat(circle(0, -13, 4), IRON.d);
-}, { edge: 3.6, edgeCol: ON_EDGE });
+}, { edge: 3.6, edgeCol: safe ? PAL.ink : ON_EDGE });
 function slabLine(c: C2D, x0: number, y: number, x1: number): void {
   c.lineCap = 'butt';
   for (const [w, col] of [[36, PAL.ink], [28, IRON.m], [6, IRON.l]] as const) {
@@ -339,7 +379,72 @@ function slabLine(c: C2D, x0: number, y: number, x1: number): void {
   }
 }
 
+/** 番長の中身。手のひらに乗る、小さな馬蹄磁石 */
+const honne = (blink: boolean) => spr('番芯' + blink, -18, -22, 19, 20, () => {
+  const p = new Path2D();
+  p.moveTo(-15, 16);
+  p.lineTo(-15, -4);
+  p.quadraticCurveTo(-14, -20, 0, -20);
+  p.quadraticCurveTo(14, -20, 15, -4);
+  p.lineTo(15, 16);
+  p.lineTo(6, 16);
+  p.lineTo(6, 6);
+  p.lineTo(-6, 6);
+  p.lineTo(-6, 16);
+  p.closePath();
+  face(p, PAL.red, '#a52a2a', '#ff9c84', 2.6, 1.3);
+  for (const s of [-1, 1]) slab(s < 0 ? -15 : 6, 9, 9, 8, 1, '#eef3f6', '#aab6c0', '#fff', 1, 0.6);
+  if (pen.edge) return;
+  for (const s of [-1, 1]) {
+    if (blink) wire([s * 6 - 3, -6, s * 6 + 3, -6], PAL.ink, 2.4);
+    else inner(circle(s * 6, -6, 2.4, 3.2), PAL.ink);
+    inner(circle(s * 11, -1, 2.6, 1.8), '#ffb7a8');
+  }
+  wire([-2, 0, 0, 1.5, 2, 0], PAL.ink, 1.8);
+}, { edge: 3.6, edgeCol: PAL.ink, shadow: 0.3 });
+/** 鈴 */
+const suzu = () => spr('番鈴', -14, -14, 15, 15, () => {
+  face(circle(0, 0, 11), PAL.goldL, '#b8832a', '#fff3c4', 2.4, 1.2);
+  if (pen.edge) return;
+  wire([-8, 2, 8, 2], '#7a5212', 2.4);
+  inner(circle(0, 6, 2), PAL.ink);
+}, { edge: 3.6, edgeCol: PAL.ink });
+/** 自転車の輪 */
+const wa = () => spr('番輪', -20, -20, 20, 20, () => {
+  inner(circle(0, 0, 17), IRON.x);
+  if (pen.edge) return;
+  inner(circle(0, 0, 13), '#8b7468');
+  for (let i = 0; i < 4; i++) wire([Math.cos((i * TAU) / 8) * 13, Math.sin((i * TAU) / 8) * 13, -Math.cos((i * TAU) / 8) * 13, -Math.sin((i * TAU) / 8) * 13], IRON.l, 1.6);
+  inner(circle(0, 0, 3), IRON.l);
+}, { edge: 3.6, edgeCol: PAL.ink });
+registerEntLook('maghonne', (c, e, _d, k, layer) => {
+  if (!e.tm) return;
+  const u = e.tm + k.v.a;
+  const X = e.bx0 ?? 0;
+  if (layer === 'back') {
+    // 集めたくず鉄が、鍋や鈴や自転車に戻って降ってくる。床で1回はねて、転がる
+    for (let i = 0; i < 26; i++) {
+      const q = u - 12 - i * 7;
+      if (q <= 0) continue;
+      const x = X + (hash(i, 3) - 0.5) * T * 21;
+      const fall = Math.min(q, 40);
+      const y = e.by - 14 - (1 - (fall / 40) ** 2) * T * 14 - (q > 40 && q < 64 ? sin(((q - 40) / 24) * Math.PI) * 34 : 0);
+      const kind = i % 3;
+      putAt(c, kind === 0 ? nabe(true) : kind === 1 ? suzu() : wa(), x + Math.min(q, 64) * (hash(i, 8) - 0.5) * 0.9, y, Math.min(q, 64) * (hash(i, 5) - 0.5) * 0.16);
+    }
+    return;
+  }
+  if (layer !== 'front' || e.tm < 50) return;
+  const x = e.x + e.w / 2;
+  const hop = e.walk ? Math.abs(sin(k.time * 11)) * 6 : 0;
+  putAt(c, honne(k.time % 2.6 < 0.14), x, e.by - 17 - e.fall - hop, e.fall > 1 ? sin(k.time * 14) * 0.5 : e.walk * 0.1);
+  if (e.fall <= 0 && e.tm > 110) bubble(c, x, e.by - 48, e.tm < 260 ? '……まいった' : 'おれも、くっついて、いい?', { size: 16 });
+});
+
 // ── 音と粒 ──
+registerSfx('ban_suzu', (k) => { k.bell({ kind: 'suzu', vol: 0.7 }); }, { gap: 0.04 });
+registerFxLook('mag_furu', (f, x, y) => { for (let i = 0; i < 12; i++) f.play('ban_suzu', 0.5, 0.8 + hash(i, 2) * 0.8); f.emit('confetti', x, y - 200); });
+registerFxLook('mag_potori', (f, x, y, hard) => { f.play('ban_suzu', hard ? 0.9 : 0.5, 1.5); f.emit('dust', x, y); });
 registerSfx('ban_ya', (k) => { k.voice({ say: 'o', dur: 0.34, pitch: [[0, 150], [0.3, 210], [1, 110]], growl: 1, size: 1.7, vol: 1.3 }); }, { gap: 0.2 });
 registerSfx('ban_ita', (k) => { k.bell({ kind: 'gong', rate: 1.2, dur: 1.4, vol: 1.2 }); k.voice({ say: 'a', dur: 0.4, pitch: [[0, 260], [1, 130]], growl: 1, size: 1.6, vol: 1.2 }); k.grains({ kind: 'stone', dur: 0.5, n: 24, vol: 0.9 }); }, { gap: 0.2 });
 registerFxLook('mag_wareta', (f, x, y, pol, h) => {
