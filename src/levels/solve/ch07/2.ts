@@ -98,12 +98,12 @@ export const SOLVE: SecSolve[] = [
       yield* b.waitMate(() => b.mateRow < 12.2 && b.mateCol > 11);
       yield* takeAt(b, 6.5);
       yield* b.go(10);
-      yield* b.waitMate(() => b.sig('a') > 0);
+      yield* b.waitMate(() => b.sig('a3') > 0);
       yield* b.go(16.8);
       while (fuse(b) > 100) yield 0;
       yield* b.tap('C');
       yield* b.until(() => call(b).cd > 0, '', 60, '返事がない');
-      yield* b.waitMate(() => b.sig('b') > 0);
+      yield* b.waitMate(() => b.sig('b3') > 0);
       yield* b.go(25.4);
       yield* toss(b, 'R');
       yield* opened(b);

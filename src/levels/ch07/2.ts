@@ -77,7 +77,7 @@ registerStage({
 ##################################
 ##################################
 ##################################
-`, ents: { o: { t: 'ni_dai' }, m: { t: 'ni_noren', h: 12 }, a: { t: 'btn', ch: 'a', w: 2 }, b: { t: 'btn', ch: 'b', w: 2 }, d: { t: 'door', ch: 'a', h: 2, spd: 6 }, f: { t: 'door', ch: 'b', h: 2, spd: 6 }, k: { t: 'btn', ch: 'k' }, q: { t: 'ni_kago', ch: 'k', gu: [0, -1] }, D: { t: 'ni_daruma', h: 16 } } },
+`, ents: { o: { t: 'ni_dai' }, m: { t: 'ni_noren', h: 12 }, a: { t: 'btn', ch: 'a3', w: 2 }, b: { t: 'btn', ch: 'b3', w: 2 }, d: { t: 'door', ch: 'a3', h: 2, spd: 6 }, f: { t: 'door', ch: 'b3', h: 2, spd: 6 }, k: { t: 'btn', ch: 'k' }, q: { t: 'ni_kago', ch: 'k', gu: [0, -1] }, D: { t: 'ni_daruma', h: 16 } } },
     {
       // ④ 沈む小舟: 1人なら沈まない、2人なら早く沈む。投げて、追い越して、次の舟へ
       hint: '長居すると沈む', cam: 'both', zoom: 0.85, map: `
