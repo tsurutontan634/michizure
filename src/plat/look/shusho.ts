@@ -1,11 +1,12 @@
 // 終章の絵: 縁の替わり目の一文字、谷の立て札、ドミノ倒しの千本鳥居
 import { PAL, hash } from '../../art/ink.ts';
 import { PROPS } from '../../art/props.ts';
-import { clamp, putAt, sin, spr, viewOf } from '../../art/props/kit.ts';
+import { clamp, putA, putAt, sin, spr, viewOf } from '../../art/props/kit.ts';
 import { TORII_RED, torii } from '../../art/props/floor.ts';
 import { text } from '../../art/ui.ts';
 import { T } from '../consts.ts';
 import { registerEntLook, registerFxLook, registerRuleLook } from '../look.ts';
+import { SNIP } from '../ents/shusho.ts';
 import type { MojiState } from '../rules/moji.ts';
 
 type C2D = CanvasRenderingContext2D;
@@ -132,4 +133,118 @@ registerEntLook('chase', (c, e, d, k, layer) => {
   if (layer !== 'front' || !e.go) return;
   const x = e.x - Math.max(0, 40 - e.tm) * 9;
   toriiFall(c, x, k.lv.secs[e.sec].y + 11 * T, k.time);
+});
+
+// ── 縁切りばさみ ──
+const LEN = 330; // 要から刃先まで
+/** 刃の開き(ラジアン)。閉じるのは一瞬 */
+function openOf(tm: number, wait: number): number {
+  if (tm < wait) return 0.3 + 0.08 * sin(tm * 0.07);
+  const p = (tm % SNIP) / SNIP;
+  return p < 0.84 ? 0.03 + 0.5 * sin((p / 0.84) * 1.571) : 0.53 * (1 - (p - 0.84) / 0.1 > 0 ? 1 - (p - 0.84) / 0.1 : 0) + 0.03;
+}
+function blade(c: C2D, s: 1 | -1): void {
+  // 持ち手の輪
+  c.lineCap = 'round';
+  for (const [col, w] of [[PAL.ink, 34], ['#c2402f', 25], ['#f0805a', 6]] as const) {
+    c.strokeStyle = col;
+    c.lineWidth = w;
+    c.beginPath();
+    c.moveTo(-10, s * -6);
+    c.quadraticCurveTo(-70, s * -14, -112, s * 26);
+    c.stroke();
+    c.beginPath();
+    c.ellipse(-168, s * 62, 66, 44, s * -0.35, 0, 7);
+    c.stroke();
+  }
+  // 刃
+  c.fillStyle = '#c9d3de';
+  c.strokeStyle = PAL.ink;
+  c.lineWidth = 5;
+  c.lineJoin = 'round';
+  c.beginPath();
+  c.moveTo(-26, s * 14);
+  c.lineTo(LEN, 0);
+  c.quadraticCurveTo(LEN * 0.62, s * -78, -26, s * -40);
+  c.closePath();
+  c.fill();
+  c.stroke();
+  c.fillStyle = '#f7fbff';
+  c.beginPath();
+  c.moveTo(0, s * 9);
+  c.lineTo(LEN - 14, 0);
+  c.lineTo(0, s * -7);
+  c.closePath();
+  c.fill();
+  c.strokeStyle = 'rgba(70,84,110,.45)';
+  c.lineWidth = 3;
+  c.beginPath();
+  c.moveTo(4, s * -27);
+  c.quadraticCurveTo(LEN * 0.55, s * -52, LEN - 60, s * -13);
+  c.stroke();
+}
+registerEntLook('hasami', (c, e, d, k, layer) => {
+  if (layer !== 'front' || !e.go) return;
+  const tm = e.tm + k.v.a;
+  const x = e.x - Math.max(0, 50 - tm) * 5;
+  const v = viewOf(c);
+  const y = k.lv.secs[e.sec].y + 12 * T - 128 + sin(tm * 0.045) * 14;
+  // 通った後は、切り取られた闇
+  const L = v.x0 - 10;
+  const R = x - LEN - 90;
+  if (R > L) {
+    c.fillStyle = 'rgba(28,15,38,.92)';
+    c.beginPath();
+    c.moveTo(L, v.y0 - 10);
+    for (let n = Math.floor((v.y0 - 10) / 34); n * 34 < v.y1 + 40; n++) c.lineTo(R + (n % 2 ? 26 : -8) + hash(n, 3) * 14, n * 34);
+    c.lineTo(L, v.y1 + 40);
+    c.closePath();
+    c.fill();
+  }
+  const a = openOf(tm, d.delay);
+  c.save();
+  c.translate(x - LEN, y);
+  for (const s of [1, -1] as const) {
+    c.save();
+    c.rotate(-s * a);
+    blade(c, s);
+    c.restore();
+  }
+  c.fillStyle = '#e8b54a';
+  c.strokeStyle = PAL.ink;
+  c.lineWidth = 4;
+  c.beginPath();
+  c.arc(0, 0, 17, 0, 7);
+  c.fill();
+  c.stroke();
+  c.beginPath();
+  c.moveTo(-8, -6);
+  c.lineTo(8, 6);
+  c.stroke();
+  c.restore();
+});
+registerFxLook('hasami_kuru', (f) => { f.play('crumble', 1, 0.6); f.shake(5); });
+registerFxLook('hasami_choki', (f) => { f.play('mag_gakin', 0.5, 1.45); f.shake(2); });
+
+// ── 中の見えない雲だまり ──
+const kumo = (w: number) => spr(`fin-kumo-${w}`, -34, -34, w + 34, 196, (c) => {
+  const n = Math.round(w / 27);
+  for (const pass of [0, 1]) {
+    if (pass) {
+      c.fillStyle = '#d9c4cc';
+      c.fillRect(4, 12, w - 8, 170);
+    }
+    for (let j = 6; j >= 0; j--)
+      for (let i = 0; i <= n; i++) {
+        const x = (i / n) * w + (hash(i, j) - 0.5) * 12;
+        c.fillStyle = pass ? (j < 1 ? '#fbf0e2' : j < 3 ? '#ecd9d2' : '#cdb5c6') : PAL.ink;
+        c.beginPath();
+        c.arc(x, 14 + j * 27, 17 + hash(j, i + 9) * 8 + (pass ? 0 : 3.5), 0, 7);
+        c.fill();
+      }
+  }
+});
+registerEntLook('kakushi', (c, e, d, k, layer) => {
+  if (layer !== 'front') return;
+  putA(c, kumo(e.w), e.x + sin(k.time * 0.6 + e.x) * 3, e.y + 12, k.eye === (d.who ?? 0) ? 1 : k.eye < 0 ? 0.5 : 0.22);
 });
