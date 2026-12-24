@@ -136,10 +136,13 @@ registerEnt('lantern', {
   make: (d) => ({ x: d.x + T / 2 - 12, y: d.y - 16, w: 24, h: 48, solid: 0, si: d.si, lit: d.si === 0 ? 3 : 0 }),
   step(e, k) {
     if (e.lit === 3) return;
+    const q = k.lv.secs[e.si];
     for (let i = 0; i < 2; i++) {
       const h = k.s.h[i];
       const cx = h.x + h.w / 2;
-      if (e.lit & (1 << i) || cx < e.x - 14 || cx > e.x + e.w + 14 || (!k.s.rules.sky && (h.y + h.h < e.y - T * 5 || h.y > e.y + e.h + T * 0.5))) continue; // 天地の縁では、天井の人も同じ列でともせる
+      if (e.lit & (1 << i) || cx < e.x - 14 || cx > e.x + e.w + 14) continue;
+      // 天地の縁では、天井の人も同じ列でともせる(同じ区画の中にいれば)
+      if (k.s.rules.sky ? h.y + h.h < q.y - T || h.y > q.y + q.h + T : h.y + h.h < e.y - T * 5 || h.y > e.y + e.h + T * 0.5) continue;
       if (!e.lit) k.s.st.first[i]++;
       e.lit |= 1 << i;
       if (e.lit !== 3) k.fx('lantern1', e.x + 12, e.y, i);

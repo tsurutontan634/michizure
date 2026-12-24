@@ -41,10 +41,34 @@ const ROWS: Row[] = [
   { k: 'okizari', min: 2, w: 2.8, name: '置き去り', why: (n) => `灯りを持って${n}回、先に行った` },
   { k: 'gyaku', min: 180, w: 2.2, name: '逆走の人', why: (n) => `鏡の間で${sec(n)}秒、逆へ歩いた` },
   { k: 'yubi', min: 10, w: 1.6, name: '指さし確認', why: (n) => `${n}回、指をさした` },
+  // 4章 重さ
+  { k: 'tori', min: 8, w: 2.6, name: '食い意地', why: (n) => `相方の重さを${n}回取った` },
+  { k: 'omosi', min: 900, w: 2, name: '大きな顔', why: (n) => `${sec(n)}秒、でかいままでいた` },
+  { k: 'katsugi', min: 180, w: 2.7, name: 'お荷物さん', why: (n) => `${sec(n)}秒、運んでもらった` },
   // 6章 天地
   { k: 'flips', min: 2, w: 3.3, name: '押すなよの人', why: (n) => `天地を返して相方を${n}回落とした` },
   { k: 'save', min: 1, w: 3, name: '天地の恩人', why: (n) => `落ちる相方を${n}回、天地返しで救った` },
   { k: 'cling', min: 300, w: 1.7, name: 'しがみつき虫', why: (n) => `${sec(n)}秒、しがみついていた` },
+  // 7章 荷
+  { k: 'gan', min: 2, w: 3.2, name: '顔面キャッチ', why: (n) => `爆弾を顔で${n}回受けた` },
+  { k: 'kuchi', min: 2, w: 3, name: '口だけ番長', why: (n) => `「わっ」に${n}回、返事がなかった` },
+  { k: 'ude', min: 2, w: 2.6, name: '腕がもたない賞', why: (n) => `腕が${n}回しびれた` },
+  // 5章 磁
+  { k: 'utta', min: 8, w: 2.4, name: '人間大砲の技師', why: (n) => `相方を${n}回打ち上げた` },
+  { k: 'osuna', min: 2, w: 3.1, name: '押すなと言ったのに賞', why: (n) => `張りついたままCを押して${n}回落ちた` },
+  { k: 'zuru', min: 240, w: 2.6, name: '引きずられ上手', why: (n) => `${Math.round(n / 60)}秒、ずるずる引きずられた` },
+  // 8章 穴
+  { k: 'pechi', min: 4, w: 2.5, name: '障子にペチッ', why: (n) => `何も開かない所を${n}回撃った` },
+  { k: 'yukanuki', min: 4, w: 3.1, name: '床どろぼう', why: (n) => `相方の足元を${n}回抜いた` },
+  { k: 'kuguri', min: 16, w: 1.9, name: '穴ぐらし', why: (n) => `穴を${n}回くぐった` },
+  // 9章 体
+  { k: 'bensho', min: 1000000, w: 2.8, name: '弁償王', why: (n) => `町を${Math.floor(n / 10000)}万円ぶん壊した` },
+  { k: 'matasaki', min: 2, w: 3.1, name: '股裂き名人', why: (n) => `ロボの股を${n}回裂いた` },
+  { k: 'musi', min: 3, w: 2.9, name: '代わってくれない人', why: (n) => `「代わって!」に${n}回、返事をしなかった` },
+  // 終章
+  { k: 'hodoke', min: 2, w: 3, name: '逆まわりの人', why: (n) => `せっかくの海苔を${n}回ほどいた` },
+  { k: 'kata', min: 2, w: 3.1, name: '見切り発車', why: (n) => `相方を待たずに${n}回、天地を返した` },
+  { k: 'tsurun', min: 2, w: 3.1, name: 'フライングにぎり', why: (n) => `先ににぎって${n}回、つるんと逃がした` },
 ];
 /** 2人でもらう賞 */
 const BOTH: { ok: (st: PlatStats) => boolean; name: string; why: (st: PlatStats) => string; w: number }[] = [

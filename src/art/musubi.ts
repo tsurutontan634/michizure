@@ -35,6 +35,8 @@ export interface MusubiPose {
   crown?: boolean;
   /** 笏のかわりのしゃもじを持つ(既定は持つ) */
   paddle?: boolean;
+  /** 海苔の帯と水引を外した、はだかの姿 */
+  bare?: boolean;
 }
 
 // ---- 形 ----
@@ -53,8 +55,8 @@ const bez = (a: number, b: number, d: number, e: number, t: number): number => {
   const s = 1 - t;
   return s * s * s * a + 3 * s * s * t * b + 3 * s * t * t * d + t * t * t * e;
 };
-/** その高さでの体の半分の幅 */
-function halfW(y: number): number {
+/** その高さでの体の半分の幅(体の高さを100、中心を0とした数え方) */
+export function halfW(y: number): number {
   if (y <= -50 || y >= 50) return 0;
   for (let k = 0; k < 3; k++) {
     const g = SEG[k];
@@ -271,7 +273,7 @@ export function musubiPass(ctx: C2, p: MusubiPose, pass: 'edge' | 'fill' | 'both
   pen.ly = gy * cos(rot) - gx * sin(rot);
 
   setFace(mood);
-  const q: Pass = { px: px / 100, lod, small, bit, talk, edge: 0 };
+  const q: Pass = { px: px / 100, lod, small, bit, talk, edge: 0, bare: !!p.bare };
   if (pass === 'edge') {
     pen.edge = old.edge / S; // 主役の縁と同じ太さ・同じ色
     body(c, p, q);
@@ -336,6 +338,7 @@ interface Pass {
   bit: number;
   talk: number;
   edge: number; // 体の絵に焼き込む縁の太さ
+  bare: boolean;
 }
 function body(c: C2, p: MusubiPose, q: Pass): void {
   arms(c, p, false); // 二の腕は体の後ろ
@@ -359,7 +362,7 @@ function torso(c: C2, mood: MusubiMood, q: Pass): void {
   // 光の向き。まっすぐ立つ向きを 0 として15度刻みに丸める(体の小さな揺れでは焼き直さない)
   const dir = (Math.round(((Math.atan2(ly, lx) - LIGHT) / TAU) * 24) + 24) % 24;
   const bit = Math.round(q.bit * 90) / 90;
-  stamp(c, `ムスビ${tint},${bit},${dir},${q.lod},${q.small},${Math.round(q.edge * 2)}`, -64, -60, 128, 120, q.px, (k) => {
+  stamp(c, `ムスビ${tint},${bit},${dir},${q.lod},${q.small},${Math.round(q.edge * 2)}${q.bare ? 'は' : ''}`, -64, -60, 128, 120, q.px, (k) => {
     const r = rice(q.lod);
     pen.lx = cos(LIGHT + (dir / 24) * TAU);
     pen.ly = sin(LIGHT + (dir / 24) * TAU);
@@ -382,7 +385,7 @@ function torso(c: C2, mood: MusubiMood, q: Pass): void {
       peek(k, bit);
       k.clip(rest(bit, 0));
     }
-    skin(k, tint, r, q.lod, q.small);
+    skin(k, tint, r, q.lod, q.small, q.bare);
   });
 }
 
@@ -421,7 +424,7 @@ function peek(c: C2, bit: number): void {
 const UME = 'M-19,2 C-21,-12 -11,-20 0,-19 C12,-21 21,-11 19.6,1 C20,13 11,20 0,19 C-11,20.4 -19,13 -19,2Z';
 
 /** 表面。ご飯・米粒・ほお・海苔の帯・水引 */
-function skin(c: C2, tint: number, r: Rice, lod: number, small: boolean): void {
+function skin(c: C2, tint: number, r: Rice, lod: number, small: boolean, bare = false): void {
   c.lineWidth = 1.6;
   c.strokeStyle = '#d9c6bd';
   c.stroke(r.skin); // 明るい背景でも白い体の形が分かるように、ごく細い影の縁
@@ -464,7 +467,18 @@ function skin(c: C2, tint: number, r: Rice, lod: number, small: boolean): void {
   c.fill();
   oval(33, 6.5, 7, 4.4);
   c.fill();
-  // 海苔の帯
+  if (!bare) belt(c, small);
+  // 影の面と光の面
+  c.save();
+  c.translate(pen.lx * 13, pen.ly * 9);
+  c.fillStyle = 'rgba(112,62,120,0.2)';
+  c.fill(r.skinInv, 'evenodd');
+  c.restore();
+  c.restore();
+  if (!bare) mizuhiki(c, small);
+}
+/** 海苔の帯 */
+function belt(c: C2, small: boolean): void {
   const n = shape(NORI).p;
   c.fillStyle = '#c9b2ac';
   c.save();
@@ -499,14 +513,6 @@ function skin(c: C2, tint: number, r: Rice, lod: number, small: boolean): void {
   c.moveTo(-70, 21.4);
   c.quadraticCurveTo(0, 32.4, 70, 21.4);
   c.stroke();
-  // 影の面と光の面
-  c.save();
-  c.translate(pen.lx * 13, pen.ly * 9);
-  c.fillStyle = 'rgba(112,62,120,0.2)';
-  c.fill(r.skinInv, 'evenodd');
-  c.restore();
-  c.restore();
-  mizuhiki(c, small);
 }
 
 /** 帯の結び目。縁結びの水引 */

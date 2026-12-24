@@ -268,7 +268,7 @@ registerRuleLook('sky', {
     if (!st || k.lv.def.ch < 0) return;
     const cf = skyConf(k.s);
     if (!cf.c && !cf.sock) return;
-    const x = 480;
+    const x = k.s.rules.fin ? 730 : 480; // 決戦では、神様の糸の表示をよける
     const y = 66;
     const u = turnT(k, 16);
     const ang = (1 - ease(u)) * Math.PI;

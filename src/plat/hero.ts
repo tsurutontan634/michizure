@@ -147,7 +147,10 @@ export function controlHero(i: 0 | 1, pad: Pad, k: Ctx): void {
 
   // 章の縁の力(C と、章によっては B)
   let ownB = false;
-  for (const key in s.rules) if (s.rules[key] && RULES[key]?.control) ownB = !!RULES[key].control!(i, h, p, k) || ownB;
+  // rules.main があれば、C はその縁だけに届く(縁が2つ重なる終章のため。'' ならどれにも届かない)
+  const main = s.rules.main as string | undefined;
+  const noC = main === undefined ? p : { ...p, held: p.held & ~BTN.C, pressed: p.pressed & ~BTN.C, released: p.released & ~BTN.C };
+  for (const key in s.rules) if (s.rules[key] && RULES[key]?.control) ownB = !!RULES[key].control!(i, h, main === undefined || main === key ? p : noC, k) || ownB;
   let mr = 1;
   let mj = 1;
   let mgu = 1;
@@ -180,7 +183,7 @@ export function controlHero(i: 0 | 1, pad: Pad, k: Ctx): void {
   const gt = h.on === 1 ? groundTile(lv, h) : 0;
   const ice = gt === TL.ICE;
   if (h.grab === 0) {
-    const want = duck ? 0 : p.x * RUN * mr;
+    const want = duck ? (wantDuck ? 0 : p.x * RUN * mr * 0.4) : p.x * RUN * mr; // 頭がつかえて立てない間も、はって出られる
     if (h.on) {
       const acc = ice ? ICE_ACC : h.slip ? 0.25 : ACC_G;
       const dec = ice ? ICE_DEC : h.slip ? 0.16 : DEC_G;

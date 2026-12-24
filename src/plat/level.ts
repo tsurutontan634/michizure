@@ -61,7 +61,7 @@ export interface Rules {
   sky?: boolean | { c?: number; sock?: number; cap?: number; wrap?: [number, number]; free?: number }; // 6章 天地(ヅレの重力が逆)
   bomb?: boolean; // 7章 荷
   portal?: boolean; // 8章 穴
-  robo?: boolean; // 9章 体
+  robo?: boolean | { mode?: string }; // 9章 体(walk step cart climb)
   [k: string]: any;
 }
 
