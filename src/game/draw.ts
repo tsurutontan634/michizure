@@ -91,7 +91,9 @@ export class GameView {
       if (g && !w.wipe) {
         const wait = g.in === 1 ? v.names[1] : v.names[0];
         panel(c, VIEW_W / 2 - 170, VIEW_H - 74, 340, 46, { kind: 'paper', r: 14 });
-        if (g.both) {
+        if (g.to === 'chapter' && !chapterOpen(w.prog, g.ch)) {
+          text(c, 'まだ封じられている', VIEW_W / 2, VIEW_H - 51, { size: 18, align: 'center', base: 'middle', color: PAL.ink, max: 310 });
+        } else if (g.both) {
           keycap(c, '↑', VIEW_W / 2 - 60, VIEW_H - 51, { align: 'center', hot: true });
           text(c, '入る', VIEW_W / 2 - 34, VIEW_H - 51, { size: 19, base: 'middle', color: PAL.ink });
         } else text(c, `${wait}を待っている`, VIEW_W / 2, VIEW_H - 51, { size: 18, align: 'center', base: 'middle', color: PAL.ink, max: 310 });
