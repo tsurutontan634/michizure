@@ -213,7 +213,7 @@ function chapterMenu(v: View, w: World, m: Menu): void {
     text(c, open ? d.name : '???', 356, y, { size: 20, base: 'middle', color: col, max: 230 });
     if (r) {
       medal(c, 612, y, 12, clamp(r.medal, 0, 3) as 0 | 1 | 2 | 3);
-      text(c, fmtTime(r.time), 700, y, { size: 16, align: 'right', base: 'middle', color: col });
+      text(c, r.time ? fmtTime(r.time) : '-', 700, y, { size: 16, align: 'right', base: 'middle', color: col });
       text(c, `道連れ ${r.deaths}`, 780, y, { size: 14, align: 'right', base: 'middle', color: col });
       const g = getLevel(d.id).guCount;
       let got = 0;

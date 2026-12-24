@@ -49,6 +49,7 @@ export class PlatView {
   private flip = 0;
   private flipAt = -9;
   private hint = { s: '', at: -99 };
+  private tipAt = -1;
   private sec = -1;
   private lastF = -1;
   private mir = false;
@@ -345,6 +346,11 @@ export class PlatView {
         c.closePath();
         c.fill();
       }
+    }
+    // 何度もやられている2人に、逃げ道を知らせる
+    if (s.fails >= 8 && s.fails % 4 === 0 && !s.dead && this.tipAt !== s.deaths) {
+      this.tipAt = s.deaths;
+      this.hint = { s: 'しんどい時は、一時停止から先へ進める', at: v.time };
     }
     // 灯籠の一言
     const ht = v.time - this.hint.at;

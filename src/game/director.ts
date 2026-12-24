@@ -4,7 +4,7 @@ import { BTN } from '../core/types.ts';
 import type { Fx, Pad, Pads, Sim } from '../core/types.ts';
 import { rndInt } from '../core/state.ts';
 import { getLevel, hasStage } from '../plat/level.ts';
-import { initPlat, stepPlat } from '../plat/step.ts';
+import { initPlat, stepPlat, skipSection } from '../plat/step.ts';
 import { respawnNow } from '../plat/flow.ts';
 import { platAwards } from './awards.ts';
 import { chapterOpen, nextStage, stageOpen, stagesOf } from './chapters.ts';
@@ -78,12 +78,18 @@ function setScene(w: World, r: Req): void {
 const canPause = (w: World): boolean => w.scene.t === 'stage' || w.scene.t === 'mini' || w.scene.t === 'tower' || (w.scene.t === 'hub' && !w.scene.menu);
 
 /** 一時停止で選べるもの。設定と「題名へ」は、選んだ本人の画面だけの用事 */
-export function pauseItems(w: World): { id: 'go' | 'redo' | 'set' | 'hub' | 'leave'; name: string }[] {
+export function pauseItems(w: World): { id: 'go' | 'redo' | 'skip' | 'set' | 'hub' | 'leave'; name: string }[] {
   const s = w.scene;
   if (s.t === 'hub') return [{ id: 'go', name: 'つづける' }, { id: 'set', name: '設定' }, { id: 'leave', name: '題名へもどる' }];
   const redo = s.t === 'mini' ? '最初からやり直す' : s.t === 'tower' ? 'この階からやり直す' : '灯籠からやり直す';
-  return [{ id: 'go', name: 'つづける' }, { id: 'redo', name: redo }, { id: 'set', name: '設定' }, { id: 'hub', name: '境内へもどる' }];
+  const items = [{ id: 'go' as const, name: 'つづける' }, { id: 'redo' as const, name: redo }, { id: 'set' as const, name: '設定' }, { id: 'hub' as const, name: '境内へもどる' }];
+  // 何度もやられた所は、先へ進めるようにする(メダルは付かない)
+  if (s.t === 'stage' && !s.end && s.s.fails >= SKIP_AFTER) return [...items.slice(0, 2), { id: 'skip', name: '次の灯籠へ飛ばす' }, ...items.slice(2)];
+  return items;
 }
+
+/** 同じ区画でこの回数やられたら、飛ばせるようになる */
+export const SKIP_AFTER = 6;
 
 function stepPause(w: World, pads: Pads, fx: Fx): void {
   const p = w.pause!;
@@ -116,6 +122,8 @@ function stepPause(w: World, pads: Pads, fx: Fx): void {
         const sc = w.scene;
         if (sc.t === 'stage' && !sc.end) respawnNow(sc.s, fx);
         else if (sc.t === 'mini') go(w, { t: 'mini', id: sc.id });
+      } else if (id === 'skip') {
+        if (w.scene.t === 'stage') skipSection(w.scene.s, fx);
       } else if (id === 'hub') go(w, { t: 'hub', at: homeGate(w) });
       else if (id === 'leave') fx('my_leave', 0, 0, i);
       return;
@@ -181,12 +189,13 @@ function toStageResult(w: World): void {
   if (sc.t !== 'stage') return;
   const s = sc.s;
   const lv = getLevel(sc.id);
-  const medal = stageMedal(sc.id, s.t, s.deaths);
+  const full = s.skips === 0; // 飛ばした区画があれば、メダルも時間も記録しない
+  const medal = full ? stageMedal(sc.id, s.t, s.deaths) : 0;
   const old = w.prog.stages[sc.id];
-  const best = !old || s.t < old.time ? 1 : 0;
+  const best = full && (!old?.time || s.t < old.time) ? 1 : 0;
   w.prog.stages[sc.id] = old
-    ? { time: Math.min(old.time, s.t), deaths: Math.min(old.deaths, s.deaths), medal: Math.max(old.medal, medal), gu: old.gu | s.gu, n: old.n + 1 }
-    : { time: s.t, deaths: s.deaths, medal, gu: s.gu, n: 1 };
+    ? { time: best ? s.t : old.time, deaths: full ? Math.min(old.medal ? old.deaths : s.deaths, s.deaths) : old.deaths, medal: Math.max(old.medal, medal), gu: old.gu | s.gu, n: old.n + 1 }
+    : { time: full ? s.t : 0, deaths: s.deaths, medal, gu: s.gu, n: 1 };
   for (const k of ['blame', 'jumps', 'heads', 'shove', 'gu'] as const) {
     const t = w.prog.tot[k] ?? [0, 0];
     w.prog.tot[k] = [t[0] + s.st[k][0], t[1] + s.st[k][1]];

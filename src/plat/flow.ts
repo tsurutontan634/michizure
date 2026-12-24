@@ -52,6 +52,7 @@ export function reachLantern(k: Ctx, si: number): void {
   const { s, lv } = k;
   if (si <= s.sec && si !== 0) return;
   s.sec = si;
+  s.fails = 0;
   for (const e of s.e) if (e.t === 'lantern' && e.si <= si) e.lit = 3;
   applyRules(k, lv.secs[si].rules);
   saveCp(s);
@@ -130,7 +131,10 @@ export function stepDead(k: Ctx): void {
     const o = s.h[1];
     fx('pop', o.x + o.w / 2, o.y + o.h / 2, 1);
   }
-  if (d.t >= DEAD_TIME) respawn(k);
+  if (d.t >= DEAD_TIME) {
+    s.fails++;
+    respawn(k);
+  }
 }
 
 export function respawn(k: Ctx): void {

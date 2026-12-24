@@ -145,7 +145,7 @@ if (wantSfx.length) {
     return row;
   });
   console.log(`\n効果音 ${rows.length}種(大きさは0.2秒の最大。ねらいとの差 ±3dB 以内)`);
-  console.log(`${'名前'.padEnd(14)} 大きさ   差  ピーク 圧縮前  長さ  頂点  明るさ | ${[30, 90, 250, 600, 1500, 4000, 9000].map((b) => pad(b, 6)).join('')}`);
+  console.log(`${'名前'.padEnd(14)} 大きさ   差  ピーク 圧縮前  長さ  頂点  明るさ  小型 | ${[30, 90, 250, 600, 1500, 4000, 9000].map((b) => pad(b, 6)).join('')}`);
   for (const x of rows) {
     const ng = [];
     if (Math.abs(x.off) > 3) ng.push('大きさ');
@@ -153,7 +153,7 @@ if (wantSfx.length) {
     if (x.loud < -45) ng.push('無音');
     if (x.tail > 0.002) ng.push('切れ際');
     if (x.hit > 0.35 && x.dur < 1) ng.push('立ち上がりが遅い');
-    console.log(`${x.name.padEnd(16)} ${pad(x.loud, 6)} ${pad(x.off, 5)} ${pad(x.peak, 6)} ${pad(x.raw, 6)} ${pad(x.dur.toFixed(2), 6)} ${pad(x.hit.toFixed(2), 5)} ${pad(x.centre, 6)} | ${x.bands.map((b) => pad(b, 6)).join('')} ${ng.join('・')}`);
+    console.log(`${x.name.padEnd(16)} ${pad(x.loud, 6)} ${pad(x.off, 5)} ${pad(x.peak, 6)} ${pad(x.raw, 6)} ${pad(x.dur.toFixed(2), 6)} ${pad(x.hit.toFixed(2), 5)} ${pad(x.centre, 6)} ${pad(x.small, 5)} | ${x.bands.map((b) => pad(b, 6)).join('')} ${ng.join('・')}`);
     if (ng.length) bad.push(`効果音 ${x.name}: ${ng.join('・')}`);
   }
   if (wantSfx.length > 10) {
@@ -188,7 +188,7 @@ if (wantTracks.length) {
     if (l.leaps > 4) bad.push(`曲 ${l.id}: 旋律の跳びすぎ`);
   }
   console.log(`\n曲 ${wantTracks.length}曲(最初の${SEC}秒。大きさは積分。ねらいとの差 ±3dB 以内)`);
-  console.log(`${'名前'.padEnd(12)} 大きさ   差  ピーク 波高 無音 明るさ | ${[30, 90, 250, 600, 1500, 4000, 9000].map((b) => pad(b, 6)).join('')} | 静かなとき 盛り上がり | 継ぎ目 前 後`);
+  console.log(`${'名前'.padEnd(12)} 大きさ   差  ピーク 波高 無音 明るさ  小型 | ${[30, 90, 250, 600, 1500, 4000, 9000].map((b) => pad(b, 6)).join('')} | 静かなとき 盛り上がり | 継ぎ目 前 後`);
   await each(wantTracks, 1, async (p, id) => {
     const x = await call(p, 'trackRow', id, { sec: SEC });
     await saveWav(p);
@@ -202,7 +202,7 @@ if (wantTracks.length) {
     if (x.crest < 8) ng.push('つぶれすぎ');
     if (s.click > 1.05) ng.push('継ぎ目');
     if (hi.loud < lo.loud - 0.5) ng.push('盛り上がらない');
-    console.log(`${id.padEnd(14)} ${pad(x.loud, 6)} ${pad(x.off, 5)} ${pad(x.peak, 6)} ${pad(x.crest, 5)} ${pad(x.gap, 4)} ${pad(x.centre, 6)} | ${x.bands.map((b) => pad(b, 6)).join('')} | ${pad(lo.loud, 9)} ${pad(hi.loud, 9)}  | ${pad(s.click, 6)} ${pad(s.before, 6)} ${pad(s.after, 6)} ${ng.join('・')}`);
+    console.log(`${id.padEnd(14)} ${pad(x.loud, 6)} ${pad(x.off, 5)} ${pad(x.peak, 6)} ${pad(x.crest, 5)} ${pad(x.gap, 4)} ${pad(x.centre, 6)} ${pad(x.small, 5)} | ${x.bands.map((b) => pad(b, 6)).join('')} | ${pad(lo.loud, 9)} ${pad(hi.loud, 9)}  | ${pad(s.click, 6)} ${pad(s.before, 6)} ${pad(s.after, 6)} ${ng.join('・')}`);
     if (ng.length) bad.push(`曲 ${id}: ${ng.join('・')}`);
   });
 }

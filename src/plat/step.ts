@@ -48,7 +48,7 @@ export function initPlat(id: string, seed: number): PlatState {
   const s: PlatState = {
     id, f: 0, rng: seed >>> 0, t: 0, h: [null as any, null as any], e: [], nid: 1, sig: {},
     rules: { ...lv.secs[0].rules }, flip: 0, pat: lv.secs.map((q) => (q.pats > 1 ? -1 : 0)), swap: 0, rope: null, sec: 0, $cp: null, dead: null, clearT: 0, over: 0,
-    deaths: 0, gu: 0, guCp: 0, shakeT: 0, stop: 0, stopP: [0, 0], st: newStats(), x: {},
+    deaths: 0, fails: 0, skips: 0, gu: 0, guCp: 0, shakeT: 0, stop: 0, stopP: [0, 0], st: newStats(), x: {},
   };
   const k = makeCtx(s, [] as any, NO_FX);
   lv.ents.forEach((d, di) => {
@@ -72,6 +72,23 @@ export function jumpToSection(s: PlatState, si: number): void {
   placeHeroes(s);
   startRules(makeCtx(s, [] as any, NO_FX));
   saveCp(s);
+}
+
+/** どうしても越えられない2人のために、次の灯籠まで進める。最後の区画ならステージを終える */
+export function skipSection(s: PlatState, fx: Fx): void {
+  if (s.over) return;
+  s.skips++;
+  s.fails = 0;
+  s.dead = null;
+  s.clearT = 0;
+  s.stop = 0;
+  s.stopP = [0, 0];
+  if (s.sec >= getLevel(s.id).secs.length - 1) {
+    s.over = 1;
+    return;
+  }
+  jumpToSection(s, s.sec + 1);
+  s.h.forEach((h, i) => fx('respawn', h.x + h.w / 2, h.y + h.h / 2, i));
 }
 
 /** すり抜けた末に体が重なったまま着地したら、少しずつ離す */

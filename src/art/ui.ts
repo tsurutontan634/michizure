@@ -142,8 +142,8 @@ export function text(c: Ctx, s: string, x: number, y: number, o: TextOpt = NO_TE
   c.textAlign = 'left';
   c.textBaseline = 'alphabetic';
   c.lineJoin = 'round';
-  // 太い書体が無い機械では、同じ色で縁を足して太く見せる
-  const fat = head && !headReady ? size * 0.05 : 0;
+  // 見出しの書体が届かないときは、同じ色の縁を足して少しだけ太く見せる(「金」「縄」が潰れない程度)
+  const fat = head && !headReady ? size * 0.018 : 0;
   const put = (dx: number, dy: number, color: string, line: number): void => {
     if (line > 0) {
       c.strokeStyle = color;

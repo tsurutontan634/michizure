@@ -69,6 +69,12 @@ function integrated(chs: Chs, sr: number): number {
   return L(mean(g1.filter((v) => L(v) > th)));
 }
 
+/** ノートPCの小さいスピーカーで鳴らしたつもりの音。300Hzより下がほとんど出ない */
+function smallSpeaker(chs: Chs, sr: number): Chs {
+  const hp = biquad('hp', 300, 0.7, sr);
+  return chs.map((c) => filt(filt(Float32Array.from(c), hp), hp));
+}
+
 /** 高速フーリエ変換(長さは2のべき) */
 function fft(re: Float64Array, im: Float64Array): void {
   const n = re.length;
@@ -208,6 +214,8 @@ export interface SfxRow {
   bands: number[];
   /** 圧縮器に入る前のピーク(dB)。+4を超えると、打った瞬間がつぶれて鈍くなる */
   raw: number;
+  /** 小さいスピーカーでの目減り(dB) */
+  small: number;
   /** 終わりの0.5ミリ秒に残っている振幅。大きいとプツッと切れる */
   tail: number;
   first: number;
@@ -259,7 +267,7 @@ export async function sfxRow(name: string, o: { turns?: number; sr?: number; key
       const a = env.findIndex((v) => v > top * 0.05);
       let z = env.length - 1;
       while (z > 0 && env[z] < top * 0.01) z--;
-      row = { name, loud: 0, off: 0, peak: 0, dur: round((z - a) * 0.005, 2), hit: round((env.indexOf(top) - a) * 0.005, 3), ...balance(chs, sr), raw: 0, tail: 0, first: 0 };
+      row = { name, loud: 0, off: 0, peak: 0, dur: round((z - a) * 0.005, 2), hit: round((env.indexOf(top) - a) * 0.005, 3), ...balance(chs, sr), small: round(loudness(smallSpeaker(chs, sr), sr) - L), raw: 0, tail: 0, first: 0 };
     }
   }
   const loud = 10 * Math.log10(pw);
@@ -313,6 +321,8 @@ export interface TrackRow {
   gap: number;
   bands: number[];
   centre: number;
+  /** 小さいスピーカーでの目減り(dB) */
+  small: number;
   ms: number;
 }
 function playTrack(def: TrackDef, tension: number, from: number) {
@@ -353,7 +363,7 @@ export async function trackRow(id: string, o: { sec?: number; tension?: number; 
     run = 10 * Math.log10(s / (w / 2) + 1e-12) < -50 ? run + 0.1 : 0;
     gap = Math.max(gap, run);
   }
-  return { id, loud: round(loud), off: round(loud - (TRACK_AT + def.gain)), peak: round(peak), crest: round(peak - loud), gap: round(gap), ...balance(chs, sr), ms: Math.round(ms) };
+  return { id, loud: round(loud), off: round(loud - (TRACK_AT + def.gain)), peak: round(peak), crest: round(peak - loud), gap: round(gap), ...balance(chs, sr), small: round(integrated(smallSpeaker(chs, sr), sr) - loud), ms: Math.round(ms) };
 }
 /** 主旋律が、伴奏に対してどれくらいの大きさで聞こえるか(LU) */
 export async function leadRow(id: string, sec: number, tension = 0.5): Promise<{ id: string; lead: number; rest: number }> {

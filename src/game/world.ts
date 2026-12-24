@@ -138,7 +138,7 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
     const p = a.stages[k];
     const q = b.stages[k];
     if (!p || !q) o.stages[k] = { ...(p ?? q) };
-    else o.stages[k] = { time: Math.min(p.time, q.time), deaths: Math.min(p.deaths, q.deaths), medal: Math.max(p.medal, q.medal), gu: p.gu | q.gu, n: Math.max(p.n, q.n) };
+    else o.stages[k] = { time: p.time && q.time ? Math.min(p.time, q.time) : p.time || q.time, deaths: Math.min(p.deaths, q.deaths), medal: Math.max(p.medal, q.medal), gu: p.gu | q.gu, n: Math.max(p.n, q.n) };
   }
   for (const k of keys(a.minis, b.minis)) {
     const p = a.minis[k];

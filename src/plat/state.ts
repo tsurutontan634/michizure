@@ -112,6 +112,8 @@ export interface PlatState {
   clearT: number; // そろってからのフレーム。CLEAR_HOLD で終わり
   over: 0 | 1; // クリア済み
   deaths: number; // やり直した回数
+  fails: number; // 今の灯籠に着いてからやられた回数
+  skips: number; // 飛ばして進んだ区画の数
   gu: number; // 拾った具(ビット)
   guCp: number; // 灯籠の時点で確定した具
   shakeT: number;

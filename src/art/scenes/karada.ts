@@ -51,11 +51,11 @@ const sky: SceneLayer = {
     const cloud = (cs: readonly (readonly [number, number, number])[], floor: number, base: string): void => {
       const xs = cs.map((q) => q[0]);
       const mid = (Math.min(...xs) + Math.max(...xs)) / 2;
-      loopX(c, w, mid, 260, () => card(c, puffs(cs.map(([x, y, r]) => [x - mid, y, r] as const), floor), base, { hi: mix(base, CREAM, 0.6), hk: 3, lo: mix(base, s0, 0.13), lk: 7, drop: fade(DUSK, 0.05), dk: 5 }));
+      loopX(c, w, mid, 260, () => card(c, puffs(cs.map(([x, y, r]) => [x - mid, y, r] as const), floor), base, { hi: mix(base, CREAM, 0.42), hk: 2.4, lo: mix(base, s0, 0.13), lk: 7, drop: fade(DUSK, 0.05), dk: 5 }));
     };
     cloud([[906, 296, 20], [938, 280, 34], [972, 244, 46], [1024, 200, 54], [1082, 226, 50], [1132, 258, 42], [1174, 284, 28], [1204, 296, 16]], 296, mix(s1, s2, 0.34));
     cloud([[1008, 302, 18], [1042, 286, 28], [1086, 268, 36], [1136, 282, 30], [1178, 294, 20], [1204, 302, 12]], 302, mix(s1, s2, 0.56));
-    cloud([[8, 304, 16], [36, 290, 26], [76, 274, 32], [118, 288, 26], [150, 300, 15], [172, 304, 8]], 304, mix(s1, s2, 0.52));
+    cloud([[8, 304, 16], [36, 290, 26], [76, 274, 32], [118, 288, 26], [150, 300, 15], [172, 304, 8]], 304, mix(s1, s2, 0.24));
     // すじ雲。日の前を横切る
     const band = (x: number, y: number, len: number, t: number, seed: number, col: string): void =>
       loopX(c, w, x, len / 2, () => card(c, suji(0, y, len, t, seed), col, { lo: mix(col, CREAM, 0.6), lk: 1.6 }));
@@ -346,7 +346,7 @@ function ie(c: C2, w: number, h: number, kind: number, k: Ie, seed: number): voi
 }
 /** 丸い木。影の玉と、光の玉 */
 function ki(c: C2, x: number, y: number, s: number, tone: string, seed: number): void {
-  const col = mix(tone, '#5d6a62', 0.3);
+  const col = mix(tone, '#57705f', 0.4);
   const r = dice(seed);
   c.fillStyle = mix(tone, DUSK, 0.4);
   c.fillRect(x - s * 0.05, y - s * 0.4, s * 0.1, s * 0.4);
